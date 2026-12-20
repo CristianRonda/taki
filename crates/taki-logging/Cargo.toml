@@ -17,3 +17,6 @@ tracing-appender = "0.2"
 sysinfo = "0.33"
 sys-locale = "0.3"
 iana-time-zone = "0.1"
+
+[dev-dependencies]
+tempfile = "3"

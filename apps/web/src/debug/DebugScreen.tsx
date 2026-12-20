@@ -26,29 +26,84 @@ export function DebugScreen() {
   const [open, setOpen] = useState<Set<number>>(new Set());
   const [copied, setCopied] = useState<"" | "ok" | "manual" | "busy">("");
   const [manual, setManual] = useState("");
-  const [serverDown, setServerDown] = useState(false);
+  // "checking" al abrir; "down" guarda el motivo exacto para mostrarlo.
+  const [conn, setConn] = useState<{ state: "checking" | "ok" | "down"; reason?: string; since?: number }>({ state: "checking" });
   const liveRef = useRef(live);
   liveRef.current = live;
 
   useEffect(() => {
-    getJson<{ entries: Entry[] }>("/api/logs?limit=1000")
-      .then((r) => setEntries(r.entries))
-      .catch(() => setServerDown(true));
-    getJson<Sys>("/api/debug/system")
-      .then(setSys)
-      .catch(() => {});
-    getJson<DoctorReport>("/api/doctor")
-      .then(setDoctor)
-      .catch(() => {});
-    const es = new EventSource("/api/logs/stream");
-    es.onmessage = (ev) => {
-      if (!liveRef.current) return;
-      const e: Entry = JSON.parse(ev.data);
-      setEntries((x) => (x.length > 3000 ? [...x.slice(-2500), e] : [...x, e]));
+    let es: EventSource | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let stopped = false;
+
+    // ¿Responde el servidor? Devuelve el motivo si no.
+    const health = async (): Promise<string | null> => {
+      try {
+        const r = await fetch("/api/health", { cache: "no-store" });
+        if (!r.ok)
+          return `/api/health respondió HTTP ${r.status}${r.status >= 500 ? " (si abriste la página en :5173, Vite no llega al servidor en :7777)" : ""}`;
+        const j = await r.json().catch(() => null);
+        return j?.ok ? null : "/api/health no devolvió lo esperado";
+      } catch (e) {
+        return `no se pudo pedir /api/health (${e instanceof Error ? e.message : String(e)})`;
+      }
     };
-    es.onerror = () => setServerDown(true);
-    es.onopen = () => setServerDown(false);
-    return () => es.close();
+
+    const openStream = () => {
+      es?.close();
+      es = new EventSource("/api/logs/stream");
+      es.onmessage = (ev) => {
+        if (!liveRef.current) return;
+        const e: Entry = JSON.parse(ev.data);
+        setEntries((x) => (x.length > 3000 ? [...x.slice(-2500), e] : [...x, e]));
+      };
+      // EventSource se reconecta solo; solo marcamos caída si la salud también falla.
+      es.onerror = () => void check();
+    };
+
+    const loadAll = () => {
+      getJson<{ entries: Entry[] }>("/api/logs?limit=1000")
+        .then((r) => setEntries(r.entries))
+        .catch(() => {});
+      getJson<Sys>("/api/debug/system")
+        .then(setSys)
+        .catch(() => {});
+      getJson<DoctorReport>("/api/doctor")
+        .then(setDoctor)
+        .catch(() => {});
+      openStream();
+    };
+
+    const check = async () => {
+      if (stopped) return;
+      const reason = await health();
+      if (stopped) return;
+      if (reason) {
+        setConn((c) => {
+          if (c.state !== "down") log("warn", "Debug: sin conexión con el servidor", { reason });
+          return { state: "down", reason, since: c.state === "down" ? c.since : Date.now() };
+        });
+        es?.close();
+        es = null;
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(check, 2000);
+      } else {
+        setConn((c) => {
+          if (c.state !== "ok") {
+            if (c.state === "down") log("info", "Debug: conexión con el servidor recuperada");
+            loadAll();
+          }
+          return { state: "ok" };
+        });
+      }
+    };
+
+    void check();
+    return () => {
+      stopped = true;
+      es?.close();
+      if (timer) clearTimeout(timer);
+    };
   }, []);
 
   const rank = (l: string) => ({ ERROR: 4, WARN: 3, INFO: 2, DEBUG: 1 })[l.toUpperCase()] ?? 0;
@@ -141,11 +196,17 @@ export function DebugScreen() {
       <p className="soft" style={{ margin: 0 }}>
         Si algo falló, toca «Copiar reporte» y pégalo en el chat con el desarrollador. Incluye sistema, Doctor, sala y los últimos logs.
       </p>
-      {serverDown && (
-        <p role="alert" style={{ color: "var(--danger)" }}>
-          No hay conexión con el servidor de Taki. Solo se verán los logs de este navegador.
-        </p>
+      {conn.state === "down" && (
+        <div role="alert" className="card col" style={{ borderColor: "var(--danger)", gap: 6 }}>
+          <b style={{ color: "var(--danger)" }}>No hay conexión con el servidor de Taki. Reintentando cada 2 s…</b>
+          <span className="soft">Detalle: {conn.reason}</span>
+          <span className="muted">
+            Revisa que la terminal donde corriste <code>scripts/dev.sh</code> siga abierta y sin errores. Mientras tanto, «Copiar reporte»
+            trae los logs de este navegador. Si la página no carga, en la terminal: <code>bash scripts/report.sh</code>.
+          </span>
+        </div>
       )}
+      {conn.state === "checking" && <p className="muted">Conectando con el servidor…</p>}
       {copied === "manual" && (
         <div className="card col">
           <b>Tu navegador no deja copiar solo. Mantén presionado el texto → Seleccionar todo → Copiar.</b>

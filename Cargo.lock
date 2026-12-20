@@ -1730,6 +1730,7 @@ dependencies = [
  "serde_json",
  "sys-locale",
  "sysinfo",
+ "tempfile",
  "tokio",
  "tracing",
  "tracing-appender",

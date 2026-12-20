@@ -128,12 +128,20 @@ async fn main() -> anyhow::Result<()> {
         Cmd::Report { port } => {
             // Si el servidor está abierto, trae su reporte (tiene los logs en memoria).
             let url = format!("http://localhost:{port}/api/debug/report");
-            match reqwest::get(&url).await {
+            let http = reqwest::Client::builder().timeout(std::time::Duration::from_secs(5)).build()?;
+            match http.get(&url).send().await {
                 Ok(r) if r.status().is_success() => print!("{}", r.text().await?),
                 _ => {
+                    // Servidor cerrado o colgado: sistema + logs leídos del disco.
                     taki_logging::init_for_tests();
-                    eprintln!("(Taki no está abierto: reporte solo del sistema. Logs en {})", paths.logs().display());
-                    print!("{}", taki_logging::report(&Default::default(), 0));
+                    eprintln!("(Taki no responde en el puerto {port}: reporte con los logs del disco, carpeta {})", paths.logs().display());
+                    let mut ctx = taki_logging::ReportContext::default();
+                    ctx.sections.push((
+                        "Servidor".into(),
+                        format!("- No respondió en http://localhost:{port}/api/debug/report\n- Datos: {}", paths.data.display()),
+                    ));
+                    print!("{}", taki_logging::report(&ctx, 0));
+                    print!("{}", taki_logging::tail_from_disk(&paths.logs(), 300));
                 }
             }
             Ok(())

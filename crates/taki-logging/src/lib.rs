@@ -9,11 +9,13 @@
 //! - [`report`] arma un texto listo para copiar y enviar al desarrollador.
 
 mod buffer;
+mod files;
 mod layer;
 mod report;
 mod system;
 
 pub use buffer::{LogBuffer, LogEntry, LogQuery};
+pub use files::{format_json_line, tail_from_disk};
 pub use report::{report, ReportContext};
 pub use system::{system_info, SystemInfo};
 
