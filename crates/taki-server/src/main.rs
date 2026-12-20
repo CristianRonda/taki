@@ -1,0 +1,142 @@
+//! `taki` — servidor de karaoke y Doctor desde la consola.
+//!
+//! ```text
+//! taki                    # abre el servidor (igual que `taki serve`)
+//! taki serve --demo       # canciones de prueba, sin internet
+//! taki doctor             # revisa que todo esté listo
+//! taki doctor --fix-all   # instala lo que falte
+//! taki report             # imprime el reporte de debug
+//! ```
+
+use clap::{Parser, Subcommand};
+use taki_media::Paths;
+use taki_server::{find_web_dir, Config};
+
+#[derive(Parser)]
+#[command(name = "taki", version, about = "Taki — karaoke para la casa")]
+struct Cli {
+    #[command(subcommand)]
+    cmd: Option<Cmd>,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Abre el servidor de la sala.
+    Serve {
+        #[arg(long, env = "TAKI_PORT", default_value_t = 7777)]
+        port: u16,
+        /// Canciones inventadas, sin internet ni yt-dlp.
+        #[arg(long, env = "TAKI_DEMO", value_parser = clap::builder::FalseyValueParser::new())]
+        demo: bool,
+        /// No actualizar yt-dlp solo al arrancar.
+        #[arg(long)]
+        no_auto_update: bool,
+    },
+    /// Revisa la compu y (opcional) arregla lo que falte.
+    Doctor {
+        /// Corre un arreglo puntual (ej. install-ytdlp).
+        #[arg(long)]
+        fix: Option<String>,
+        /// Corre todos los arreglos necesarios.
+        #[arg(long)]
+        fix_all: bool,
+        /// Salida en JSON.
+        #[arg(long)]
+        json: bool,
+        #[arg(long, env = "TAKI_DEMO", value_parser = clap::builder::FalseyValueParser::new())]
+        demo: bool,
+        #[arg(long, env = "TAKI_PORT", default_value_t = 7777)]
+        port: u16,
+    },
+    /// Imprime el reporte de debug (sistema + logs) para mandarlo.
+    Report {
+        #[arg(long, env = "TAKI_PORT", default_value_t = 7777)]
+        port: u16,
+    },
+}
+
+fn init_logs(paths: &Paths) -> anyhow::Result<taki_logging::LogGuard> {
+    paths.ensure()?;
+    taki_logging::init(taki_logging::LogConfig {
+        log_dir: paths.logs(),
+        app_version: taki_server::VERSION.into(),
+        git_commit: taki_server::GIT_COMMIT.into(),
+        filter: None,
+        keep_days: 14,
+        buffer_capacity: 5000,
+    })
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let cli = Cli::parse();
+    let paths = Paths::from_env();
+    match cli.cmd.unwrap_or(Cmd::Serve {
+        port: 7777,
+        demo: std::env::var("TAKI_DEMO").is_ok_and(|v| v == "1" || v == "true"),
+        no_auto_update: false,
+    }) {
+        Cmd::Serve { port, demo, no_auto_update } => {
+            let _g = init_logs(&paths)?;
+            let cfg = Config { port, demo, paths, web_dir: find_web_dir(), auto_update: !no_auto_update };
+            let running =
+                taki_server::start(cfg).await.inspect_err(|e| tracing::error!(error = %format!("{e:#}"), "no se pudo arrancar"))?;
+            let info = running.state.info();
+            println!("\n  🎤 Taki v{} listo\n", taki_server::VERSION);
+            println!("  TV (esta compu):   http://localhost:{}/tv", running.addr.port());
+            println!("  Celulares:         {}", info.join_url);
+            println!("  Debug / logs:      http://localhost:{}/debug\n", running.addr.port());
+            tokio::select! {
+                _ = running.task => {}
+                _ = tokio::signal::ctrl_c() => tracing::info!("cerrando Taki (Ctrl+C)"),
+            }
+            Ok(())
+        }
+        Cmd::Doctor { fix, fix_all, json, demo, port } => {
+            taki_logging::init_for_tests();
+            let http = reqwest::Client::builder().user_agent("Taki-Doctor").build()?;
+            let ctx = taki_doctor::DoctorCtx { paths, http, demo, port, server_running: false };
+            let mut fixes = vec![];
+            if let Some(id) = fix {
+                fixes.push(id);
+            }
+            if fix_all {
+                let r = taki_doctor::run_all(&ctx).await;
+                fixes.extend(
+                    r.checks
+                        .iter()
+                        .filter(|c| matches!(c.status, taki_doctor::Status::Warn | taki_doctor::Status::Error))
+                        .filter_map(|c| c.fix.as_ref().map(|f| f.id.clone())),
+                );
+            }
+            for id in fixes {
+                eprintln!("→ Corriendo arreglo {id}…");
+                let o = taki_doctor::run_fix(&ctx, &id).await?;
+                for l in &o.output {
+                    eprintln!("   {l}");
+                }
+                eprintln!("{} {id}", if o.ok { "✓" } else { "✗ falló" });
+            }
+            let r = taki_doctor::run_all(&ctx).await;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&r)?);
+            } else {
+                print!("{}", taki_doctor::render_table(&r));
+            }
+            std::process::exit(if r.ready { 0 } else { 1 });
+        }
+        Cmd::Report { port } => {
+            // Si el servidor está abierto, trae su reporte (tiene los logs en memoria).
+            let url = format!("http://localhost:{port}/api/debug/report");
+            match reqwest::get(&url).await {
+                Ok(r) if r.status().is_success() => print!("{}", r.text().await?),
+                _ => {
+                    taki_logging::init_for_tests();
+                    eprintln!("(Taki no está abierto: reporte solo del sistema. Logs en {})", paths.logs().display());
+                    print!("{}", taki_logging::report(&Default::default(), 0));
+                }
+            }
+            Ok(())
+        }
+    }
+}

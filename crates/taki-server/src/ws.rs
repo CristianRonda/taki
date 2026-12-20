@@ -1,0 +1,333 @@
+//! Una conexión WebSocket = una TV o un celular.
+
+use crate::state::{now_ms, AppState, Audience};
+use axum::extract::ws::{Message, WebSocket};
+use futures_util::{SinkExt, StreamExt};
+use std::net::SocketAddr;
+use std::sync::Arc;
+use taki_core::protocol::{ClientMsg, ClientRole, Me, ServerMsg};
+use taki_core::room::Actor;
+use taki_core::{CoreError, ItemStatus, PrepStage};
+use tokio::sync::mpsc;
+
+struct Conn {
+    id: u64,
+    addr: SocketAddr,
+    role: Option<ClientRole>,
+    player: Option<String>,
+    out: mpsc::UnboundedSender<String>,
+}
+
+impl Conn {
+    fn send(&self, m: &ServerMsg) {
+        if let Ok(s) = serde_json::to_string(m) {
+            let _ = self.out.send(s);
+        }
+    }
+    fn error(&self, code: &str, message: impl Into<String>) {
+        let message = message.into();
+        tracing::debug!(conn = self.id, code, %message, "error para el cliente");
+        self.send(&ServerMsg::Error { code: code.into(), message });
+    }
+    fn core_err(&self, e: CoreError) {
+        self.error(e.code(), e.to_string());
+    }
+    fn actor(&self) -> Option<Actor<'_>> {
+        match (self.role, &self.player) {
+            (Some(ClientRole::Tv), _) => Some(Actor::Tv),
+            (_, Some(p)) => Some(Actor::Player(p)),
+            _ => None,
+        }
+    }
+}
+
+static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+pub async fn handle(socket: WebSocket, st: Arc<AppState>, addr: SocketAddr) {
+    let (mut sink, mut stream) = socket.split();
+    let (out, mut rx) = mpsc::unbounded_channel::<String>();
+    let mut conn = Conn { id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed), addr, role: None, player: None, out };
+    tracing::info!(conn = conn.id, %addr, "conexión nueva");
+
+    let writer = tokio::spawn(async move {
+        while let Some(s) = rx.recv().await {
+            if sink.send(Message::Text(s.into())).await.is_err() {
+                break;
+            }
+        }
+    });
+    let mut bus = st.tx.subscribe();
+
+    loop {
+        tokio::select! {
+            msg = stream.next() => {
+                let Some(Ok(msg)) = msg else { break };
+                match msg {
+                    Message::Text(t) => match serde_json::from_str::<ClientMsg>(&t) {
+                        Ok(m) => on_message(&st, &mut conn, m).await,
+                        Err(e) => {
+                            tracing::warn!(conn = conn.id, error = %e, raw = %t.chars().take(200).collect::<String>(), "mensaje inválido");
+                            conn.error("bad_message", "Mensaje no válido");
+                        }
+                    },
+                    Message::Close(_) => break,
+                    _ => {}
+                }
+            }
+            ev = bus.recv() => match ev {
+                Ok(o) => {
+                    let wants = matches!(o.to, Audience::All) || conn.role == Some(ClientRole::Tv);
+                    if wants && conn.role.is_some() {
+                        let _ = conn.out.send(o.json.to_string());
+                    }
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
+                    tracing::warn!(conn = conn.id, lost = n, "la conexión se atrasó; se reenvía la sala");
+                    conn.send(&ServerMsg::Room { room: st.room().view(now_ms()) });
+                }
+                Err(_) => break,
+            }
+        }
+    }
+
+    if let Some(p) = &conn.player {
+        st.room().set_connected(p, false);
+        st.broadcast_room();
+    }
+    tracing::info!(conn = conn.id, addr = %conn.addr, player = ?conn.player, "conexión cerrada");
+    writer.abort();
+}
+
+fn welcome(st: &AppState, conn: &Conn, token: Option<String>) {
+    // `info()` también toma la sala: pedirlo antes de bloquearla.
+    let info = st.info();
+    let room = st.room();
+    let me = conn.player.clone().zip(token).map(|(player_id, token)| Me { player_id, token });
+    let host_token = (conn.role == Some(ClientRole::Tv)).then(|| room.host_token().to_string());
+    conn.send(&ServerMsg::Welcome { me, room: room.view(now_ms()), info, host_token });
+}
+
+async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
+    let kind = format!("{m:?}");
+    let kind = kind.split([' ', '{', '(']).next().unwrap_or("?").to_string();
+    if !matches!(m, ClientMsg::Ping) {
+        tracing::debug!(conn = conn.id, player = ?conn.player, msg = %kind, "mensaje");
+    }
+    if conn.role.is_none() && !matches!(m, ClientMsg::Hello { .. }) {
+        return conn.error("no_hello", "Primero hay que saludar");
+    }
+    let now = now_ms();
+    match m {
+        ClientMsg::Hello { role, token } => {
+            conn.role = Some(role);
+            let mut tok = None;
+            if let (ClientRole::Phone, Some(t)) = (role, token) {
+                if let Some(p) = st.room().rejoin(&t) {
+                    tracing::info!(conn = conn.id, player = %p.name, "volvió a entrar");
+                    conn.player = Some(p.id);
+                    tok = Some(t);
+                }
+            }
+            welcome(st, conn, tok);
+            if conn.player.is_some() {
+                st.broadcast_room();
+            }
+        }
+        ClientMsg::Join { name, color, gender } => {
+            let res = st.room().join(&name, &color, gender, now);
+            match res {
+                Ok((p, token)) => {
+                    tracing::info!(conn = conn.id, player = %p.name, color = %p.color, "entró a la sala");
+                    if let Err(e) = st.library.remember_player(&p.name, &p.color, p.gender) {
+                        tracing::warn!(error = %e, "no se pudo guardar el jugador");
+                    }
+                    conn.player = Some(p.id);
+                    welcome(st, conn, Some(token));
+                    st.broadcast_room();
+                }
+                Err(e) => conn.core_err(e),
+            }
+        }
+        ClientMsg::ClaimHost { host_token } => {
+            let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
+            let res = st.room().claim_host(&p, &host_token);
+            match res {
+                Ok(()) => {
+                    tracing::info!(player = %p, "ahora es anfitrión");
+                    let t = st.room().host_token().to_string();
+                    st.send(Audience::Tv, &ServerMsg::HostToken { host_token: t });
+                    st.broadcast_room();
+                }
+                Err(e) => conn.core_err(e),
+            }
+        }
+        ClientMsg::AddSong { url } => add_song(st, conn, &url).await,
+        ClientMsg::AddFromLibrary { song_id } => {
+            let Some(Actor::Player(_)) = conn.actor() else { return conn.core_err(CoreError::NotJoined) };
+            if dup(st, conn, &song_id) {
+                return;
+            }
+            match st.library.song(&song_id) {
+                Ok(Some(s)) => {
+                    let title = s.song.title.clone();
+                    let res = st.room().add_item(conn.actor().unwrap(), s.song, ItemStatus::Ready);
+                    match res {
+                        Ok(item_id) => {
+                            st.room().advance(now);
+                            conn.send(&ServerMsg::Added { item_id, title });
+                            st.broadcast_room();
+                        }
+                        Err(e) => conn.core_err(e),
+                    }
+                }
+                Ok(None) => conn.error("not_found", "Esa canción ya no está en la biblioteca"),
+                Err(e) => {
+                    tracing::error!(error = %format!("{e:#}"), "error leyendo la biblioteca");
+                    conn.error("internal", "No se pudo leer la biblioteca");
+                }
+            }
+        }
+        ClientMsg::JoinDuo { item_id } => {
+            let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
+            room_op(st, conn, |r| r.join_duo(&p, &item_id));
+        }
+        ClientMsg::RemoveItem { item_id } => {
+            let Some(a) = owned_actor(conn) else { return };
+            room_op(st, conn, |r| r.remove_item(a.as_actor(), &item_id, now));
+        }
+        ClientMsg::MoveItem { item_id, to } => {
+            let Some(a) = owned_actor(conn) else { return };
+            room_op(st, conn, |r| r.move_item(a.as_actor(), &item_id, to as usize));
+        }
+        ClientMsg::StartNight => {
+            let Some(a) = owned_actor(conn) else { return };
+            room_op(st, conn, |r| r.start_night(a.as_actor(), now));
+        }
+        ClientMsg::Ready => {
+            let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
+            room_op(st, conn, |r| r.ready(&p));
+        }
+        ClientMsg::Pause | ClientMsg::Resume => {
+            let paused = matches!(m, ClientMsg::Pause);
+            let Some(a) = owned_actor(conn) else { return };
+            room_op(st, conn, |r| r.set_paused(a.as_actor(), paused));
+        }
+        ClientMsg::Skip => {
+            let Some(a) = owned_actor(conn) else { return };
+            room_op(st, conn, |r| r.skip(a.as_actor(), now));
+        }
+        ClientMsg::SongEnded { item_id } => {
+            if conn.role != Some(ClientRole::Tv) {
+                return conn.core_err(CoreError::NotAllowed);
+            }
+            let song = st.room().item(&item_id).map(|i| i.song.id.clone());
+            st.room().song_ended(&item_id, now);
+            if let Some(id) = song {
+                let _ = st.library.mark_played(&id);
+            }
+            st.broadcast_room();
+        }
+        ClientMsg::React { kind } => {
+            let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
+            let res = st.room().react(&p, kind, now);
+            match res {
+                Ok(to) => {
+                    tracing::debug!(from = %p, ?kind, "reacción");
+                    st.send(Audience::All, &ServerMsg::Reaction { kind, to });
+                    st.broadcast_room();
+                }
+                Err(e) => conn.core_err(e),
+            }
+        }
+        ClientMsg::TransferHost { to } => {
+            let Some(a) = owned_actor(conn) else { return };
+            room_op(st, conn, |r| r.transfer_host(a.as_actor(), &to));
+        }
+        ClientMsg::Ping => conn.send(&ServerMsg::Pong),
+    }
+}
+
+/// Copia de `Actor` sin préstamos, para usar dentro de los cierres.
+enum OwnedActor {
+    Tv,
+    Player(String),
+}
+impl OwnedActor {
+    fn as_actor(&self) -> Actor<'_> {
+        match self {
+            OwnedActor::Tv => Actor::Tv,
+            OwnedActor::Player(p) => Actor::Player(p),
+        }
+    }
+}
+fn owned_actor(conn: &Conn) -> Option<OwnedActor> {
+    let a = match conn.actor() {
+        Some(Actor::Tv) => Some(OwnedActor::Tv),
+        Some(Actor::Player(p)) => Some(OwnedActor::Player(p.to_string())),
+        None => None,
+    };
+    if a.is_none() {
+        conn.core_err(CoreError::NotJoined);
+    }
+    a
+}
+
+fn room_op(st: &AppState, conn: &Conn, f: impl FnOnce(&mut taki_core::Room) -> Result<(), CoreError>) {
+    let res = f(&mut st.room());
+    match res {
+        Ok(()) => st.broadcast_room(),
+        Err(e) => conn.core_err(e),
+    }
+}
+
+/// Si la canción ya está en la cola, ofrece el dúo y devuelve `true`.
+fn dup(st: &AppState, conn: &Conn, song_id: &str) -> bool {
+    let room = st.room();
+    let Some(it) = room.find_in_queue(song_id) else { return false };
+    let singers = it.singers.iter().filter_map(|s| room.player(s)).map(|p| p.name.clone()).collect();
+    conn.send(&ServerMsg::Duplicate { item_id: it.id.clone(), title: it.song.title.clone(), singers });
+    true
+}
+
+async fn add_song(st: &Arc<AppState>, conn: &Conn, url: &str) {
+    if conn.player.is_none() {
+        return conn.core_err(CoreError::NotJoined);
+    }
+    let Some(id) = taki_core::youtube::video_id(url) else {
+        tracing::info!(url, "link no reconocido");
+        return conn.error("bad_link", "Ese link no parece de YouTube. Copia el link desde «Compartir».");
+    };
+    if dup(st, conn, &id) {
+        return;
+    }
+    let (song, cached) = match st.pipeline.lookup(&id).await {
+        Ok(x) => x,
+        Err(e) => {
+            tracing::error!(video = %id, error = %format!("{e:#}"), "no se pudieron leer los datos del video");
+            let msg = format!("{e:#}");
+            let msg =
+                if msg.contains("yt-dlp") && msg.contains("Doctor") { msg } else { "No pude leer ese video. ¿El link está bien?".into() };
+            return conn.error("lookup_failed", msg);
+        }
+    };
+    // Mientras buscábamos los datos alguien pudo agregar la misma.
+    if dup(st, conn, &id) {
+        return;
+    }
+    let status = if cached { ItemStatus::Ready } else { ItemStatus::Preparing { stage: PrepStage::Download, pct: 0 } };
+    let title = song.title.clone();
+    let res = st.room().add_item(conn.actor().unwrap(), song.clone(), status);
+    match res {
+        Ok(item_id) => {
+            tracing::info!(video = %id, %title, cached, "canción agregada a la cola");
+            conn.send(&ServerMsg::Added { item_id: item_id.clone(), title });
+            if cached {
+                st.room().advance(now_ms());
+            } else {
+                st.spawn_prepare(item_id, song);
+            }
+            st.broadcast_room();
+        }
+        Err(e) => conn.core_err(e),
+    }
+}
