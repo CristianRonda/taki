@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Revisa que TODO esté bien antes de subir cambios o armar una versión.
+#   bash scripts/check.sh           # todo, incluida la prueba de punta a punta
+#   bash scripts/check.sh --quick   # sin la prueba en navegador (más rápido)
+set -uo pipefail
+cd "$(dirname "$0")/.."
+
+QUICK=0; [ "${1:-}" = "--quick" ] && QUICK=1
+RESULTS=(); FAILED=0
+
+step() {
+  local name="$1"; shift
+  local t0=$SECONDS
+  printf "\n\033[1m▶ %s\033[0m\n" "$name"
+  if "$@"; then RESULTS+=("✅ $name ($((SECONDS - t0)) s)")
+  else RESULTS+=("❌ $name ($((SECONDS - t0)) s)"); FAILED=1; fi
+}
+
+step "Formato Rust (cargo fmt)"        cargo fmt --all --check
+step "Lint Rust (clippy)"              cargo clippy --workspace --all-targets --quiet -- -D warnings
+step "Tests Rust"                      cargo test --workspace --quiet
+step "Tipos TS generados al día"       bash -c 'git diff --quiet -- packages/protocol/src/generated || { echo "Los tipos cambiaron: commitea packages/protocol/src/generated"; git diff --stat -- packages/protocol/src/generated; exit 1; }'
+step "Dependencias JS"                 bun install --frozen-lockfile
+step "Tests JS (bun test)"             bun test packages apps/web/src
+step "Formato JS (prettier)"           npx prettier --check "apps/web/src/**/*.{ts,tsx,css}" "apps/web/e2e/*.ts" "apps/web/*.ts" "packages/**/*.ts" --log-level warn
+step "Typecheck + build de la web"     bun run --cwd apps/web build
+step "Doctor (modo demo)"              cargo run --quiet -p taki-server -- doctor --demo --port 7799
+if [ $QUICK = 0 ]; then
+  step "Prueba de punta a punta (TV + 3 celulares)" bash -c 'cd apps/web && ./node_modules/.bin/playwright test --trace off'
+fi
+
+printf "\n\033[1mResumen\033[0m\n"
+printf "  %s\n" "${RESULTS[@]}"
+[ $FAILED = 0 ] && printf "\n  Todo bien ✓\n" || printf "\n  Hay cosas que arreglar ✗\n"
+exit $FAILED

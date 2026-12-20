@@ -1,0 +1,18 @@
+# Modo demo: canciones inventadas, no necesita internet ni yt-dlp.
+#   docker compose -f docker/compose.yml up --build
+# Abre http://localhost:7777/tv. Para que los celulares entren, pon la IP de
+# tu compu en TAKI_PUBLIC_HOST (ej. 192.168.1.20).
+services:
+  taki:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    ports:
+      - "7777:7777"
+    environment:
+      TAKI_DEMO: "1"
+      TAKI_PUBLIC_HOST: "${TAKI_PUBLIC_HOST:-localhost}"
+    volumes:
+      - taki-data:/data
+volumes:
+  taki-data:
