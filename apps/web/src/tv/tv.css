@@ -1,0 +1,444 @@
+.tv {
+  min-height: 100vh;
+  padding: var(--space-10);
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  overflow: hidden;
+  position: relative;
+}
+.tv-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.tv-title {
+  font: var(--type-tv-title);
+}
+.tv-hero {
+  font: var(--type-tv-hero);
+}
+.tv-code {
+  font: var(--type-tv-code);
+  letter-spacing: 0.08em;
+  color: var(--brand-2);
+  text-shadow: var(--glow-cool);
+}
+.tv-grid {
+  display: grid;
+  grid-template-columns: minmax(360px, 1fr) 1.3fr;
+  gap: 32px;
+  flex: 1;
+  min-height: 0;
+}
+.tv-panel {
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+.tv-qr {
+  background: #fff;
+  border-radius: 20px;
+  padding: 14px;
+  width: 260px;
+  height: 260px;
+}
+.tv-qr img {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.tv-qr.small {
+  width: 150px;
+  height: 150px;
+  padding: 8px;
+  border-radius: 14px;
+}
+.tv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: auto;
+}
+.tv-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--surface-2);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  font-size: 20px;
+}
+.tv-players {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.tv-player {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  font-size: 20px;
+  font-weight: 600;
+}
+.tv-player.off {
+  opacity: 0.45;
+}
+.tv-hint {
+  font-size: 20px;
+  color: var(--ink-soft);
+}
+.tv-keys {
+  position: absolute;
+  bottom: 12px;
+  right: 18px;
+  font-size: 13px;
+  color: var(--ink-faint);
+}
+
+/* ----- Doctor ----- */
+.doc {
+  max-width: 1100px;
+  margin: 0 auto;
+  width: 100%;
+}
+.doc-row {
+  display: grid;
+  grid-template-columns: 36px 300px 1fr auto;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 18px;
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  font-size: 18px;
+}
+.doc-row .st {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  color: var(--on-brand);
+  font-size: 16px;
+}
+.st-ok {
+  background: var(--success);
+}
+.st-warn {
+  background: var(--gold);
+}
+.st-error {
+  background: var(--danger);
+  color: #fff !important;
+}
+.st-info {
+  background: var(--surface-2);
+  color: var(--ink-muted) !important;
+  border: 1px solid var(--line);
+}
+.doc-out {
+  font:
+    13px/1.5 ui-monospace,
+    Menlo,
+    monospace;
+  background: var(--surface-1);
+  border-radius: 12px;
+  padding: 12px;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+
+/* ----- Turno ----- */
+.upnext {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  text-align: center;
+}
+.ring {
+  width: 220px;
+  height: 220px;
+}
+.ring circle {
+  fill: none;
+  stroke-width: 12;
+}
+
+/* ----- Cantando ----- */
+.sing {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 18px;
+  height: 100vh;
+  padding: 32px var(--space-10);
+  position: relative;
+  overflow: hidden;
+}
+.sing::before {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(40% 40% at 20% 20%, color-mix(in srgb, var(--c1) 22%, transparent), transparent 70%),
+    radial-gradient(40% 40% at 80% 70%, color-mix(in srgb, var(--c2) 18%, transparent), transparent 70%);
+  animation: drift 18s ease-in-out infinite alternate;
+  z-index: -1;
+}
+@keyframes drift {
+  to {
+    transform: translate(4%, -3%) rotate(4deg);
+  }
+}
+.sing.flicker {
+  animation: flick 0.9s steps(2) 2;
+}
+@keyframes flick {
+  50% {
+    filter: brightness(0.55) saturate(0.6);
+  }
+}
+.singers {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.singer {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 18px;
+  border-radius: 99px;
+  border: 2px solid currentColor;
+  font: 700 24px var(--font-display);
+}
+.singer.shiver {
+  animation: shiver 0.12s linear 8;
+}
+@keyframes shiver {
+  25% {
+    transform: translateX(-3px);
+  }
+  75% {
+    transform: translateX(3px);
+  }
+}
+.counters {
+  display: flex;
+  gap: 14px;
+}
+.counter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 700 22px var(--font-display);
+}
+.lyrics {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+  min-height: 0;
+}
+.ly {
+  font: var(--type-tv-lyric);
+  color: var(--ink-faint);
+  max-width: 90%;
+  transition:
+    color 0.3s,
+    transform 0.3s,
+    opacity 0.3s;
+}
+.ly.prev {
+  opacity: 0.45;
+  font-size: 34px;
+  line-height: 42px;
+}
+.ly.next {
+  font-size: 38px;
+  line-height: 46px;
+}
+.ly.cur {
+  font-size: 64px;
+  line-height: 76px;
+  color: var(--ink);
+  background: linear-gradient(90deg, var(--lc) var(--p), var(--ink) var(--p));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow: 0 0 40px color-mix(in srgb, var(--lc) 30%, transparent);
+}
+.ly.who::before {
+  content: attr(data-who) " · ";
+  font-size: 22px;
+  vertical-align: middle;
+  -webkit-text-fill-color: var(--lc);
+}
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+  font-size: 18px;
+}
+.progress .bar {
+  flex: 1;
+  height: 8px;
+}
+.paused-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(11, 10, 20, 0.7);
+  font: var(--type-tv-hero);
+  z-index: 5;
+}
+
+/* ----- Efectos de reacciones ----- */
+.fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+  overflow: hidden;
+}
+.fx-star {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  background: var(--gold);
+  clip-path: polygon(50% 0, 61% 38%, 100% 50%, 61% 62%, 50% 100%, 39% 62%, 0 50%, 39% 38%);
+  animation: star 1.2s ease-out forwards;
+}
+@keyframes star {
+  from {
+    transform: translate(0, 0) scale(0.3) rotate(0);
+    opacity: 1;
+  }
+  to {
+    transform: translate(var(--dx), var(--dy)) scale(1.2) rotate(180deg);
+    opacity: 0;
+  }
+}
+.fx-ping {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  margin: -60px 0 0 -60px;
+  border-radius: 50%;
+  border: 3px solid var(--gold);
+  animation: ping 1s ease-out forwards;
+}
+@keyframes ping {
+  from {
+    transform: scale(0.3);
+    opacity: 1;
+  }
+  to {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+.fx-bubble {
+  position: absolute;
+  bottom: 90px;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 18%, var(--surface-1));
+  border: 2px solid currentColor;
+  animation: up 2.4s ease-out forwards;
+}
+@keyframes up {
+  from {
+    transform: translateY(0) scale(0.6);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(-40px) scale(1);
+  }
+  to {
+    transform: translateY(-460px) scale(0.9);
+    opacity: 0;
+  }
+}
+.fx-cloud {
+  position: absolute;
+  width: 220px;
+  margin-left: -110px;
+  animation: cloud 2.4s ease-in-out forwards;
+  color: #5d5a7a;
+}
+.fx-cloud .drop {
+  position: absolute;
+  top: 70px;
+  width: 3px;
+  height: 16px;
+  border-radius: 2px;
+  background: var(--brand-2);
+  opacity: 0.8;
+  animation: rain 0.5s linear infinite;
+}
+.fx-cloud .buh {
+  position: absolute;
+  top: -34px;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font: 700 30px var(--font-display);
+  color: var(--brand-3);
+}
+@keyframes cloud {
+  from {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  15%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes rain {
+  from {
+    transform: translateY(0);
+    opacity: 0.9;
+  }
+  to {
+    transform: translateY(60px);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-star,
+  .fx-ping,
+  .fx-cloud .drop {
+    display: none;
+  }
+  .sing.flicker,
+  .singer.shiver {
+    animation: none;
+  }
+}

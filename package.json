@@ -1,0 +1,15 @@
+{
+  "name": "taki-monorepo",
+  "private": true,
+  "description": "Taki — karaoke para la casa. Herramientas JS del monorepo (Bun).",
+  "workspaces": ["apps/web", "apps/desktop", "packages/*"],
+  "scripts": {
+    "dev": "bun run --cwd apps/web dev",
+    "build": "bun run tokens && bun run --cwd apps/web build",
+    "tokens": "bun packages/design-tokens/scripts/build.ts",
+    "typecheck": "bun run --cwd apps/web typecheck",
+    "test": "bun test packages apps/web/src",
+    "e2e": "bun run --cwd apps/web e2e",
+    "check": "bash scripts/check.sh"
+  }
+}

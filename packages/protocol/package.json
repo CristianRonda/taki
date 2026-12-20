@@ -1,0 +1,8 @@
+{
+  "name": "@taki/protocol",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tipos del WebSocket (generados desde Rust con ts-rs) y cliente con reconexión.",
+  "main": "src/index.ts",
+  "exports": { ".": "./src/index.ts" }
+}

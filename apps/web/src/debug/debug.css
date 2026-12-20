@@ -1,0 +1,133 @@
+.dbg {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px 16px 60px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.dbg-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.dbg-sys {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 8px 20px;
+  font-size: 14px;
+}
+.dbg-sys dt {
+  color: var(--ink-muted);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.dbg-sys dd {
+  margin: 0 0 6px;
+  word-break: break-word;
+}
+.dbg-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  position: sticky;
+  top: 0;
+  background: var(--surface-0);
+  padding: 8px 0;
+  z-index: 2;
+}
+.dbg-filters select,
+.dbg-filters input {
+  min-height: 40px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  padding: 0 10px;
+}
+.dbg-filters input:not([type]) {
+  flex: 1;
+  min-width: 160px;
+}
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.live input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--brand);
+}
+.log .msg {
+  word-break: break-word;
+}
+.log .kv {
+  color: var(--ink-muted);
+}
+.logs {
+  font:
+    12.5px/1.45 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  display: flex;
+  flex-direction: column;
+}
+.log {
+  display: grid;
+  grid-template-columns: 92px 52px 58px 1fr;
+  gap: 10px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--surface-1);
+  cursor: pointer;
+}
+.log:hover {
+  background: var(--surface-1);
+}
+.log .lv {
+  font-weight: 700;
+}
+.lv-ERROR {
+  color: var(--danger);
+}
+.lv-WARN {
+  color: var(--gold);
+}
+.lv-INFO {
+  color: var(--brand-2);
+}
+.lv-DEBUG,
+.lv-TRACE {
+  color: var(--ink-faint);
+}
+.log .src {
+  color: var(--brand-3);
+}
+.log .fields {
+  grid-column: 2 / -1;
+  color: var(--ink-muted);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.dbg textarea {
+  width: 100%;
+  min-height: 300px;
+  background: var(--surface-1);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font:
+    12px ui-monospace,
+    monospace;
+  padding: 12px;
+}
+.counts {
+  display: flex;
+  gap: 10px;
+  font-size: 13px;
+}

@@ -1,0 +1,8 @@
+{
+  "name": "@taki/design-tokens",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Colores, tipografía y espacios de Taki. Fuente única: tokens.json (exportado del design system).",
+  "main": "tokens.ts",
+  "exports": { ".": "./tokens.ts", "./tokens.css": "./tokens.css", "./tokens.json": "./tokens.json" }
+}

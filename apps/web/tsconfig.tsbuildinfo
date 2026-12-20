@@ -1,0 +1,1 @@
+{"root":["./src/main.tsx","./src/debug/DebugScreen.tsx","./src/lib/api.ts","./src/lib/logger.ts","./src/lib/useTaki.ts","./src/phone/Join.tsx","./src/phone/PhoneApp.tsx","./src/tv/ReactionFx.tsx","./src/tv/TvApp.tsx","./src/tv/TvDoctor.tsx","./src/tv/TvSing.tsx","./src/ui/common.tsx","./src/ui/reactions.tsx"],"version":"5.9.3"}
