@@ -1,0 +1,175 @@
+//! Envoltorio de `yt-dlp`.
+
+use serde::Deserialize;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::process::Command;
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct VideoMeta {
+    pub id: String,
+    pub title: String,
+    #[serde(default)]
+    pub duration: Option<f64>,
+    #[serde(default)]
+    pub artist: Option<String>,
+    #[serde(default)]
+    pub track: Option<String>,
+    #[serde(default)]
+    pub uploader: Option<String>,
+    #[serde(default)]
+    pub channel: Option<String>,
+}
+
+impl VideoMeta {
+    /// Artista y nombre de la canción. Usa los datos de YouTube Music si
+    /// existen; si no, separa títulos tipo "Artista - Canción (Video Oficial)".
+    pub fn artist_and_track(&self) -> (String, String) {
+        if let (Some(a), Some(t)) = (&self.artist, &self.track) {
+            return (first_artist(a), t.clone());
+        }
+        let clean = strip_noise(&self.title);
+        for sep in [" - ", " – ", " — ", " | "] {
+            if let Some((a, t)) = clean.split_once(sep) {
+                return (a.trim().to_string(), t.trim().to_string());
+            }
+        }
+        let who = self.artist.clone().or_else(|| self.channel.clone()).or_else(|| self.uploader.clone()).unwrap_or_default();
+        (who.trim_end_matches(" - Topic").trim_end_matches("VEVO").trim().to_string(), clean)
+    }
+}
+
+fn first_artist(a: &str) -> String {
+    a.split(',').next().unwrap_or(a).trim().to_string()
+}
+
+/// Quita "(Official Video)", "[Lyrics]", "ft. X"… del título.
+pub fn strip_noise(title: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0i32;
+    for c in title.chars() {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth = (depth - 1).max(0),
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    let lower = out.to_lowercase();
+    let cut = [" ft.", " feat.", " ft ", " feat ", " official", " video oficial", " letra", " lyrics"]
+        .iter()
+        .filter_map(|m| lower.find(m))
+        .min()
+        .unwrap_or(out.len());
+    out[..cut].split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+pub struct YtDlp {
+    pub exe: PathBuf,
+}
+
+impl YtDlp {
+    fn cmd(&self) -> Command {
+        let mut c = Command::new(&self.exe);
+        c.kill_on_drop(true).arg("--no-playlist").arg("--no-warnings");
+        c
+    }
+
+    pub async fn metadata(&self, url: &str) -> anyhow::Result<VideoMeta> {
+        tracing::debug!(url, "yt-dlp: pidiendo metadatos");
+        let out = self.cmd().args(["--dump-single-json", "--skip-download", url]).output().await?;
+        if !out.status.success() {
+            anyhow::bail!("yt-dlp no pudo leer el video: {}", last_line(&out.stderr));
+        }
+        Ok(serde_json::from_slice(&out.stdout)?)
+    }
+
+    /// Baja solo el audio a `dest_dir/<id>.<ext>` e informa el progreso (0–100).
+    pub async fn download_audio(&self, id: &str, dest_dir: &Path, mut on_pct: impl FnMut(u8)) -> anyhow::Result<PathBuf> {
+        let template = dest_dir.join(format!("{id}.%(ext)s"));
+        let url = format!("https://www.youtube.com/watch?v={id}");
+        tracing::info!(id, "yt-dlp: descargando audio");
+        let mut child = self
+            .cmd()
+            .args(["-f", "bestaudio[ext=m4a]/bestaudio", "--newline", "--no-part", "-o"])
+            .arg(&template)
+            .args(["--print", "after_move:filepath", &url])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        let stdout = child.stdout.take().expect("stdout");
+        let stderr = child.stderr.take().expect("stderr");
+        let err_task = tokio::spawn(async move {
+            let mut lines = BufReader::new(stderr).lines();
+            let mut all = Vec::new();
+            while let Ok(Some(l)) = lines.next_line().await {
+                tracing::debug!(target: "taki_media::ytdlp", "{l}");
+                all.push(l);
+            }
+            all
+        });
+        let mut lines = BufReader::new(stdout).lines();
+        let mut path = None;
+        while let Some(l) = lines.next_line().await? {
+            if let Some(p) = parse_progress(&l) {
+                on_pct(p);
+            } else if !l.starts_with('[') && !l.trim().is_empty() {
+                path = Some(PathBuf::from(l.trim()));
+            }
+        }
+        let status = child.wait().await?;
+        let errs = err_task.await.unwrap_or_default();
+        if !status.success() {
+            anyhow::bail!("yt-dlp falló al descargar: {}", errs.last().cloned().unwrap_or_default());
+        }
+        path.filter(|p| p.is_file()).ok_or_else(|| anyhow::anyhow!("yt-dlp terminó pero no dejó el archivo"))
+    }
+}
+
+/// `[download]  42.7% of 3.2MiB at 1.1MiB/s ETA 00:02` → 42
+pub fn parse_progress(line: &str) -> Option<u8> {
+    let rest = line.strip_prefix("[download]")?.trim_start();
+    let pct = rest.split('%').next()?.trim().parse::<f32>().ok()?;
+    Some(pct.clamp(0.0, 100.0) as u8)
+}
+
+fn last_line(b: &[u8]) -> String {
+    String::from_utf8_lossy(b).lines().rfind(|l| !l.trim().is_empty()).unwrap_or("sin detalle").to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn meta(title: &str) -> VideoMeta {
+        VideoMeta {
+            id: "x".into(),
+            title: title.into(),
+            duration: None,
+            artist: None,
+            track: None,
+            uploader: Some("Juanes".into()),
+            channel: None,
+        }
+    }
+
+    #[test]
+    fn splits_artist_and_track() {
+        assert_eq!(meta("Juanes - La Camisa Negra (Official Video)").artist_and_track(), ("Juanes".into(), "La Camisa Negra".into()));
+        assert_eq!(meta("Shakira – Hips Don't Lie ft. Wyclef Jean").artist_and_track(), ("Shakira".into(), "Hips Don't Lie".into()));
+        assert_eq!(meta("La Camisa Negra [Letra]").artist_and_track(), ("Juanes".into(), "La Camisa Negra".into()));
+        let mut m = meta("whatever");
+        m.artist = Some("Bad Bunny, Rauw".into());
+        m.track = Some("Party".into());
+        assert_eq!(m.artist_and_track(), ("Bad Bunny".into(), "Party".into()));
+    }
+
+    #[test]
+    fn parses_progress_lines() {
+        assert_eq!(parse_progress("[download]  42.7% of 3.2MiB at 1.1MiB/s ETA 00:02"), Some(42));
+        assert_eq!(parse_progress("[download] 100% of 3.2MiB"), Some(100));
+        assert_eq!(parse_progress("[download] Destination: x.m4a"), None);
+        assert_eq!(parse_progress("[youtube] abc: Downloading"), None);
+    }
+}
