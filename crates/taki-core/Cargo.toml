@@ -1,0 +1,15 @@
+[package]
+name = "taki-core"
+description = "Reglas del juego de Taki: sala, jugadores, cola, turnos, permisos y reacciones (sin red ni disco)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+rand.workspace = true
+ts-rs.workspace = true

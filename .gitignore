@@ -1,0 +1,12 @@
+*.log
+.DS_Store
+.ccr-ca.crt
+.data/
+apps/desktop/src-tauri/gen
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/target
+apps/web/test-results
+dist/
+node_modules/
+target/
+test-results/
