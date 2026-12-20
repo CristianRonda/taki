@@ -1,0 +1,14 @@
+{
+  "name": "@taki/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "App de escritorio (Mac/Windows): abre el servidor de Taki por dentro y muestra la TV.",
+  "scripts": {
+    "dev": "bun run --cwd ../web build && tauri dev",
+    "build": "bun run --cwd ../web build && tauri build",
+    "icons": "tauri icon app-icon.png"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.5.0"
+  }
+}

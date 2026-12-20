@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "La ventana solo muestra la web del servidor local; no usa APIs de Tauri.",
+  "windows": ["main"],
+  "permissions": []
+}
