@@ -51,6 +51,8 @@ export interface Taki {
   clearMyVotes: () => void;
   /** La última vez que alguien movió la letra (para volver a pedirla). */
   lyricsShift: { songId: string; offsetMs: number; at: number } | null;
+  /** La última vez que alguien reinició la canción. */
+  restart: { itemId: string; at: number } | null;
 }
 
 export type Duplicate = {
@@ -89,6 +91,7 @@ export function useTaki(role: ClientRole): Taki {
   const [voice, setVoice] = useState<Taki["voice"]>({});
   const [myVotes, setMyVotes] = useState<Taki["myVotes"]>(null);
   const [lyricsShift, setLyricsShift] = useState<Taki["lyricsShift"]>(null);
+  const [restart, setRestart] = useState<Taki["restart"]>(null);
   const roomRef = useRef<RoomView | null>(null);
 
   useEffect(() => {
@@ -122,6 +125,10 @@ export function useTaki(role: ClientRole): Taki {
           break;
         case "voice":
           setVoice((v) => ({ ...v, [m.player]: { ...m.live, at: Date.now() } }));
+          break;
+        case "restarted":
+          setVoice({});
+          setRestart({ itemId: m.itemId, at: Date.now() });
           break;
         case "lyricsShifted":
           setLyricsShift({ songId: m.songId, offsetMs: m.offsetMs, at: Date.now() });
@@ -178,6 +185,7 @@ export function useTaki(role: ClientRole): Taki {
     myVotes,
     clearMyVotes: () => setMyVotes(null),
     lyricsShift,
+    restart,
   };
 }
 

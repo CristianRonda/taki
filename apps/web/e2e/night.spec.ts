@@ -3,7 +3,7 @@ import { devices, expect, test, type Browser, type Page } from "@playwright/test
 // Una noche completa: TV + tres celulares, en modo demo (sin internet).
 
 async function phone(browser: Browser, baseURL: string) {
-  const ctx = await browser.newContext({ ...devices["Pixel 7"], baseURL });
+  const ctx = await browser.newContext({ ...devices["Pixel 7"], baseURL, permissions: ["microphone"] });
   return ctx.newPage();
 }
 
@@ -62,12 +62,24 @@ test("una noche de karaoke de punta a punta", async ({ page: tv, browser, baseUR
   const first = await anaNow.textContent();
   await expect(anaNow).not.toHaveText(first!, { timeout: 15_000 });
   // Si la letra no calza, quien canta la corre desde el celular y la TV lo muestra
+  // Con micrófono: el círculo «Te escucho» y la guía de tono del celular
+  await expect(ana.locator(".mic-orb")).toBeVisible({ timeout: 10_000 });
+  await expect(ana.getByLabel("Tu guía de tono")).toBeVisible();
+  await ana.waitForTimeout(1500);
+  await ana.screenshot({ path: "test-results/phone-mic.png", fullPage: true });
   await ana.getByRole("button", { name: "La letra va tarde" }).click();
   await expect(tv.getByText(/Letra corrida/)).toBeVisible();
 
   // 5. Majo reacciona: fuego (estrellitas) y luego buh (nube con lluvia)
   const majo = await phone(browser, baseURL!);
   await join(majo, "/join", "Majo");
+  // Majo pide una canción: la TV muestra quién canta después (y luego la quita)
+  await majo.getByPlaceholder("https://youtu.be/…").fill("https://youtu.be/9bZkp7q19f0");
+  await majo.getByRole("button", { name: "Agregar a la cola" }).click();
+  await expect(tv.getByTestId("tv-up-next")).toContainText("Majo", { timeout: 10_000 });
+  await tv.screenshot({ path: "test-results/tv-up-next.png" });
+  await majo.getByRole("button", { name: "Quitar" }).click();
+  await expect(tv.getByTestId("tv-up-next")).toHaveCount(0);
   await majo.getByRole("button", { name: "Fuego" }).click();
   await expect(tv.getByTestId("count-fire")).toHaveText("1");
   await expect(tv.getByTestId("fx-fire")).toBeVisible();

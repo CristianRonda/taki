@@ -2,7 +2,7 @@
 import type { CameraPreset, GameMode, RoomView, ScoreMode } from "@taki/protocol";
 import { useRef, useState, type CSSProperties } from "react";
 import { log } from "../lib/logger";
-import type { Taki } from "../lib/useTaki";
+import { useNow, type Taki } from "../lib/useTaki";
 import { CATEGORIES, MODES, SCORING, modeOf, namesOf } from "../lib/night";
 import { Avatar, CROWN, Icon } from "../ui/bits";
 import { GENRE_OPTIONS } from "./Add";
@@ -136,6 +136,7 @@ export function HostMenu({ t, room, meId, send, onSetup }: { t: Taki; room: Room
         ) : (
           <span className="muted">Nada todavía</span>
         )}
+        {p.phase === "playing" && now && <SongProgress t={t} room={room} durationS={now.song.durationS} paused={paused} />}
         <div className="row">
           <button
             className="btn btn-primary grow"
@@ -143,6 +144,9 @@ export function HostMenu({ t, room, meId, send, onSetup }: { t: Taki; room: Room
             onClick={() => send({ type: paused ? "resume" : "pause" })}
           >
             {paused ? "Seguir" : "Pausar"}
+          </button>
+          <button className="btn grow" disabled={p.phase !== "playing"} onClick={() => send({ type: "restart" })}>
+            Reiniciar
           </button>
           <button
             className="btn grow"
@@ -413,5 +417,26 @@ function DragQueue({ room, nowId, send }: { room: RoomView; nowId: string | null
       })}
       {room.queue.length === 0 && <li className="muted">La cola está vacía.</li>}
     </ul>
+  );
+}
+
+/** Por dónde va la canción (con la posición que manda la TV). */
+function SongProgress({ t, room, durationS, paused }: { t: Taki; room: RoomView; durationS: number; paused: boolean }) {
+  const now = useNow(500);
+  const pos = room.position;
+  if (!pos || !durationS) return null;
+  const ms = pos.posMs + (paused ? 0 : now + t.clockOffset - pos.at);
+  const pct = Math.min(100, Math.max(0, ms / (durationS * 10)));
+  return (
+    <div
+      className="bar"
+      aria-label="Avance de la canción"
+      role="progressbar"
+      aria-valuenow={Math.round(pct)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+    >
+      <i style={{ width: `${pct}%`, background: "var(--gold)", transition: "none" }} />
+    </div>
   );
 }

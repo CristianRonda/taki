@@ -36,7 +36,17 @@ export default defineConfig({
   outputDir: "test-results",
   // Salida de audio falsa: el reloj del audio no depende de los parlantes de la
   // compu (si están ocupados o dormidos, la canción se queda en 0:00) y no suena nada.
-  use: { launchOptions: { args: ["--autoplay-policy=no-user-gesture-required", "--disable-audio-output"] } },
+  // Micrófono falso (un pitido): así se prueba la pantalla del micrófono completa.
+  use: {
+    launchOptions: {
+      args: [
+        "--autoplay-policy=no-user-gesture-required",
+        "--disable-audio-output",
+        "--use-fake-ui-for-media-stream",
+        "--use-fake-device-for-media-stream",
+      ],
+    },
+  },
   projects: specs.map((name, i) => ({
     name,
     testMatch: `${name}.spec.ts`,

@@ -135,23 +135,17 @@ export function TvSing({ room, itemId, paused, taki }: { room: RoomView; itemId:
   }, [itemId, taki.client]);
 
   // Lo que cantó cada uno, para dibujar su línea en la guía.
-  const sung = useRef<Record<string, { t: number; cents: number | null }[]>>({});
+  const sung = useSungTrail(taki.voice, singers, t);
+
+  // Alguien tocó «Reiniciar»: a 0:00, sin la línea de voz vieja.
   useEffect(() => {
-    for (const s of singers) {
-      const v = taki.voice[s.id];
-      if (!v) continue;
-      const arr = (sung.current[s.id] ??= []);
-      if (arr.length && arr[arr.length - 1].t >= t - 50) continue;
-      const raw = v.cents == null || v.target == null ? v.cents : fold(v.cents, v.target);
-      // Suavizado: la voz tiembla y el micrófono oye la TV; un promedio que sigue
-      // rápido los cambios grandes (otra nota) y calma los temblores chicos.
-      const prev = arr[arr.length - 1];
-      const near = prev && prev.cents != null && raw != null && t - prev.t < 500;
-      const k = near && Math.abs(raw - prev.cents!) > 150 ? 0.75 : 0.45;
-      arr.push({ t, cents: near ? prev.cents! + k * (raw! - prev.cents!) : raw });
-      if (arr.length > 120) arr.shift();
-    }
-  }, [taki.voice]);
+    if (taki.restart?.itemId !== itemId || !audio.current) return;
+    audio.current.currentTime = 0;
+    if (guide.current) guide.current.currentTime = 0;
+    for (const k of Object.keys(sung.current)) delete sung.current[k];
+    ended.current = false;
+    log("info", "TV: canción reiniciada");
+  }, [taki.restart?.at]);
 
   const finish = () => {
     if (ended.current) return;
@@ -163,16 +157,7 @@ export function TvSing({ room, itemId, paused, taki }: { room: RoomView; itemId:
   const synced = !!data?.song.syncedLyrics;
   const idx = synced ? lines.findLastIndex((l) => l.tMs <= t) : -1;
   const cur = lines[idx];
-  const nextT = lines[idx + 1]?.tMs ?? (cur ? cur.tMs + 4000 : 0);
-  // Con la voz separada, el barrido termina cuando la voz deja de cantar la línea
-  // (no al empezar la siguiente): así va al ritmo de quien canta.
-  const lineEnd = useMemo(() => {
-    if (!cur || !data?.vocalsUrl || !track?.notes.length) return nextT;
-    const step = track.stepMs;
-    for (let i = Math.floor(nextT / step) - 1; i * step > cur.tMs; i--) if (track.notes[i] != null) return (i + 1) * step;
-    return nextT;
-  }, [cur, nextT, track, data?.vocalsUrl]);
-  const p = cur ? Math.min(1, (t - cur.tMs) / Math.max(400, lineEnd - cur.tMs)) : 0;
+  const p = lineProgress(lines, idx, t, data?.vocalsUrl ? track : null);
   const dur = (audio.current?.duration || data?.song.durationS || 0) * 1000;
   const colorOf = (part: Part) => (part === "b" ? singers[1]?.color : singers[0]?.color) ?? "var(--brand)";
   const style = {
@@ -359,11 +344,53 @@ export function TvSing({ room, itemId, paused, taki }: { room: RoomView; itemId:
         </div>
       </footer>
 
+      <UpNext room={room} itemId={itemId} />
       {!stage && <ReactionFx events={taki.reactions} onBoo={onBoo} />}
       {paused && <div className="paused-overlay">En pausa</div>}
       {loadErr && <div className="toast err">{loadErr}</div>}
       {shiftNote && !loadErr && <div className="toast">{shiftNote}</div>}
     </main>
+  );
+}
+
+/**
+ * Quién sigue (lo importante) y con qué canción, con brillitos del color de
+ * quien canta: así nadie pregunta «¿a quién le toca?».
+ */
+function UpNext({ room, itemId }: { room: RoomView; itemId: string }) {
+  const at = room.queue.findIndex((q) => q.id === itemId);
+  const next = room.queue.find((q, i) => i > at && q.status.state !== "failed");
+  if (!next) return null;
+  const who = next.singers.map((id) => room.players.find((p) => p.id === id)).filter((p): p is Player => !!p);
+  if (!who.length) return null;
+  const color = who[0].color;
+  return (
+    <aside
+      key={next.id}
+      className="up-next-card"
+      style={{ "--who": color } as CSSProperties}
+      aria-label="Quién canta después"
+      data-testid="tv-up-next"
+    >
+      <span className="sparkles" aria-hidden="true">
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <i key={i} style={{ "--i": i } as CSSProperties} />
+        ))}
+      </span>
+      <div className="avatars">
+        {who.map((p) => (
+          <Avatar key={p.id} name={p.name} color={p.color} size={44} glow />
+        ))}
+      </div>
+      <div className="col" style={{ gap: 0, minWidth: 0 }}>
+        <span className="eyebrow">Después canta</span>
+        <b className="who ellipsis">{who.map((p) => p.name).join(" y ")}</b>
+        <span className="song ellipsis">
+          {next.song.title}
+          {next.status.state === "preparing" ? " · preparándose" : ""}
+        </span>
+      </div>
+    </aside>
   );
 }
 
@@ -469,7 +496,7 @@ export function Wipe({ text, progress }: { text: string; progress: number }) {
 }
 
 /** Guía de tono: barras de la melodía que pasan por la línea de «ahora» y la voz de cada quien encima. */
-function PitchLane({
+export function PitchLane({
   track,
   t,
   lines,
@@ -477,7 +504,11 @@ function PitchLane({
   battle,
   sung,
   colorOf,
+  win = 7000,
+  className = "lane",
 }: {
+  win?: number;
+  className?: string;
   track: RefTrack;
   t: number;
   lines: LyricLine[];
@@ -518,7 +549,6 @@ function PitchLane({
     const c = cv.getContext("2d")!;
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, W, H);
-    const win = 7000;
     const head = W * 0.25;
     const px = W / win;
     const y = (cents: number) => H * 0.1 + (1 - (cents - lo) / Math.max(1, hi - lo)) * H * 0.8;
@@ -604,7 +634,7 @@ function PitchLane({
     c.stroke();
   });
 
-  return <canvas ref={ref} className="lane" />;
+  return <canvas ref={ref} className={className} />;
 }
 
 function PlainLyrics({ lines, frac }: { lines: LyricLine[]; frac: number }) {
@@ -620,4 +650,49 @@ function PlainLyrics({ lines, frac }: { lines: LyricLine[]; frac: number }) {
       <span className="muted">Letra sin tiempos: avanza aproximado</span>
     </>
   );
+}
+
+type Trail = Record<string, { t: number; cents: number | null }[]>;
+
+/** Lo que cantó cada quien (para dibujar su línea en la guía de tono). */
+export function useSungTrail(voice: Taki["voice"], singers: Player[], t: number) {
+  const sung = useRef<Trail>({});
+  useEffect(() => {
+    for (const s of singers) {
+      const v = voice[s.id];
+      if (!v) continue;
+      const arr = (sung.current[s.id] ??= []);
+      if (arr.length && arr[arr.length - 1].t >= t - 50) continue;
+      const raw = v.cents == null || v.target == null ? v.cents : fold(v.cents, v.target);
+      // Suavizado: la voz tiembla y el micrófono oye la TV; un promedio que sigue
+      // rápido los cambios grandes (otra nota) y calma los temblores chicos.
+      const prev = arr[arr.length - 1];
+      const near = prev && prev.cents != null && raw != null && t - prev.t < 500;
+      const k = near && Math.abs(raw - prev.cents!) > 150 ? 0.75 : 0.45;
+      arr.push({ t, cents: near ? prev.cents! + k * (raw! - prev.cents!) : raw });
+      if (arr.length > 120) arr.shift();
+    }
+  }, [voice]);
+  return sung;
+}
+
+/**
+ * Cuánto de la línea `idx` ya se cantó (0–1). Con la melodía de la voz separada,
+ * el barrido termina cuando la voz deja de cantar la línea (no al empezar la
+ * siguiente): así va al ritmo de quien canta.
+ */
+export function lineProgress(lines: LyricLine[], idx: number, t: number, vocals: RefTrack | null) {
+  const cur = lines[idx];
+  if (!cur) return 0;
+  const nextT = lines[idx + 1]?.tMs ?? cur.tMs + 4000;
+  let end = nextT;
+  if (vocals?.notes.length) {
+    const step = vocals.stepMs;
+    for (let i = Math.floor(nextT / step) - 1; i * step > cur.tMs; i--)
+      if (vocals.notes[i] != null) {
+        end = (i + 1) * step;
+        break;
+      }
+  }
+  return Math.min(1, Math.max(0, (t - cur.tMs) / Math.max(400, end - cur.tMs)));
 }

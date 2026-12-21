@@ -179,9 +179,10 @@ fn remove_and_move_items() {
     let i2 = r.add_item(Actor::Player(&d), song("b"), ItemStatus::Ready, None).unwrap();
     let i3 = r.add_item(Actor::Player(&m), song("c"), ItemStatus::Ready, None).unwrap();
     assert_eq!(r.remove_item(Actor::Player(&m), &i2, 0).unwrap_err(), CoreError::NotAllowed);
-    assert_eq!(r.move_item(Actor::Player(&d), &i3, 0).unwrap_err(), CoreError::NotHost);
-    r.move_item(Actor::Player(&a), &i3, 0).unwrap();
+    // Cualquiera ordena la cola, no solo el anfitrión.
+    r.move_item(Actor::Player(&d), &i3, 0).unwrap();
     assert_eq!(r.queue()[0].id, i3);
+    assert_eq!(r.move_item(Actor::Player("nadie"), &i1, 0).unwrap_err(), CoreError::NotJoined);
     r.remove_item(Actor::Player(&d), &i2, 0).unwrap(); // la suya
     assert_eq!(r.queue().iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), vec![i3.as_str(), i1.as_str()]);
 }
@@ -465,4 +466,25 @@ fn genre_can_be_fixed_by_the_host_or_whoever_sings_it() {
     assert!(r.can_set_genre(Actor::Player(&d), &song_of_diego).is_ok(), "la canta");
     assert!(r.can_set_genre(Actor::Tv, &song_of_diego).is_ok());
     assert_eq!(r.can_set_genre(Actor::Player(&m), &song_of_diego).unwrap_err(), CoreError::NotAllowed);
+}
+
+#[test]
+fn what_is_playing_cannot_be_moved() {
+    let (mut r, a, d, _, i1, i2) = night();
+    r.ready(&a).unwrap();
+    assert_eq!(r.move_item(Actor::Player(&d), &i1, 1).unwrap_err(), CoreError::NotAllowed);
+    r.move_item(Actor::Player(&d), &i2, 0).unwrap();
+    assert_eq!(r.queue()[0].id, i1, "lo que suena sigue primero");
+}
+
+#[test]
+fn restarting_goes_back_to_zero_and_resets_the_voice() {
+    let (mut r, a, d, _, i1, _) = night();
+    assert_eq!(r.restart(Actor::Tv, 1).unwrap_err(), CoreError::NotPlaying);
+    r.ready(&a).unwrap();
+    r.set_paused(Actor::Player(&a), true).unwrap();
+    assert_eq!(r.restart(Actor::Player(&d), 2).unwrap_err(), CoreError::NotAllowed);
+    assert_eq!(r.restart(Actor::Player(&a), 3).unwrap(), i1);
+    assert!(matches!(r.phase(), Phase::Playing { paused: false, .. }), "vuelve a sonar");
+    assert_eq!(r.view(3).position.map(|p| p.pos_ms), Some(0));
 }

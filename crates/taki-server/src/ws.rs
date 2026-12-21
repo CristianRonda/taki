@@ -216,6 +216,18 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
             let Some(a) = owned_actor(conn) else { return };
             room_op(st, conn, |r| r.skip(a.as_actor(), now));
         }
+        ClientMsg::Restart => {
+            let Some(a) = owned_actor(conn) else { return };
+            let res = st.room().restart(a.as_actor(), now);
+            match res {
+                Ok(item_id) => {
+                    tracing::info!(item = %item_id, "canción reiniciada");
+                    st.send(Audience::All, &ServerMsg::Restarted { item_id });
+                    st.broadcast_room();
+                }
+                Err(e) => conn.core_err(e),
+            }
+        }
         ClientMsg::NudgeLyrics { delta_ms } => {
             let Some(a) = owned_actor(conn) else { return };
             let song_id = match st.room().lyrics_nudge_target(a.as_actor()) {

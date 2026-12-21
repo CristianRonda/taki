@@ -10,6 +10,7 @@ import { Avatar, CROWN, Icon } from "../ui/bits";
 import { ConnBadge, Toast, fmtTime } from "../ui/common";
 import { REACTIONS, ReactionIcon } from "../ui/reactions";
 import { AddSong, DuplicateSheet, GenrePicker } from "./Add";
+import { useHoldToDrag } from "./drag";
 import { HostMenu, HostSetup } from "./Host";
 import { Join } from "./Join";
 import { AwardsScreen, MicScreen, MyResults, VoteCard } from "./Night";
@@ -392,17 +393,29 @@ function Queue({ room, meId, isHost, send }: { room: RoomView; meId: string; isH
   const [editGenre, setEditGenre] = useState<string | null>(null);
   const playingId = room.phase.phase === "playing" || room.phase.phase === "upNext" ? room.phase.itemId : null;
   const mine = room.queue.find((q) => q.singers.includes(meId) && q.status.state === "preparing");
+  const first = playingId ? 1 : 0;
+  const dnd = useHoldToDrag((itemId, to) => send({ type: "moveItem", itemId, to }), first, room.queue.length - 1);
   if (room.queue.length === 0) return <div className="card muted">La cola está vacía. ¡Agrega la primera!</div>;
   return (
-    <div className="col" data-testid="phone-queue">
+    <div className="col" data-testid="phone-queue" ref={dnd.listRef}>
       {mine && <Preparing room={room} it={mine} />}
       <h2 style={{ margin: 0 }}>La cola</h2>
+      {room.queue.length - first > 1 && (
+        <span className="muted" style={{ fontSize: 13, marginTop: -6 }}>
+          Mantén apretada una canción y arrástrala para ordenar
+        </span>
+      )}
       {room.queue.map((it, i) => {
         const added = it.addedBy === meId;
         const singingIt = it.singers.includes(meId);
         const isCurrent = it.id === playingId;
         return (
-          <div className={`card q-item ${singingIt ? "mine" : ""} ${isCurrent ? "now" : ""}`} key={it.id}>
+          <div
+            className={`card q-item ${singingIt ? "mine" : ""} ${isCurrent ? "now" : ""} ${dnd.drag?.id === it.id ? "dragging" : ""}`}
+            key={it.id}
+            style={dnd.styleOf(it.id, i)}
+            {...dnd.handlers(it.id, i, !isCurrent)}
+          >
             <span className="n">{isCurrent ? "▶" : i + 1}</span>
             <div className="grow" style={{ minWidth: 0 }}>
               <div className="row" style={{ gap: 8 }}>
@@ -443,12 +456,12 @@ function Queue({ room, meId, isHost, send }: { room: RoomView; meId: string; isH
                       {it.battle ? "Entrar a la batalla" : "Cantar a dúo"}
                     </button>
                   )}
-                  {isHost && i > (playingId ? 1 : 0) && (
+                  {i > first && (
                     <button className="btn btn-sm" aria-label="Subir" onClick={() => send({ type: "moveItem", itemId: it.id, to: i - 1 })}>
                       ↑
                     </button>
                   )}
-                  {isHost && i < room.queue.length - 1 && (
+                  {i < room.queue.length - 1 && (
                     <button className="btn btn-sm" aria-label="Bajar" onClick={() => send({ type: "moveItem", itemId: it.id, to: i + 1 })}>
                       ↓
                     </button>

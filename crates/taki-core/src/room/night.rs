@@ -94,6 +94,20 @@ impl Room {
         self.reference = Some((item_id.to_string(), track, lines));
     }
 
+    /// Volver a empezar la canción que suena (desde el menú del anfitrión o quien
+    /// canta). El puntaje de voz arranca de cero. Devuelve el turno que se reinicia.
+    pub fn restart(&mut self, actor: Actor, now: u64) -> CoreResult<Id> {
+        if !self.can_control_playback(actor) {
+            return Err(CoreError::NotAllowed);
+        }
+        let Phase::Playing { item_id, .. } = &self.phase else { return Err(CoreError::NotPlaying) };
+        let item_id = item_id.clone();
+        self.phase = Phase::Playing { item_id: item_id.clone(), paused: false };
+        self.voice.clear();
+        self.position = Some(PlaybackPos { pos_ms: 0, at: now });
+        Ok(item_id)
+    }
+
     /// Para corregir el desfase de la letra de lo que suena: la canción, si se puede.
     pub fn lyrics_nudge_target(&self, actor: Actor) -> CoreResult<String> {
         if !self.can_control_playback(actor) {

@@ -115,6 +115,8 @@ pub enum ClientMsg {
     Pause,
     Resume,
     Skip,
+    /// Volver a empezar la canción que suena.
+    Restart,
     /// La letra va desfasada: moverla `delta_ms` (negativo = que salga antes).
     /// Quien canta, el anfitrión o la TV; queda guardado para esa canción.
     NudgeLyrics {
@@ -219,6 +221,10 @@ pub enum ServerMsg {
     Voice {
         player: Id,
         live: VoiceLive,
+    },
+    /// La canción volvió a empezar: la TV la pone en 0:00.
+    Restarted {
+        item_id: Id,
     },
     /// La letra de esa canción se movió: hay que volver a pedirla.
     LyricsShifted {

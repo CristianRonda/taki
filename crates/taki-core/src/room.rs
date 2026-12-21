@@ -502,8 +502,13 @@ impl Room {
         Ok(())
     }
 
+    /// Cualquiera de la sala puede ordenar la cola (alguien se fue, otro quiere
+    /// cantar antes…). Lo que suena o sigue no se mueve.
     pub fn move_item(&mut self, actor: Actor, item_id: &str, to: usize) -> CoreResult<()> {
-        self.require_host(actor)?;
+        self.require_player(actor)?;
+        if self.current_item_id() == Some(item_id) {
+            return Err(CoreError::NotAllowed);
+        }
         let from = self.queue.iter().position(|i| i.id == item_id).ok_or(CoreError::ItemNotFound)?;
         // No se mueve lo que ya está sonando ni se pone algo delante.
         let min = usize::from(self.current_item_id().is_some());
