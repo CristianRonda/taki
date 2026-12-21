@@ -3,11 +3,36 @@
 use serde::Deserialize;
 use taki_core::LyricLine;
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Lyrics {
     pub lines: Vec<LyricLine>,
     /// `true` si cada línea tiene su tiempo (karaoke de verdad).
     pub synced: bool,
+    /// Cuánto dura la grabación de donde salieron los tiempos (LRCLIB). Si no
+    /// se parece a la del video, la letra es de otra versión (en vivo, dúo…).
+    pub source_duration_s: Option<f64>,
+    /// De dónde salió: `lrclib`, `ia` (Whisper/Groq), `demo`.
+    pub origin: &'static str,
+}
+
+/// ¿La letra es de otra versión? Más de 8 s o 6 % de diferencia de duración.
+pub fn other_version(song_s: u32, lyrics_s: Option<f64>) -> bool {
+    let Some(l) = lyrics_s else { return false };
+    let d = (l - song_s as f64).abs();
+    song_s > 0 && d > 8.0_f64.max(song_s as f64 * 0.06)
+}
+
+/// Una letra de LRCLIB para elegir a mano.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Candidate {
+    pub id: i64,
+    pub artist: String,
+    pub title: String,
+    pub album: Option<String>,
+    pub duration_s: Option<f64>,
+    pub synced: bool,
+    pub preview: Vec<String>,
 }
 
 /// Lee formato LRC: `[01:02.34] texto`. Acepta varias marcas por línea.
@@ -38,9 +63,17 @@ fn parse_ts(s: &str) -> Option<u64> {
     Some(m * 60_000 + (sec * 1000.0).round() as u64)
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct LrcLibTrack {
+    #[serde(default)]
+    id: i64,
+    #[serde(default)]
+    artist_name: String,
+    #[serde(default)]
+    track_name: String,
+    #[serde(default)]
+    album_name: Option<String>,
     #[serde(default)]
     synced_lyrics: Option<String>,
     #[serde(default)]
@@ -74,37 +107,70 @@ impl LrcLib {
                 return Ok(Some(l));
             }
         }
-        let q = format!("{artist} {track}");
-        let list: Vec<LrcLibTrack> =
-            self.http.get(format!("{}/api/search", self.base)).query(&[("q", q.as_str())]).send().await?.error_for_status()?.json().await?;
-        // Preferimos letras sincronizadas y de duración parecida (±5 s).
-        let close = |t: &LrcLibTrack| t.duration.is_none_or(|d| (d - duration_s as f64).abs() <= 5.0);
-        let best = list
-            .iter()
-            .filter(|t| !t.instrumental)
-            .find(|t| t.synced_lyrics.is_some() && close(t))
-            .or_else(|| list.iter().find(|t| t.synced_lyrics.is_some()))
-            .or_else(|| list.iter().find(|t| t.plain_lyrics.is_some()));
-        Ok(best.and_then(|t| {
-            to_lyrics(LrcLibTrack {
-                synced_lyrics: t.synced_lyrics.clone(),
-                plain_lyrics: t.plain_lyrics.clone(),
-                instrumental: false,
-                duration: None,
+        let list = self.search(&format!("{artist} {track}")).await?;
+        Ok(pick_track(&list, duration_s).and_then(|t| to_lyrics(t.clone())))
+    }
+
+    async fn search(&self, q: &str) -> anyhow::Result<Vec<LrcLibTrack>> {
+        Ok(self.http.get(format!("{}/api/search", self.base)).query(&[("q", q)]).send().await?.error_for_status()?.json().await?)
+    }
+
+    /// Las versiones que hay en LRCLIB, para elegir a mano (las de duración más
+    /// parecida primero).
+    pub async fn candidates(&self, artist: &str, track: &str, duration_s: u32) -> anyhow::Result<Vec<Candidate>> {
+        let mut list = self.search(&format!("{artist} {track}")).await?;
+        list.retain(|t| !t.instrumental && (t.synced_lyrics.is_some() || t.plain_lyrics.is_some()));
+        let diff = |t: &LrcLibTrack| t.duration.map_or(f64::MAX, |d| (d - duration_s as f64).abs());
+        list.sort_by(|a, b| b.synced_lyrics.is_some().cmp(&a.synced_lyrics.is_some()).then(diff(a).total_cmp(&diff(b))));
+        Ok(list
+            .into_iter()
+            .take(15)
+            .map(|t| Candidate {
+                id: t.id,
+                artist: t.artist_name.clone(),
+                title: t.track_name.clone(),
+                album: t.album_name.clone(),
+                duration_s: t.duration,
+                synced: t.synced_lyrics.is_some(),
+                preview: to_lyrics(t)
+                    .map(|l| l.lines.into_iter().filter(|x| !x.text.is_empty()).take(3).map(|x| x.text).collect())
+                    .unwrap_or_default(),
             })
-        }))
+            .collect())
+    }
+
+    /// Una letra de LRCLIB por su número (la que se eligió a mano).
+    pub async fn by_id(&self, id: i64) -> anyhow::Result<Option<Lyrics>> {
+        let t: LrcLibTrack = self.http.get(format!("{}/api/get/{id}", self.base)).send().await?.error_for_status()?.json().await?;
+        Ok(to_lyrics(t))
     }
 }
 
 fn to_lyrics(t: LrcLibTrack) -> Option<Lyrics> {
+    let source_duration_s = t.duration;
     if let Some(s) = t.synced_lyrics.filter(|s| !s.trim().is_empty()) {
         let lines = parse_lrc(&s);
         if !lines.is_empty() {
-            return Some(Lyrics { lines, synced: true });
+            return Some(Lyrics { lines, synced: true, source_duration_s, origin: "lrclib" });
         }
     }
     let plain = t.plain_lyrics.filter(|s| !s.trim().is_empty())?;
-    Some(Lyrics { lines: plain.lines().map(|l| LyricLine { t_ms: 0, text: l.trim().to_string() }).collect(), synced: false })
+    Some(Lyrics {
+        lines: plain.lines().map(|l| LyricLine { t_ms: 0, text: l.trim().to_string() }).collect(),
+        synced: false,
+        source_duration_s,
+        origin: "lrclib",
+    })
+}
+
+/// La mejor de la búsqueda: sincronizada y de duración más parecida (la letra de
+/// otra versión tiene otros tiempos). Sin sincronizadas, la primera simple.
+fn pick_track(list: &[LrcLibTrack], duration_s: u32) -> Option<&LrcLibTrack> {
+    let diff = |t: &LrcLibTrack| t.duration.map_or(f64::MAX, |d| (d - duration_s as f64).abs());
+    list.iter()
+        .filter(|t| !t.instrumental && t.synced_lyrics.as_deref().is_some_and(|s| !s.trim().is_empty()))
+        .min_by(|a, b| diff(a).total_cmp(&diff(b)))
+        .or_else(|| list.iter().find(|t| t.plain_lyrics.is_some()))
 }
 
 #[cfg(test)]
@@ -124,9 +190,43 @@ mod tests {
 
     #[test]
     fn falls_back_to_plain_lyrics() {
-        let l =
-            to_lyrics(LrcLibTrack { synced_lyrics: None, plain_lyrics: Some("a\nb".into()), instrumental: false, duration: None }).unwrap();
+        let l = to_lyrics(track(None, Some("a\nb"), None)).unwrap();
         assert!(!l.synced);
         assert_eq!(l.lines.len(), 2);
+    }
+
+    fn track(synced: Option<&str>, plain: Option<&str>, duration: Option<f64>) -> LrcLibTrack {
+        LrcLibTrack {
+            id: 1,
+            artist_name: "Bronco".into(),
+            track_name: "Nunca Voy a Olvidarte".into(),
+            album_name: None,
+            synced_lyrics: synced.map(Into::into),
+            plain_lyrics: plain.map(Into::into),
+            instrumental: false,
+            duration,
+        }
+    }
+
+    #[test]
+    fn picks_the_version_with_the_closest_duration() {
+        // Lo que tiene LRCLIB para el dúo de 204 s: la de Bronco solo (140 s) y otra de 195 s.
+        let list = vec![
+            track(Some("[00:04.47]Ay, ay, ay"), None, Some(141.0)),
+            track(None, Some("Junté lo más hermoso"), Some(204.0)),
+            track(Some("[00:10.00]Junté lo más hermoso"), None, Some(195.0)),
+        ];
+        let best = pick_track(&list, 204).unwrap();
+        assert_eq!(best.duration, Some(195.0), "sincronizada y la más parecida");
+        assert_eq!(to_lyrics(best.clone()).unwrap().source_duration_s, Some(195.0));
+    }
+
+    #[test]
+    fn other_version_by_duration() {
+        assert!(!other_version(204, Some(200.0)), "4 s: la misma");
+        assert!(!other_version(204, None), "sin dato no se sabe");
+        assert!(other_version(204, Some(141.0)));
+        assert!(other_version(300, Some(280.0)), "20 s es más de 6 %");
+        assert!(!other_version(300, Some(290.0)));
     }
 }

@@ -81,6 +81,23 @@ pub trait MediaSource: Send + Sync {
     async fn cover(&self, _id: &str, _from: Option<&str>, _dir: &Path) -> anyhow::Result<Option<String>> {
         Ok(None)
     }
+    /// Cada palabra que se oye en `vocals`, con su tiempo (Whisper local).
+    /// `None`: Whisper no está instalado.
+    async fn heard(&self, _vocals: &Path) -> anyhow::Result<Option<Vec<crate::resync::Heard>>> {
+        Ok(None)
+    }
+    /// Lo que se canta en `vocals`, en frases con su tiempo (Whisper local).
+    async fn phrases(&self, _vocals: &Path) -> anyhow::Result<Option<Vec<(u64, String)>>> {
+        Ok(None)
+    }
+    /// Las versiones de la letra que hay en LRCLIB (para elegir a mano).
+    async fn lyrics_candidates(&self, _meta: &Meta) -> anyhow::Result<Vec<crate::lyrics::Candidate>> {
+        Ok(vec![])
+    }
+    /// Una letra de LRCLIB por su número.
+    async fn lyrics_by_id(&self, _id: i64) -> anyhow::Result<Option<Lyrics>> {
+        Ok(None)
+    }
     /// Qué voz canta cada línea (con la voz separada). `None`: no está instalado.
     async fn detect_voices(&self, _vocals: &Path, _lines: &[taki_core::LyricLine], _voices: usize) -> anyhow::Result<Option<Vec<i8>>> {
         Ok(None)
@@ -89,6 +106,10 @@ pub trait MediaSource: Send + Sync {
     /// `background`: nadie la está esperando (va con prioridad baja).
     async fn separate(&self, _audio: &Path, _background: bool) -> anyhow::Result<Option<(PathBuf, PathBuf)>> {
         Ok(None)
+    }
+    /// Vuelve a guardar una pista con la calidad justa (ahorra espacio). Bytes ahorrados.
+    async fn compact(&self, _file: &Path, _duration_s: u32, _track: separate::Track) -> anyhow::Result<u64> {
+        Ok(0)
     }
 }
 
@@ -253,6 +274,24 @@ impl MediaSource for YoutubeSource {
         tracing::info!(audio = %audio.display(), model = sep.model(), ms = t.elapsed().as_millis() as u64, "voz separada con IA");
         Ok(Some(out))
     }
+    async fn compact(&self, file: &Path, duration_s: u32, track: separate::Track) -> anyhow::Result<u64> {
+        let Some(ff) = self.ffmpeg() else { return Ok(0) };
+        separate::compact(&ff, file, duration_s, track).await
+    }
+    async fn heard(&self, vocals: &Path) -> anyhow::Result<Option<Vec<crate::resync::Heard>>> {
+        let (Some(w), Some(ff)) = (LocalWhisper::find(&self.paths.bin()), self.ffmpeg()) else { return Ok(None) };
+        Ok(Some(w.words(&ff, vocals).await?))
+    }
+    async fn phrases(&self, vocals: &Path) -> anyhow::Result<Option<Vec<(u64, String)>>> {
+        let (Some(w), Some(ff)) = (LocalWhisper::find(&self.paths.bin()), self.ffmpeg()) else { return Ok(None) };
+        Ok(Some(w.phrases(&ff, vocals).await?))
+    }
+    async fn lyrics_candidates(&self, meta: &Meta) -> anyhow::Result<Vec<crate::lyrics::Candidate>> {
+        self.lrclib.candidates(&meta.artist, &meta.title, meta.duration_s).await
+    }
+    async fn lyrics_by_id(&self, id: i64) -> anyhow::Result<Option<Lyrics>> {
+        self.lrclib.by_id(id).await
+    }
     async fn detect_voices(&self, vocals: &Path, lines: &[taki_core::LyricLine], voices: usize) -> anyhow::Result<Option<Vec<i8>>> {
         let (Some(det), Some(ff)) = (crate::voices::VoiceDetector::find(&self.paths.bin()), self.ffmpeg()) else { return Ok(None) };
         Ok(Some(det.detect(&ff, vocals, lines, voices).await?))
@@ -293,7 +332,7 @@ impl MediaSource for DemoSource {
         Ok(path)
     }
     async fn lyrics(&self, meta: &Meta, _audio: &Path) -> anyhow::Result<Option<Lyrics>> {
-        Ok(Some(Lyrics { lines: demo::lyrics(demo::pick(&meta.id)), synced: true }))
+        Ok(Some(Lyrics { lines: demo::lyrics(demo::pick(&meta.id)), synced: true, source_duration_s: None, origin: "demo" }))
     }
     async fn instrumental(&self, id: &str, audio: &Path) -> anyhow::Result<Option<PathBuf>> {
         let path = audio.with_file_name(format!("{id}.instrumental.wav"));
@@ -303,6 +342,37 @@ impl MediaSource for DemoSource {
     async fn melody(&self, id: &str, _audio: &Path, _src: melody::Source) -> anyhow::Result<Option<RefTrack>> {
         Ok(Some(melody::demo_track(demo::pick(id))))
     }
+}
+
+/// Lo que hizo «Sincronizar con el audio».
+/// Menos de esto (parte de las líneas que caen donde arranca la voz): la letra
+/// probablemente no calza. Las bien sincronizadas dan 0,6–0,85; una de otra
+/// versión, ~0,4 (algunas con mucho canto seguido también: por eso se compara).
+const FIT_LOW: f32 = 0.5;
+/// Cuánto mejor tiene que calzar la letra del audio para reemplazar a la otra.
+const FIT_MARGIN: f32 = 0.1;
+
+/// Qué hizo `fix_lyrics`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LyricsFix {
+    /// Hecha a mano, del audio, sin letra o sin voz separada: no se mira.
+    Untouched,
+    /// Calza con la voz.
+    Fits,
+    /// Se reemplazó por la que se oye en el audio.
+    FromAudio { lines: usize },
+    /// Se resincronizó (`matched`: palabras que se oyeron).
+    Resynced { matched: f32 },
+    /// No calza bien, pero lo del audio no era mejor: queda como estaba.
+    Kept,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ResyncOutcome {
+    /// Palabras de la letra que se oyeron en el audio (0–1).
+    pub matched: f32,
+    /// Calzó bastante y se guardó.
+    pub saved: bool,
 }
 
 /// Lo que hizo «Volver a analizar».
@@ -429,8 +499,10 @@ impl Pipeline {
                 None
             }
         });
+        let mut lyrics_meta: Option<(Option<f64>, &'static str)> = None;
         let lyrics = match lyrics {
             Ok(Some(l)) => {
+                lyrics_meta = Some((l.source_duration_s, l.origin));
                 tracing::info!(id = %meta.id, lines = l.lines.len(), synced = l.synced, ms = t.elapsed().as_millis() as u64, "letra encontrada");
                 Some(l)
             }
@@ -493,6 +565,22 @@ impl Pipeline {
         on(Progress { stage: PrepStage::Melody, pct: 0 });
         self.melody(&stored).await;
         self.library.save_song(&stored)?;
+        let (src_s, by) = lyrics_meta.unwrap_or((None, "lrclib"));
+        if let Err(e) = self.library.set_lyrics(&stored.song.id, &stored.lyrics, stored.song.synced_lyrics, src_s, by, None) {
+            tracing::warn!(id = %meta.id, error = %format!("{e:#}"), "no se pudo guardar de dónde salió la letra");
+        }
+        // ¿La letra calza con lo que se canta? Si es de otra versión (en vivo,
+        // dúo…) se arregla escuchando el audio; si no se puede, queda marcada.
+        let mut stored = stored;
+        match self.fix_lyrics(&stored).await {
+            Ok(LyricsFix::FromAudio { .. } | LyricsFix::Resynced { .. }) => {
+                if let Ok(Some(s)) = self.library.song(&stored.song.id) {
+                    stored = s;
+                }
+            }
+            Ok(_) => {}
+            Err(e) => tracing::warn!(id = %meta.id, error = %format!("{e:#}"), "no se pudo revisar la letra con el audio"),
+        }
         if let Err(e) = self.library.set_labels(&stored.song.id, &meta.details.labels) {
             tracing::warn!(id = %meta.id, error = %format!("{e:#}"), "no se pudieron guardar las etiquetas de género");
         }
@@ -516,6 +604,7 @@ impl Pipeline {
         }
 
         let mut lyrics_changed = false;
+        let mut new_origin: Option<(Option<f64>, &'static str)> = None;
         if s.lyrics.is_empty() || !s.song.synced_lyrics {
             match self.source.lyrics(&meta, &s.audio).await {
                 Ok(Some(l)) if !l.lines.is_empty() && (s.lyrics.is_empty() || l.synced) => {
@@ -526,6 +615,7 @@ impl Pipeline {
                     ));
                     s.song.has_lyrics = true;
                     s.song.synced_lyrics = l.synced;
+                    new_origin = Some((l.source_duration_s, l.origin));
                     s.lyrics = l.lines;
                     lyrics_changed = true;
                 }
@@ -584,6 +674,27 @@ impl Pipeline {
             }
         }
         self.library.save_song(&s)?;
+        if let Some((src, origin)) = new_origin {
+            self.library.set_lyrics(id, &s.lyrics, s.song.synced_lyrics, src, origin, None)?;
+        }
+        // ¿La letra calza con lo que se canta? Si no, se arregla con el audio.
+        let fresh = self.library.song(id)?.unwrap_or(s.clone());
+        match self.fix_lyrics(&fresh).await {
+            Ok(LyricsFix::FromAudio { lines }) => {
+                notes.push(format!("La letra no calzaba con la voz: sacada del audio ({lines} líneas)"));
+                lyrics_changed = true;
+            }
+            Ok(LyricsFix::Resynced { matched }) => {
+                notes.push(format!("Letra de otra versión: resincronizada con el audio ({:.0}% de las palabras)", matched * 100.0));
+                lyrics_changed = true;
+            }
+            Ok(LyricsFix::Kept) => notes.push("La letra no calza del todo con la voz: revísala en «Editar letra»".into()),
+            Ok(_) => {}
+            Err(e) => {
+                tracing::warn!(id, error = %format!("{e:#}"), "no se pudo revisar la letra con el audio");
+                notes.push("No se pudo revisar la letra con el audio".into());
+            }
+        }
         tracing::info!(id, notes = ?notes, "canción analizada de nuevo");
         Ok(Reanalysis { song: s.song, lyrics_changed, notes })
     }
@@ -631,6 +742,146 @@ impl Pipeline {
         Ok(n)
     }
 
+    /// La letra que sale de lo que se canta: Whisper escucha la voz separada
+    /// (tiempos y orden reales) y cada frase se corrige con la letra publicada
+    /// si hay. `None`: falta la voz separada o Whisper. Sin guardar.
+    async fn audio_lyrics(&self, s: &StoredSong) -> anyhow::Result<Option<Vec<taki_core::LyricLine>>> {
+        let vocals = separate::vocals_path(&s.audio);
+        if !vocals.is_file() {
+            return Ok(None);
+        }
+        let t0 = Instant::now();
+        let Some(phrases) = self.source.phrases(&vocals).await? else { return Ok(None) };
+        // La letra publicada (aunque sea de otra versión) para corregir palabras.
+        let mut reference = s.lyrics.clone();
+        if reference.is_empty() {
+            if let Some(c) = self.lyrics_candidates(&s.song).await.unwrap_or_default().first() {
+                reference = self.source.lyrics_by_id(c.id).await.ok().flatten().map(|l| l.lines).unwrap_or_default();
+            }
+        }
+        let lines = crate::fromaudio::build(&phrases, &reference);
+        tracing::info!(
+            id = %s.song.id,
+            lines = lines.len(),
+            heard = phrases.len(),
+            reference = reference.len(),
+            ms = t0.elapsed().as_millis() as u64,
+            "letra escuchada en el audio"
+        );
+        Ok(Some(lines))
+    }
+
+    /// «Sacar la letra del audio» (a pedido): se guarda lo que se oye.
+    /// Devuelve cuántas líneas (0: casi no se entendió).
+    pub async fn lyrics_from_audio(&self, s: &StoredSong) -> anyhow::Result<Option<usize>> {
+        let Some(lines) = self.audio_lyrics(s).await? else { return Ok(None) };
+        if lines.len() < 3 {
+            tracing::warn!(id = %s.song.id, "casi no se entendió la letra en el audio");
+            return Ok(Some(0));
+        }
+        let (src, _) = self.library.lyrics_origin(&s.song.id)?;
+        self.library.set_lyrics(&s.song.id, &lines, true, src, "audio", Some(0))?;
+        tracing::info!(id = %s.song.id, lines = lines.len(), "letra sacada del audio");
+        Ok(Some(lines.len()))
+    }
+
+    /// Revisa sola si la letra calza con lo que se canta (con la voz separada)
+    /// y, si no, la arregla: primero la saca del audio y la usa solo si calza
+    /// claramente mejor; si no, y es de otra versión, la resincroniza. No toca
+    /// una letra hecha a mano ni una que ya salió del audio.
+    pub async fn fix_lyrics(&self, s: &StoredSong) -> anyhow::Result<LyricsFix> {
+        let (src, by) = self.library.lyrics_origin(&s.song.id)?;
+        if s.lyrics.is_empty() || matches!(by.as_deref(), Some("manual" | "audio")) || !separate::vocals_path(&s.audio).is_file() {
+            return Ok(LyricsFix::Untouched);
+        }
+        let other = s.song.synced_lyrics && crate::lyrics::other_version(s.song.duration_s, src);
+        let track = self.melody(s).await;
+        let now = if s.song.synced_lyrics { track.as_ref().and_then(|t| taki_core::sync::fit(t, &s.lyrics)) } else { None };
+        let suspicious = other || !s.song.synced_lyrics || now.is_some_and(|f| f < FIT_LOW);
+        if !suspicious {
+            return Ok(LyricsFix::Fits);
+        }
+        tracing::info!(id = %s.song.id, fit = ?now, other, synced = s.song.synced_lyrics, "la letra no calza con la voz; la escucho en el audio");
+        if let Some(lines) = self.audio_lyrics(s).await? {
+            let sung = s.lyrics.iter().filter(|l| !l.text.trim().is_empty()).count();
+            let new = track.as_ref().and_then(|t| taki_core::sync::fit(t, &lines));
+            let enough = lines.len() >= 3 && lines.len() * 2 >= sung.min(40);
+            // La de LRCLIB queda si la del audio no calza claramente mejor.
+            let better = match (now, new) {
+                (None, _) => true,
+                (Some(a), Some(b)) => b >= a + FIT_MARGIN || (other && b >= a),
+                (Some(_), None) => false,
+            };
+            tracing::info!(id = %s.song.id, before = ?now, after = ?new, lines = lines.len(), enough, better, "letra del audio comparada");
+            if enough && better {
+                self.library.set_lyrics(&s.song.id, &lines, true, src, "audio", Some(0))?;
+                return Ok(LyricsFix::FromAudio { lines: lines.len() });
+            }
+        }
+        if other && by.as_deref() != Some("resync") {
+            if let Some(r) = self.resync_lyrics(s).await? {
+                if r.saved {
+                    return Ok(LyricsFix::Resynced { matched: r.matched });
+                }
+            }
+        }
+        Ok(LyricsFix::Kept)
+    }
+
+    /// Las versiones de la letra en LRCLIB para esta canción.
+    pub async fn lyrics_candidates(&self, song: &Song) -> anyhow::Result<Vec<crate::lyrics::Candidate>> {
+        let mut meta = Meta::of(song);
+        meta.title = crate::ytdlp::strip_noise(&meta.title);
+        self.source.lyrics_candidates(&meta).await
+    }
+
+    /// Usa la letra de LRCLIB que se eligió a mano. Si es de otra versión, la
+    /// resincroniza con el audio. Devuelve qué pasó, para mostrarlo.
+    pub async fn use_lrclib_lyrics(&self, id: &str, lrclib_id: i64) -> anyhow::Result<String> {
+        let l = self.source.lyrics_by_id(lrclib_id).await?.ok_or_else(|| anyhow::anyhow!("LRCLIB no tiene esa letra"))?;
+        self.library.set_lyrics(id, &l.lines, l.synced, l.source_duration_s, "lrclib", None)?;
+        let s = self.library.song(id)?.ok_or_else(|| anyhow::anyhow!("la canción ya no está"))?;
+        if !l.synced || !crate::lyrics::other_version(s.song.duration_s, l.source_duration_s) {
+            return Ok("Letra cambiada ✓".into());
+        }
+        Ok(match self.resync_lyrics(&s).await? {
+            Some(r) if r.saved => format!("Letra cambiada y sincronizada con el audio ({:.0}% de las palabras)", r.matched * 100.0),
+            Some(_) => "Letra cambiada, pero casi no se oye en el audio: revisa que sea la canción correcta".into(),
+            None => "Letra cambiada (es de otra versión: para sincronizarla hace falta Whisper)".into(),
+        })
+    }
+
+    /// Vuelve a poner los tiempos de la letra escuchando el audio (Whisper sobre
+    /// la voz separada + arranques de la voz). Guarda solo si calzó bastante.
+    /// `None`: falta la voz separada o Whisper.
+    pub async fn resync_lyrics(&self, s: &StoredSong) -> anyhow::Result<Option<ResyncOutcome>> {
+        let vocals = separate::vocals_path(&s.audio);
+        if !vocals.is_file() || s.lyrics.is_empty() {
+            return Ok(None);
+        }
+        let t0 = Instant::now();
+        let Some(heard) = self.source.heard(&vocals).await? else { return Ok(None) };
+        let onsets: Vec<u64> = match self.melody(s).await {
+            Some(track) => taki_core::sync::voice_onsets(&track).into_iter().map(|o| o.max(0) as u64).collect(),
+            None => vec![],
+        };
+        let r = crate::resync::resync(&s.lyrics, &heard, &onsets);
+        let saved = r.matched >= crate::resync::MIN_MATCH;
+        if saved {
+            let (src, _) = self.library.lyrics_origin(&s.song.id)?;
+            self.library.set_lyrics(&s.song.id, &r.lines, true, src, "resync", Some(0))?;
+        }
+        tracing::info!(
+            id = %s.song.id,
+            words = heard.len(),
+            matched = format!("{:.0}%", r.matched * 100.0),
+            saved,
+            ms = t0.elapsed().as_millis() as u64,
+            "letra resincronizada con el audio"
+        );
+        Ok(Some(ResyncOutcome { matched: r.matched, saved }))
+    }
+
     /// Reconoce qué voz canta cada línea (`lines`: la letra ya alineada) y lo
     /// guarda. `None`: falta la voz separada o el reconocedor no está instalado.
     pub async fn detect_voices(&self, s: &StoredSong, lines: &[taki_core::LyricLine], voices: usize) -> anyhow::Result<Option<Vec<i8>>> {
@@ -653,6 +904,20 @@ impl Pipeline {
 
     /// Separa con IA una canción que se preparó antes de instalarla.
     /// `Some(instrumental)` si se pudo; `None` si la separación no está instalada.
+    /// Achica las pistas de la IA guardadas con más calidad de la necesaria.
+    /// Devuelve los bytes ahorrados.
+    pub async fn compact_song(&self, s: &StoredSong) -> anyhow::Result<u64> {
+        let mut saved = 0;
+        let vocals = separate::vocals_path(&s.audio);
+        if vocals.is_file() {
+            saved += self.source.compact(&vocals, s.song.duration_s, separate::Track::Vocals).await?;
+        }
+        if let Some(instr) = s.instrumental.as_ref().filter(|p| **p != s.audio) {
+            saved += self.source.compact(instr, s.song.duration_s, separate::Track::Instrumental).await?;
+        }
+        Ok(saved)
+    }
+
     pub async fn separate_existing(&self, s: &StoredSong) -> anyhow::Result<Option<PathBuf>> {
         Ok(self.source.separate(&s.audio, true).await?.map(|(instr, _)| instr))
     }

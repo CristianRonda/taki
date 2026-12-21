@@ -55,6 +55,25 @@ pub fn estimate_offset(track: &RefTrack, lines: &[LyricLine]) -> Option<i64> {
     (rounded.abs() >= MIN_SHIFT_MS).then_some(rounded)
 }
 
+/// Qué tan cerca de un arranque de voz tiene que empezar una línea para contar
+/// como «en su lugar».
+const FIT_MS: i64 = 600;
+
+/// ¿La letra calza con lo que se canta? La parte (0–1) de las líneas que,
+/// después del desfase automático, empiezan cerca de un arranque de voz. Una
+/// letra de otra versión (otro orden, otras pausas) queda muy por debajo.
+/// `None` si no hay voz o muy pocas líneas para opinar.
+pub fn fit(track: &RefTrack, lines: &[LyricLine]) -> Option<f32> {
+    let onsets = voice_onsets(track);
+    let sung: Vec<i64> = lines.iter().filter(|l| !l.text.trim().is_empty()).map(|l| l.t_ms as i64).collect();
+    if onsets.is_empty() || sung.len() < MIN_MATCHES {
+        return None;
+    }
+    let off = estimate_offset(track, lines).unwrap_or(0);
+    let near = sung.iter().filter(|&&t| onsets.iter().any(|o| (o - (t + off)).abs() <= FIT_MS)).count();
+    Some(near as f32 / sung.len() as f32)
+}
+
 /// Lo más que se deja mover la letra a mano, para cada lado.
 pub const MAX_MANUAL_MS: i64 = 10_000;
 
@@ -113,6 +132,16 @@ mod tests {
     }
 
     #[test]
+    fn good_lyrics_fit_and_lyrics_from_another_version_do_not() {
+        let (track, lines) = song(800);
+        assert!(fit(&track, &lines).unwrap() > 0.9, "corrida pero en orden: calza");
+        // Otra versión: los tiempos no tienen nada que ver con la voz.
+        let other: Vec<LyricLine> =
+            lines.iter().enumerate().map(|(i, l)| LyricLine { t_ms: 2_000 + i as u64 * 2_700, text: l.text.clone() }).collect();
+        assert!(fit(&track, &other).unwrap() < 0.5, "{:?}", fit(&track, &other));
+    }
+
+    #[test]
     fn manual_nudge_has_a_limit() {
         assert_eq!(nudge(-250, -250), -500);
         assert_eq!(nudge(9_900, 500), MAX_MANUAL_MS);
@@ -137,7 +166,12 @@ mod tests {
             let lines: Vec<LyricLine> = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
             let track: RefTrack =
                 serde_json::from_str(&std::fs::read_to_string(p.with_file_name(format!("{id}.melody2.json"))).unwrap()).unwrap();
-            println!("{id}: offset={:?} arranques={}", estimate_offset(&track, &lines), voice_onsets(&track).len());
+            println!(
+                "{id}: offset={:?} fit={:?} arranques={}",
+                estimate_offset(&track, &lines),
+                fit(&track, &lines),
+                voice_onsets(&track).len()
+            );
         }
     }
 }

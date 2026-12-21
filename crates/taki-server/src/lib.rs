@@ -12,6 +12,7 @@
 
 mod admin;
 mod api;
+mod import;
 mod state;
 mod tls;
 mod ws;
@@ -88,6 +89,7 @@ pub async fn start(cfg: Config) -> anyhow::Result<Running> {
 
     let report = state.run_doctor(false).await;
     state.spawn_separate_library();
+    state.spawn_compact_library();
     if cfg.auto_update && !cfg.demo {
         if let Some(c) = report.get("ytdlp").filter(|c| c.fix.is_some() && c.status != taki_doctor::Status::Ok) {
             tracing::info!(detail = %c.detail, "actualizando yt-dlp antes de empezar");

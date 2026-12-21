@@ -40,6 +40,8 @@ pub struct AppState {
     last_host: Mutex<Option<String>>,
     /// Canción cuya melodía de referencia se está cargando.
     loading_ref: Mutex<Option<String>>,
+    /// Canciones que se están cargando a la biblioteca desde `/admin`.
+    pub imports: crate::import::Imports,
 }
 
 pub fn now_ms() -> u64 {
@@ -68,6 +70,7 @@ impl AppState {
             last_host: Mutex::new(library.setting("last_host").ok().flatten()),
             persisted: Mutex::new(Default::default()),
             loading_ref: Mutex::new(None),
+            imports: Default::default(),
             cfg,
             room: Mutex::new(Room::new(code)),
             tx,
@@ -235,6 +238,37 @@ impl AppState {
 
     /// Canciones preparadas antes de instalar la separación con IA: se separan
     /// de a una, en segundo plano. La que suena ahora se cambia en la próxima vuelta.
+    /// Las pistas de la IA de antes se guardaban con más calidad de la que se
+    /// oye: se achican una vez, en segundo plano (las de la cola, otro día).
+    pub fn spawn_compact_library(self: &Arc<Self>) {
+        if self.cfg.demo {
+            return;
+        }
+        let st = self.clone();
+        tokio::spawn(async move {
+            let Ok(ids) = st.library.song_ids() else { return };
+            let (mut saved, mut songs) = (0u64, 0);
+            for id in ids {
+                if st.room().queue().iter().any(|i| i.song.id == id) {
+                    continue;
+                }
+                let Ok(Some(s)) = st.library.song(&id) else { continue };
+                match st.pipeline.compact_song(&s).await {
+                    Ok(0) => {}
+                    Ok(b) => {
+                        saved += b;
+                        songs += 1;
+                        tracing::debug!(id, saved_kb = b / 1024, "pistas achicadas");
+                    }
+                    Err(e) => tracing::warn!(id, error = %format!("{e:#}"), "no se pudieron achicar las pistas"),
+                }
+            }
+            if songs > 0 {
+                tracing::info!(songs, saved_mb = saved / 1_048_576, "pistas de la IA achicadas (misma calidad que se oye)");
+            }
+        });
+    }
+
     pub fn spawn_separate_library(self: &Arc<Self>) {
         // Una sola tanda a la vez (al arrancar y después de instalar desde el Doctor).
         static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -285,6 +319,13 @@ impl AppState {
                         let _ = std::fs::remove_file(old);
                     }
                     tracing::info!(id, title = %s.song.title, "voz separada con IA en segundo plano");
+                    // Con la voz separada ya se puede ver si la letra calza y arreglarla.
+                    if let Ok(Some(fresh)) = self.library.song(&id) {
+                        match self.pipeline.fix_lyrics(&fresh).await {
+                            Ok(fix) => tracing::info!(id, ?fix, "letra revisada con la voz"),
+                            Err(e) => tracing::warn!(id, error = %format!("{e:#}"), "no se pudo revisar la letra con la voz"),
+                        }
+                    }
                     if let Ok(Some(s)) = self.library.song(&id) {
                         self.room().update_song(&s.song);
                         self.broadcast_room();
@@ -424,7 +465,7 @@ impl AppState {
 }
 
 /// Mensaje corto para el celular; el detalle técnico queda en el log.
-fn friendly(e: &anyhow::Error) -> String {
+pub(crate) fn friendly(e: &anyhow::Error) -> String {
     let s = format!("{e:#}");
     if s.contains("No encuentro yt-dlp") {
         "Falta yt-dlp: ábrelo en el Doctor".into()

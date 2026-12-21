@@ -91,6 +91,67 @@ palabras clave y un tema visual. `classify_genre` elige el de la palabra clave
 más específica entre las etiquetas (iTunes, MusicBrainz, YouTube); la canción
 guarda el género en `songs.style` y su tema en `songs.genre`.
 
+## Letra de otra versión
+
+LRCLIB elige la versión sincronizada de duración más parecida al video
+(`lyrics::pick_track`) y se guarda cuánto duraba (`songs.lyrics_src_s`). Si
+difiere más de 8 s o 6 % (`lyrics::other_version`), la letra es de otra
+grabación (en vivo, dúo, remix): con la voz ya separada, `taki_media::resync`
+la vuelve a poner en su lugar. Whisper (whisper.cpp local, `-ml 1 -sow --dtw`)
+da cada palabra con su tiempo; se alinean las palabras de la letra con las
+oídas (Needleman–Wunsch con palabras parecidas) y cada línea se ajusta al
+arranque de voz más cercano (Whisper a veces amontona una estrofa en el mismo
+segundo). Si se oye menos del 35 % de la letra, no se usa y queda marcada
+«Letra de otra versión» en la Biblioteca, donde también se puede elegir otra
+versión de LRCLIB o marcar los tiempos tocando (`songs.lyrics_by`: lrclib,
+ia, resync, manual).
+
+### ¿La letra calza? (automático)
+
+Con la voz separada, `taki_core::sync::fit` mide qué parte de las líneas
+empieza donde arranca a cantar alguien (bien sincronizadas: 0,6–0,85; de otra
+versión: ~0,4). `Pipeline::fix_lyrics` corre al preparar, al volver a analizar
+y después de separar la voz en segundo plano: si la letra es de otra versión
+(duración) o calza menos de 0,5, Whisper (large-v3-turbo si está) escucha la
+voz y `taki_media::fromaudio` arma la letra con lo que se canta: quita los
+bucles e inventos de Whisper y corrige cada frase con la línea de LRCLIB que
+más se le parece (lo que no se parece a nada, como la charla de un en vivo, se
+descarta). Se usa solo si calza claramente mejor (+0,1); si no, y es de otra
+versión, se resincroniza. No toca una letra editada a mano (`lyrics_by =
+manual`) ni una que ya salió del audio (`audio`).
+
+En la Biblioteca: «Editar letra» (escuchar, cambiar texto, mover líneas o
+toda la letra, «Aquí» para marcar tiempos), «Sacar la letra del audio»,
+«Sincronizar con el audio» y «Elegir otra letra».
+
+## Agregar muchas canciones
+
+`/admin` → «Agregar canciones»: se pegan links y `taki-server::import` los
+prepara de uno en uno (igual que la cola: audio, letra, voz separada, letra
+revisada), con 3 s de pausa entre cada uno para no saturar YouTube. La lista
+vive en memoria del servidor (`/api/admin/import`); se puede cerrar la pantalla.
+
+## Espacio en disco
+
+Por canción quedan el audio de YouTube (~130 kbps), la pista sin voz de la IA
+(AAC 128 kbps, estéreo) y la voz separada (AAC 64 kbps, mono: solo para la voz
+guía, la melodía y revisar la letra): ~8,5 MB. Más calidad que la de YouTube no
+se oye. Las pistas de antes (192 kbps) se achican una vez al arrancar
+(`AppState::spawn_compact_library`, `separate::compact`), salvo las que están
+en la cola.
+
+## Paquetes `.taki` (exportar e importar)
+
+`/admin` → «Exportar e importar». Un `.taki` es un zip con `taki.json` (datos,
+letra, quién la arregló, voces, etiquetas y los géneros que usan) y
+`songs/<id>/…` (audio, pista sin voz, voz, melodía, portada; sin volver a
+comprimir). Se exporta lo mismo que filtra la Biblioteca (todo, un género, un
+artista, una década). Al importar (`taki_media::package::import`) no hay
+duplicados: el mismo video se deja como está, salvo que el paquete traiga la
+letra corregida (`manual`/`audio`) y la tuya no; otra versión de la misma
+canción (mismo `song_key`) no se agrega. Los nombres de archivo del paquete se
+validan (no pueden escribir fuera de la carpeta de canciones).
+
 ## Voces (canciones de varios cantantes)
 
 Los artistas acreditados (iTunes, el campo artista de YouTube o el «ft.» del

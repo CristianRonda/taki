@@ -83,6 +83,18 @@ pub async fn groq(http: &reqwest::Client, key: &str, audio: &Path) -> anyhow::Re
     Ok(to_lyrics(res.segments.into_iter().map(|s| ((s.start * 1000.0) as u64, s.text))))
 }
 
+/// Modelos de Whisper, del mejor al más básico. El grande (~550 MB) entiende
+/// el canto casi sin errores; el base (~150 MB) se equivoca bastante.
+pub const MODELS: [&str; 2] = ["ggml-large-v3-turbo-q5_0.bin", "ggml-base.bin"];
+
+/// Nombre del modelo para los tiempos por token de whisper.cpp (`--dtw`).
+fn dtw_preset(model: &Path) -> String {
+    let stem = model.file_stem().and_then(|s| s.to_str()).unwrap_or("ggml-base");
+    let name = stem.trim_start_matches("ggml-");
+    let name = name.split("-q").next().unwrap_or(name);
+    name.replace('-', ".")
+}
+
 /// whisper.cpp instalado por el Doctor (o en el PATH).
 pub struct LocalWhisper {
     pub exe: PathBuf,
@@ -91,10 +103,8 @@ pub struct LocalWhisper {
 
 impl LocalWhisper {
     pub fn find(bin_dir: &Path) -> Option<Self> {
-        let model = bin_dir.join("ggml-base.bin");
-        if !model.is_file() {
-            return None;
-        }
+        // El grande (large-v3-turbo) si está: entiende mucho mejor el canto.
+        let model = MODELS.iter().map(|m| bin_dir.join(m)).find(|p| p.is_file())?;
         let names: &[&str] = if cfg!(windows) { &["whisper-cli.exe", "main.exe"] } else { &["whisper-cli", "whisper-cpp"] };
         // Homebrew no siempre está en el PATH de la app de escritorio.
         let dirs = [bin_dir.to_path_buf(), PathBuf::from("/opt/homebrew/bin"), PathBuf::from("/usr/local/bin")];
@@ -140,6 +150,94 @@ impl LocalWhisper {
     }
 }
 
+impl LocalWhisper {
+    /// Cada palabra que se oye, con su tiempo (para resincronizar una letra con
+    /// el audio). `audio`: mejor la voz separada, sin música.
+    pub async fn words(&self, ffmpeg: &Path, audio: &Path) -> anyhow::Result<Vec<crate::resync::Heard>> {
+        let dir = tempdir()?.join("palabras");
+        std::fs::create_dir_all(&dir)?;
+        let wav = dir.join("voz.wav");
+        let conv = Command::new(ffmpeg)
+            .kill_on_drop(true)
+            .args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
+            .arg(audio)
+            .args(["-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le"])
+            .arg(&wav)
+            .output()
+            .await?;
+        if !conv.status.success() {
+            anyhow::bail!("ffmpeg falló: {}", String::from_utf8_lossy(&conv.stderr).trim());
+        }
+        let out_base = dir.join("palabras");
+        // Una palabra por segmento (-ml 1 -sow) y tiempos por token más precisos (DTW).
+        let preset = dtw_preset(&self.model);
+        let res = Command::new(&self.exe)
+            .kill_on_drop(true)
+            .arg("-m")
+            .arg(&self.model)
+            .arg("-f")
+            .arg(&wav)
+            .args(["-l", "auto", "-ml", "1", "-sow", "--dtw", &preset, "-oj", "-of"])
+            .arg(&out_base)
+            .output()
+            .await?;
+        if !res.status.success() {
+            anyhow::bail!("whisper falló: {}", String::from_utf8_lossy(&res.stderr).lines().last().unwrap_or_default());
+        }
+        let json = tokio::fs::read(out_base.with_extension("json")).await?;
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+        Ok(parse_words(&json))
+    }
+}
+
+impl LocalWhisper {
+    /// Lo que se canta, en frases con su tiempo (para armar la letra desde el audio).
+    pub async fn phrases(&self, ffmpeg: &Path, audio: &Path) -> anyhow::Result<Vec<(u64, String)>> {
+        let dir = tempdir()?.join("frases");
+        std::fs::create_dir_all(&dir)?;
+        let wav = dir.join("voz.wav");
+        let conv = Command::new(ffmpeg)
+            .kill_on_drop(true)
+            .args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
+            .arg(audio)
+            .args(["-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le"])
+            .arg(&wav)
+            .output()
+            .await?;
+        if !conv.status.success() {
+            anyhow::bail!("ffmpeg falló: {}", String::from_utf8_lossy(&conv.stderr).trim());
+        }
+        let out_base = dir.join("frases");
+        let res = Command::new(&self.exe)
+            .kill_on_drop(true)
+            .arg("-m")
+            .arg(&self.model)
+            .arg("-f")
+            .arg(&wav)
+            .args(["-l", "auto", "-oj", "-of"])
+            .arg(&out_base)
+            .output()
+            .await?;
+        if !res.status.success() {
+            anyhow::bail!("whisper falló: {}", String::from_utf8_lossy(&res.stderr).lines().last().unwrap_or_default());
+        }
+        let json = tokio::fs::read(out_base.with_extension("json")).await?;
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+        let o: CppOut = serde_json::from_slice(&json)?;
+        Ok(o.transcription.into_iter().map(|s| (s.offsets.from, s.text.trim().to_string())).filter(|(_, t)| !t.is_empty()).collect())
+    }
+}
+
+/// Palabras del JSON de whisper.cpp (`-ml 1`): sin vacíos ni lo que inventa.
+pub fn parse_words(json: &[u8]) -> Vec<crate::resync::Heard> {
+    let Ok(o) = serde_json::from_slice::<CppOut>(json) else { return vec![] };
+    o.transcription
+        .into_iter()
+        .map(|s| crate::resync::Heard { t_ms: s.offsets.from, word: s.text.trim().to_string() })
+        .filter(|h| !h.word.is_empty() && !is_hallucination(&h.word))
+        .collect()
+}
+
 fn tempdir() -> anyhow::Result<PathBuf> {
     let d = std::env::temp_dir().join(format!("taki-whisper-{}", std::process::id()));
     std::fs::create_dir_all(&d)?;
@@ -172,10 +270,10 @@ fn to_lyrics(segs: impl Iterator<Item = (u64, String)>) -> Option<Lyrics> {
         .map(|(t, text)| LyricLine { t_ms: t, text: text.trim().to_string() })
         .filter(|l| !l.text.is_empty() && !is_hallucination(&l.text))
         .collect();
-    (lines.len() >= 3).then_some(Lyrics { lines, synced: true })
+    (lines.len() >= 3).then_some(Lyrics { lines, synced: true, source_duration_s: None, origin: "ia" })
 }
 
-fn is_hallucination(t: &str) -> bool {
+pub fn is_hallucination(t: &str) -> bool {
     let l = t.to_lowercase();
     l.starts_with('[') || l.starts_with('(') || l.contains("subtítulos") || l.contains("suscríbete") || l.contains("thanks for watching")
 }
@@ -183,6 +281,20 @@ fn is_hallucination(t: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dtw_presets() {
+        assert_eq!(dtw_preset(Path::new("/x/ggml-base.bin")), "base");
+        assert_eq!(dtw_preset(Path::new("/x/ggml-large-v3-turbo-q5_0.bin")), "large.v3.turbo");
+    }
+
+    #[test]
+    fn parses_words() {
+        let j = r#"{"transcription":[{"offsets":{"from":5200,"to":5500},"text":" Pero"},{"offsets":{"from":5500,"to":5600},"text":" "},{"offsets":{"from":5600,"to":6000},"text":" [Música]"}]}"#;
+        let w = parse_words(j.as_bytes());
+        assert_eq!(w.len(), 1);
+        assert_eq!((w[0].t_ms, w[0].word.as_str()), (5200, "Pero"));
+    }
 
     #[test]
     fn parses_whisper_cpp_json_and_drops_noise() {

@@ -48,6 +48,32 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await expect(card).toContainText("Título corregido");
   await expect(card).toContainText("Disco de prueba · 1999");
 
+  // Letra: sin Whisper (demo) avisa qué falta; en el editor se cambia el
+  // texto, se mueve un tiempo, se agrega una línea y se guarda
+  const tools = panel.getByTestId("lyrics-tools");
+  await tools.getByTestId("resync-lyrics").click();
+  await expect(tools.locator(".err-text")).toContainText("Whisper");
+  await tools.getByRole("button", { name: "Elegir otra letra" }).click();
+  await expect(tools).toContainText("LRCLIB no tiene otras versiones");
+  await tools.getByTestId("edit-lyrics").click();
+  const editor = page.getByTestId("lyrics-editor");
+  await expect(editor.getByTestId("waveform")).toBeVisible();
+  await expect(editor.getByText(/Arrastra una marca/)).toBeVisible({ timeout: 10_000 });
+  const first = editor.getByLabel("Texto de la línea 1");
+  await first.fill("Primera línea corregida");
+  await editor.getByLabel("Tiempo de la línea 1").fill("0:01.5");
+  await editor.getByLabel("Tiempo de la línea 1").press("Enter");
+  await expect(editor.getByLabel("Tiempo de la línea 1")).toHaveValue("0:01.5");
+  await editor.getByRole("button", { name: "Agregar una línea debajo" }).first().click();
+  await editor.getByLabel("Texto de la línea 2").fill("Una línea nueva");
+  await editor.getByTestId("save-lyrics").click();
+  await expect(editor).toHaveCount(0);
+  await expect(tools.getByText("Letra guardada ✓")).toBeVisible();
+  await expect(panel.getByText("9 líneas con tiempos")).toBeVisible();
+  const edited = await (await page.request.get(`${baseURL}/api/songs/AdminSong01`)).json();
+  expect(edited.lyrics[0]).toEqual({ tMs: 1500, text: "Primera línea corregida" });
+  expect(edited.lyrics.some((l: { text: string }) => l.text === "Una línea nueva")).toBe(true);
+
   // Voces: la canta un dúo; se nombran las voces y se dice quién canta cada línea
   const voicesEd = panel.getByTestId("voices-editor");
   await voicesEd.getByRole("button", { name: "Agregar voz" }).click();
@@ -114,4 +140,36 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await page.getByTestId("delete-song").click();
   await expect(page.locator("[data-song='AdminSong01']")).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test("se pueden agregar muchas canciones de una vez", async ({ page }) => {
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "Agregar canciones" }).click();
+  const panel = page.getByTestId("import-panel");
+  await panel
+    .getByLabel("Links de YouTube")
+    .fill("https://youtu.be/ImportOne01\nhttps://www.youtube.com/watch?v=ImportTwo02\nno-es-un-link");
+  await panel.getByRole("button", { name: "Agregar 3 canciones" }).click();
+  await expect(panel.getByText("2 canciones entraron a la lista · 1 no parece de YouTube")).toBeVisible();
+  await expect(panel.getByText(/Terminó: 3 canciones/)).toBeVisible({ timeout: 30_000 });
+  await expect(panel.locator(".import-list li.ready")).toHaveCount(2);
+  await panel.getByRole("button", { name: "Quitar las terminadas" }).click();
+  await expect(panel.locator(".import-list li")).toHaveCount(0);
+  await page.goto("/admin");
+  await expect(page.locator("[data-song='ImportOne01']")).toBeVisible();
+});
+
+test("se exporta un paquete .taki y al importarlo otra vez no se duplica", async ({ page }) => {
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "Exportar e importar" }).click();
+  const panel = page.getByTestId("share-panel");
+  await expect(panel.getByTestId("export-estimate")).toContainText("MB");
+  const [download] = await Promise.all([page.waitForEvent("download"), panel.getByTestId("export-package").click()]);
+  expect(download.suggestedFilename()).toMatch(/^taki-biblioteca-\d{4}-\d{2}-\d{2}\.taki$/);
+  const file = await download.path();
+  await panel.getByTestId("import-file").setInputFiles(file);
+  const results = panel.getByTestId("import-results");
+  await expect(results).toContainText("0 agregadas");
+  await expect(results.locator("li.exists").first()).toBeVisible();
+  await expect(results.locator("li.added")).toHaveCount(0);
 });

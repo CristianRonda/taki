@@ -387,3 +387,247 @@
   border-color: var(--vc, var(--ink-soft));
   color: var(--ink);
 }
+
+/* letra: versiones y marcar tiempos */
+.candidates {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+.candidates li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.admin .sheet-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--surface-0) 70%, transparent);
+}
+.lyrics-editor {
+  width: min(1040px, 96vw);
+  height: min(900px, 94vh);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 22px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+}
+.editor-player {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.editor-player audio {
+  width: 100%;
+}
+.editor-player label {
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+/* En la Mac, deslizar de lado en el trackpad no navega atrás/adelante. */
+:root:has(.admin) {
+  overscroll-behavior-x: none;
+}
+.waveform {
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.waveform canvas {
+  display: block;
+  border-radius: var(--radius-sm);
+  background: var(--surface-0);
+  touch-action: none;
+  cursor: pointer;
+}
+.waveform .overview {
+  background: var(--surface-2);
+}
+.editor-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0 4px 0 0;
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.editor-lines li {
+  display: grid;
+  grid-template-columns: 32px 84px 32px 32px 1fr 32px 32px;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  border-left: 3px solid transparent;
+}
+.editor-lines li.sel {
+  background: var(--surface-2);
+}
+.editor-lines li.now {
+  border-left-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 14%, transparent);
+}
+.editor-lines li.bad .time {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.editor-lines .field {
+  padding: 6px 8px;
+  font-size: 15px;
+}
+.editor-lines .time {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.editor-lines .time.invalid {
+  border-color: var(--danger);
+}
+.editor-lines .btn-sm {
+  padding: 4px 0;
+  min-width: 0;
+}
+.editor-lines .icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.editor-lines .icon-btn:hover {
+  color: var(--ink);
+  border-color: var(--brand);
+}
+.editor-foot {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+/* agregar canciones */
+.import textarea {
+  font-family: ui-monospace, monospace;
+  font-size: 14px;
+  resize: vertical;
+}
+.import-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.import-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+}
+.import-list .st-badge {
+  flex: none;
+  min-width: 96px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--ink-soft);
+}
+.import-list .st-badge.working {
+  background: color-mix(in srgb, var(--brand) 22%, transparent);
+  color: var(--ink);
+}
+.import-list .st-badge.ready {
+  background: color-mix(in srgb, var(--success) 22%, transparent);
+  color: var(--success);
+}
+.import-list .st-badge.failed {
+  background: color-mix(in srgb, var(--danger) 20%, transparent);
+  color: var(--danger);
+}
+.import-list .spinner {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+  border-top-color: var(--brand);
+  animation: import-spin 0.9s linear infinite;
+}
+@keyframes import-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .import-list .spinner {
+    animation: none;
+  }
+}
+
+/* exportar e importar */
+.share {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+.share-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+}
+.share-card h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.share-card p {
+  margin: 0;
+}
+.share-card label {
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.share-card .btn.disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.share-card .bar {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.share-card .bar span {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+  transition: width 0.2s;
+}

@@ -1,0 +1,180 @@
+// Herramientas de la letra en la Biblioteca: sincronizarla con el audio (IA),
+// sacarla de lo que se canta, elegir otra versión de LRCLIB o editarla a mano.
+import { useEffect, useState } from "react";
+import { getJson } from "../lib/api";
+import { log } from "../lib/logger";
+import { fmtTime } from "../ui/common";
+import { LyricsEditor } from "./LyricsEditor";
+
+type Candidate = {
+  id: number;
+  artist: string;
+  title: string;
+  album: string | null;
+  durationS: number | null;
+  synced: boolean;
+  preview: string[];
+};
+
+async function call<T>(url: string, method: string, body?: unknown): Promise<T> {
+  const r = await fetch(url, {
+    method,
+    headers: body ? { "Content-Type": "application/json" } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((data as { error?: string }).error ?? `HTTP ${r.status}`);
+  return data as T;
+}
+
+export function LyricsTools({
+  songId,
+  title,
+  hasLyrics,
+  durationS,
+  onChange,
+}: {
+  songId: string;
+  title: string;
+  hasLyrics: boolean;
+  durationS: number;
+  onChange: () => void;
+}) {
+  const [mode, setMode] = useState<null | "pick" | "edit">(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
+
+  const resync = async () => {
+    setBusy(true);
+    setMsg({ text: "Escuchando la canción… (puede tardar medio minuto)" });
+    try {
+      const r = await call<{ saved: boolean; message: string }>(`/api/admin/songs/${songId}/lyrics/resync`, "POST");
+      setMsg({ text: r.message, err: !r.saved });
+      log("info", "Biblioteca: letra sincronizada con el audio", { id: songId, saved: r.saved });
+      onChange();
+    } catch (e) {
+      setMsg({ text: (e as Error).message, err: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const fromAudio = async () => {
+    setBusy(true);
+    setMsg({ text: "Escuchando lo que se canta… (unos 40 segundos)" });
+    try {
+      const r = await call<{ saved: boolean; message: string }>(`/api/admin/songs/${songId}/lyrics/from-audio`, "POST");
+      setMsg({ text: r.message, err: !r.saved });
+      log("info", "Biblioteca: letra sacada del audio", { id: songId, saved: r.saved });
+      onChange();
+    } catch (e) {
+      setMsg({ text: (e as Error).message, err: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="col" style={{ gap: 8 }} data-testid="lyrics-tools">
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <button type="button" className="btn btn-sm btn-primary" onClick={() => setMode("edit")} data-testid="edit-lyrics">
+          {hasLyrics ? "Editar letra" : "Escribir la letra"}
+        </button>
+        {hasLyrics && (
+          <button type="button" className="btn btn-sm" onClick={resync} disabled={busy} data-testid="resync-lyrics">
+            Sincronizar con el audio
+          </button>
+        )}
+        <button type="button" className="btn btn-sm" onClick={fromAudio} disabled={busy} data-testid="lyrics-from-audio">
+          Sacar la letra del audio
+        </button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => setMode(mode === "pick" ? null : "pick")}
+          aria-expanded={mode === "pick"}
+        >
+          {hasLyrics ? "Elegir otra letra" : "Buscar la letra"}
+        </button>
+      </div>
+      {msg && <span className={msg.err ? "err-text" : "ok-text"}>{msg.text}</span>}
+      {mode === "pick" && (
+        <PickLyrics
+          songId={songId}
+          durationS={durationS}
+          onDone={(text) => {
+            setMode(null);
+            setMsg({ text });
+            onChange();
+          }}
+        />
+      )}
+      {mode === "edit" && (
+        <LyricsEditor
+          songId={songId}
+          title={title}
+          onClose={(saved) => {
+            setMode(null);
+            if (saved) {
+              setMsg({ text: "Letra guardada ✓" });
+              onChange();
+            }
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Las versiones de la letra en LRCLIB, las de duración más parecida primero. */
+function PickLyrics({ songId, durationS, onDone }: { songId: string; durationS: number; onDone: (msg: string) => void }) {
+  const [list, setList] = useState<Candidate[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState<number | null>(null);
+  useEffect(() => {
+    getJson<{ candidates: Candidate[] }>(`/api/admin/songs/${songId}/lyrics/candidates`)
+      .then((r) => setList(r.candidates))
+      .catch(() => setErr("No se pudo buscar en LRCLIB"));
+  }, [songId]);
+  const pick = async (c: Candidate) => {
+    setBusy(c.id);
+    try {
+      const r = await call<{ message: string }>(`/api/admin/songs/${songId}/lyrics/pick`, "POST", { lrclibId: c.id });
+      onDone(r.message);
+    } catch (e) {
+      setErr((e as Error).message);
+      setBusy(null);
+    }
+  };
+  if (err) return <span className="err-text">{err}</span>;
+  if (!list) return <span className="muted">Buscando versiones…</span>;
+  if (!list.length) return <span className="muted">LRCLIB no tiene otras versiones de esta canción.</span>;
+  return (
+    <ul className="candidates" aria-label="Versiones de la letra">
+      {list.map((c) => {
+        const diff = c.durationS == null ? null : Math.round(c.durationS - durationS);
+        return (
+          <li key={c.id}>
+            <div className="col grow" style={{ gap: 2, minWidth: 0 }}>
+              <b className="ellipsis">
+                {c.artist} — {c.title}
+              </b>
+              <span className="faint" style={{ fontSize: 13 }}>
+                {c.durationS ? fmtTime(c.durationS) : "sin duración"}
+                {diff != null && (diff === 0 ? " · igual al video" : ` · ${diff > 0 ? "+" : ""}${diff} s vs. el video`)}
+                {c.synced ? " · con tiempos" : " · sin tiempos"}
+                {c.album ? ` · ${c.album}` : ""}
+              </span>
+              <span className="muted ellipsis" style={{ fontSize: 13 }}>
+                {c.preview.join(" / ")}
+              </span>
+            </div>
+            <button type="button" className="btn btn-sm" onClick={() => pick(c)} disabled={busy != null}>
+              {busy === c.id ? "Usando…" : "Usar esta"}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

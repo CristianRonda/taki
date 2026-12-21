@@ -9,7 +9,7 @@ use taki_core::protocol::LibraryMatch;
 use taki_core::{Gender, LyricLine, Song};
 
 /// Versión del esquema. Subirla y agregar el paso en `init` al cambiarlo.
-const SCHEMA_VERSION: i64 = 6;
+const SCHEMA_VERSION: i64 = 7;
 
 #[derive(Debug, Clone)]
 pub struct StoredSong {
@@ -75,6 +75,9 @@ pub struct AdminRow {
     pub labels: Vec<String>,
     /// Ya se sabe qué voz canta cada línea.
     pub has_parts: bool,
+    /// Cuánto duraba la versión de la letra y quién puso sus tiempos.
+    pub lyrics_src_s: Option<f64>,
+    pub lyrics_by: Option<String>,
 }
 
 /// Algo que revisar en una canción.
@@ -85,6 +88,8 @@ pub enum Issue {
     NoLyrics,
     /// Letra sin tiempos: avanza aproximado.
     UnsyncedLyrics,
+    /// La letra es de otra versión (en vivo, dúo, remix): no calza con el audio.
+    LyricsOtherVersion,
     /// La voz se quitó con el filtro rápido (suena robótica).
     NoAiSeparation,
     /// El título trae ruido del video («Sub. Español», «Letra»…).
@@ -97,11 +102,18 @@ pub enum Issue {
 
 /// Qué le falta o qué tiene mal una canción (lo más grave primero).
 pub fn issues(s: &Song, lyric_lines: u32, ai_separated: bool) -> Vec<Issue> {
+    issues_with(s, lyric_lines, ai_separated, false)
+}
+
+/// Igual que [`issues`], sabiendo si la letra es de otra versión y nadie la arregló.
+pub fn issues_with(s: &Song, lyric_lines: u32, ai_separated: bool, other_version: bool) -> Vec<Issue> {
     let mut v = vec![];
     if lyric_lines == 0 {
         v.push(Issue::NoLyrics);
     } else if !s.synced_lyrics {
         v.push(Issue::UnsyncedLyrics);
+    } else if other_version {
+        v.push(Issue::LyricsOtherVersion);
     }
     if !ai_separated {
         v.push(Issue::NoAiSeparation);
@@ -257,6 +269,12 @@ impl Library {
             conn.execute_batch("ALTER TABLE songs ADD COLUMN voices_json TEXT; ALTER TABLE songs ADD COLUMN parts_json TEXT;")?;
             tracing::info!(target: "taki_media::library", "base de datos actualizada al esquema v6 (voces de la canción)");
         }
+        if v < 7 {
+            // De dónde salieron los tiempos de la letra: cuánto duraba esa versión y
+            // quién los puso (lrclib, resync = resincronizada con el audio, ia, manual).
+            conn.execute_batch("ALTER TABLE songs ADD COLUMN lyrics_src_s REAL; ALTER TABLE songs ADD COLUMN lyrics_by TEXT;")?;
+            tracing::info!(target: "taki_media::library", "base de datos actualizada al esquema v7 (origen de la letra)");
+        }
         // Los géneros de fábrica: los que falten se agregan (sin pisar los editados).
         for g in taki_core::genre::default_genres() {
             conn.execute(
@@ -347,6 +365,39 @@ impl Library {
         Ok(n > 0)
     }
 
+    /// Cuánto duraba la versión de la letra y quién puso sus tiempos.
+    pub fn lyrics_origin(&self, id: &str) -> anyhow::Result<(Option<f64>, Option<String>)> {
+        Ok(self
+            .c()
+            .query_row("SELECT lyrics_src_s, lyrics_by FROM songs WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()?
+            .unwrap_or((None, None)))
+    }
+
+    /// Letra nueva (resincronizada, elegida o marcada a mano). `offset`: el
+    /// desfase con que queda (`None`: que se calcule solo). Si cambió la cantidad
+    /// de líneas, se pierde quién canta cada una.
+    pub fn set_lyrics(
+        &self,
+        id: &str,
+        lines: &[LyricLine],
+        synced: bool,
+        src_s: Option<f64>,
+        by: &str,
+        offset: Option<i64>,
+    ) -> anyhow::Result<()> {
+        let same_count = self.song(id)?.is_some_and(|s| s.lyrics.len() == lines.len());
+        let c = self.c();
+        c.execute(
+            "UPDATE songs SET lyrics_json=?2, synced=?3, lyrics_src_s=?4, lyrics_by=?5, lyrics_offset_ms=?6 WHERE id=?1",
+            params![id, serde_json::to_string(lines)?, synced, src_s, by, offset],
+        )?;
+        if !same_count {
+            c.execute("UPDATE songs SET parts_json=NULL WHERE id=?1", [id])?;
+        }
+        Ok(())
+    }
+
     /// Qué voz canta cada línea (mismo orden que la letra; -1: todos).
     pub fn parts(&self, id: &str) -> anyhow::Result<Vec<i8>> {
         let j: Option<String> = self.c().query_row("SELECT parts_json FROM songs WHERE id=?1", [id], |r| r.get(0)).optional()?.flatten();
@@ -363,6 +414,11 @@ impl Library {
     }
 
     /// Guarda las etiquetas de género que llegaron (YouTube, iTunes, MusicBrainz).
+    pub fn labels(&self, id: &str) -> anyhow::Result<Vec<String>> {
+        let j: Option<String> = self.c().query_row("SELECT labels FROM songs WHERE id=?1", [id], |r| r.get(0)).optional()?.flatten();
+        Ok(j.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default())
+    }
+
     pub fn set_labels(&self, id: &str, labels: &[String]) -> anyhow::Result<()> {
         self.c().execute("UPDATE songs SET labels=?2 WHERE id=?1", params![id, serde_json::to_string(labels)?])?;
         Ok(())
@@ -420,7 +476,7 @@ impl Library {
     pub fn admin_list(&self) -> anyhow::Result<Vec<AdminRow>> {
         let c = self.c();
         let mut st = c.prepare(&format!(
-            "SELECT {SONG_COLS},play_count,best_score,best_by,added_at,lyrics_json,lyrics_offset_ms,audio_path,labels,parts_json FROM songs ORDER BY added_at DESC"
+            "SELECT {SONG_COLS},play_count,best_score,best_by,added_at,lyrics_json,lyrics_offset_ms,audio_path,labels,parts_json,lyrics_src_s,lyrics_by FROM songs ORDER BY added_at DESC"
         ))?;
         let rows = st.query_map([], |r| {
             let lyrics: Vec<LyricLine> = serde_json::from_str(&r.get::<_, String>(18)?).unwrap_or_default();
@@ -436,6 +492,8 @@ impl Library {
                 audio: PathBuf::from(r.get::<_, String>(20)?),
                 labels: serde_json::from_str(&r.get::<_, Option<String>>(21)?.unwrap_or_default()).unwrap_or_default(),
                 has_parts: r.get::<_, Option<String>>(22)?.is_some_and(|p| p != "[]"),
+                lyrics_src_s: r.get(23)?,
+                lyrics_by: r.get(24)?,
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)

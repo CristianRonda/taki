@@ -1,0 +1,159 @@
+// «Agregar canciones»: se pegan muchos links de YouTube y Taki los baja y
+// prepara solo, de uno en uno (audio, letra, voz separada con IA y la letra
+// revisada con la voz). Se puede cerrar la pantalla: sigue en el servidor.
+import type { PrepStage } from "@taki/protocol";
+import { useEffect, useState } from "react";
+import { getJson } from "../lib/api";
+import { log } from "../lib/logger";
+
+type Item = {
+  url: string;
+  id: string | null;
+  title: string | null;
+  artist: string | null;
+  state: "waiting" | "working" | "ready" | "exists" | "failed";
+  stage: PrepStage | null;
+  pct: number;
+  error: string | null;
+};
+
+const STAGE: Record<PrepStage, string> = {
+  metadata: "Leyendo el video",
+  download: "Bajando el audio",
+  lyrics: "Buscando y revisando la letra",
+  instrumental: "Quitando la voz con IA",
+  melody: "Sacando la melodía",
+};
+
+const STATE: Record<Item["state"], string> = {
+  waiting: "En espera",
+  working: "Preparando",
+  ready: "Lista",
+  exists: "Ya estaba",
+  failed: "No se pudo",
+};
+
+export function ImportPanel({ onChange }: { onChange: () => void }) {
+  const [text, setText] = useState("");
+  const [items, setItems] = useState<Item[]>([]);
+  const [running, setRunning] = useState(false);
+  const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
+  const [sending, setSending] = useState(false);
+
+  const load = () =>
+    getJson<{ items: Item[]; running: boolean }>("/api/admin/import")
+      .then((r) => {
+        setItems(r.items);
+        setRunning(r.running);
+      })
+      .catch(() => {});
+  useEffect(() => {
+    void load();
+  }, []);
+  // Mientras trabaja, se mira seguido; las que van quedando listas aparecen en la biblioteca.
+  const readyCount = items.filter((i) => i.state === "ready").length;
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(load, 1500);
+    return () => clearInterval(id);
+  }, [running]);
+  useEffect(() => {
+    if (readyCount) onChange();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readyCount]);
+
+  const add = async () => {
+    setSending(true);
+    try {
+      const r = await fetch("/api/admin/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const d = (await r.json()) as { added: number; bad: number };
+      log("info", "Biblioteca: carga de canciones", d);
+      setMsg({
+        text:
+          (d.added ? `${d.added} ${d.added === 1 ? "canción entró" : "canciones entraron"} a la lista` : "No entró ninguna canción nueva") +
+          (d.bad ? ` · ${d.bad} no ${d.bad === 1 ? "parece" : "parecen"} de YouTube` : ""),
+        err: !d.added,
+      });
+      if (d.added) setText("");
+      await load();
+    } catch {
+      setMsg({ text: "No se pudo agregar: ¿Taki sigue abierto?", err: true });
+    } finally {
+      setSending(false);
+    }
+  };
+  const clear = async () => {
+    await fetch("/api/admin/import", { method: "DELETE" }).catch(() => {});
+    await load();
+  };
+
+  const count = (s: Item["state"]) => items.filter((i) => i.state === s).length;
+  const pending = count("waiting") + count("working");
+  const links = text.split(/[\s,]+/).filter(Boolean).length;
+
+  return (
+    <div className="col import" style={{ gap: 16 }} data-testid="import-panel">
+      <section className="col" style={{ gap: 8 }}>
+        <label className="col" style={{ gap: 6 }}>
+          <b>Pega los links de YouTube, uno por línea</b>
+          <textarea
+            className="field"
+            rows={7}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={"https://www.youtube.com/watch?v=…\nhttps://youtu.be/…"}
+            aria-label="Links de YouTube"
+          />
+        </label>
+        <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+          <button type="button" className="btn btn-primary" onClick={add} disabled={!links || sending}>
+            {sending ? "Agregando…" : links ? `Agregar ${links} ${links === 1 ? "canción" : "canciones"}` : "Agregar canciones"}
+          </button>
+          <span className="muted" style={{ fontSize: 14 }}>
+            Se preparan de una en una (~1–2 min cada una). Puedes cerrar esta pantalla: sigue en la compu.
+          </span>
+        </div>
+        {msg && <span className={msg.err ? "err-text" : "ok-text"}>{msg.text}</span>}
+      </section>
+
+      {items.length > 0 && (
+        <section className="col" style={{ gap: 8 }}>
+          <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+            <b className="grow">
+              {pending
+                ? `Faltan ${pending} de ${items.length}`
+                : `Terminó: ${items.length} ${items.length === 1 ? "canción" : "canciones"}`}
+            </b>
+            <span className="muted" style={{ fontSize: 14 }}>
+              {count("ready")} listas · {count("exists")} ya estaban · {count("failed")} con problemas
+            </span>
+            <button type="button" className="btn btn-sm btn-ghost" onClick={clear} disabled={items.length === pending}>
+              Quitar las terminadas
+            </button>
+          </div>
+          <ol className="import-list" aria-label="Canciones que se están cargando">
+            {items.map((it, i) => (
+              <li key={(it.id ?? it.url) + i} className={it.state}>
+                <span className={`st-badge ${it.state}`}>{STATE[it.state]}</span>
+                <div className="col grow" style={{ gap: 2, minWidth: 0 }}>
+                  <b className="ellipsis">{it.title ?? it.url}</b>
+                  <span className="faint ellipsis" style={{ fontSize: 13 }}>
+                    {it.state === "working" && it.stage
+                      ? `${STAGE[it.stage]}${it.stage === "download" && it.pct ? ` ${it.pct}%` : "…"}`
+                      : (it.error ?? it.artist ?? "")}
+                  </span>
+                </div>
+                {it.state === "working" && <span className="spinner" aria-hidden />}
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
+    </div>
+  );
+}

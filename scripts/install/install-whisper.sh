@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Instala whisper.cpp y su modelo «base» (~150 MB) para sacar la letra con IA
+# Instala whisper.cpp y su modelo «large-v3-turbo» (~550 MB) para sacar la letra con IA
 # en esta compu cuando LRCLIB no la tiene. Más lento que Groq, pero sin internet.
 # macOS: con Homebrew. Linux: con el gestor de paquetes si lo trae, si no hay que
 # compilarlo (github.com/ggml-org/whisper.cpp).
 set -euo pipefail
 
 BIN_DIR="${TAKI_BIN_DIR:-$HOME/.taki/bin}"
-MODEL_URL="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin"
+MODEL="ggml-large-v3-turbo-q5_0.bin"
+MODEL_URL="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${MODEL}"
 
 echo "→ Carpeta destino: ${BIN_DIR}"
 mkdir -p "$BIN_DIR"
@@ -42,12 +43,14 @@ echo "→ whisper.cpp: ${CLI}"
 # Enlace en la carpeta de Taki: la app de escritorio no siempre ve el PATH de Homebrew.
 [ "$CLI" != "$BIN_DIR/whisper-cli" ] && ln -sf "$CLI" "$BIN_DIR/whisper-cli"
 
-if [ ! -s "$BIN_DIR/ggml-base.bin" ]; then
-  echo "→ Descargando el modelo (~150 MB)…"
+if [ ! -s "$BIN_DIR/$MODEL" ]; then
+  echo "→ Descargando el modelo (~550 MB; entiende el canto mucho mejor que el «base»)…"
   TMP="$(mktemp -d)"
   trap 'rm -rf "$TMP"' EXIT
-  curl -fL --retry 3 --progress-bar -o "$TMP/ggml-base.bin" "$MODEL_URL"
-  mv "$TMP/ggml-base.bin" "$BIN_DIR/ggml-base.bin"
+  curl -fL --retry 3 --progress-bar -o "$TMP/$MODEL" "$MODEL_URL"
+  mv "$TMP/$MODEL" "$BIN_DIR/$MODEL"
 fi
+# El modelo «base» de antes ya no se usa.
+rm -f "$BIN_DIR/ggml-base.bin"
 
-echo "✓ whisper.cpp listo (modelo en ${BIN_DIR}/ggml-base.bin)"
+echo "✓ whisper.cpp listo (modelo en ${BIN_DIR}/${MODEL})"

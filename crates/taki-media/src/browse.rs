@@ -48,7 +48,7 @@ fn paginate<T>(items: Vec<T>, q: &BrowseQuery) -> (Vec<T>, PageInfo) {
 }
 
 pub fn serious(i: &Issue) -> bool {
-    matches!(i, Issue::NoLyrics | Issue::UnsyncedLyrics | Issue::NoisyTitle)
+    matches!(i, Issue::NoLyrics | Issue::UnsyncedLyrics | Issue::LyricsOtherVersion | Issue::NoisyTitle)
 }
 
 fn words_match(hay: &str, q: &str) -> bool {
@@ -213,6 +213,8 @@ mod tests {
             audio: PathBuf::new(),
             labels: vec![],
             has_parts: false,
+            lyrics_src_s: None,
+            lyrics_by: None,
         };
         (r, issues)
     }

@@ -7,6 +7,9 @@ import { themeVars } from "../lib/genre";
 import { log } from "../lib/logger";
 import { fmtTime, Logo } from "../ui/common";
 import { GenresManager } from "./GenresManager";
+import { ImportPanel } from "./ImportPanel";
+import { SharePanel } from "./SharePanel";
+import { LyricsTools } from "./LyricsTools";
 import { VoicesEditor } from "./VoicesEditor";
 import {
   decades,
@@ -21,7 +24,7 @@ import {
 } from "./library";
 import "./admin.css";
 
-type View = "songs" | "issues" | "artist" | "album" | "decade" | "genre" | "genres";
+type View = "songs" | "issues" | "artist" | "album" | "decade" | "genre" | "genres" | "import" | "share";
 
 const VIEWS: { id: View; label: string; hint?: string }[] = [
   { id: "songs", label: "Canciones" },
@@ -31,6 +34,8 @@ const VIEWS: { id: View; label: string; hint?: string }[] = [
   { id: "decade", label: "Décadas" },
   { id: "genre", label: "Por género" },
   { id: "genres", label: "Administrar géneros" },
+  { id: "import", label: "Agregar canciones" },
+  { id: "share", label: "Exportar e importar" },
 ];
 
 const SORTS: { id: Filters["sort"]; label: string }[] = [
@@ -41,6 +46,9 @@ const SORTS: { id: Filters["sort"]; label: string }[] = [
   { id: "plays", label: "Más cantadas" },
   { id: "issues", label: "Con problemas primero" },
 ];
+
+/** Pantallas de administrar (sin lista de canciones ni filtros). */
+const MANAGE: View[] = ["genres", "import", "share"];
 
 /** Qué filtro abre cada grupo al tocarlo. */
 const GROUP_FILTER: Partial<Record<View, keyof Filters>> = { artist: "artist", album: "album", decade: "decade", genre: "genre" };
@@ -77,7 +85,7 @@ export function AdminApp() {
 
   // Canciones o grupos de la página actual (con una pausa corta al escribir).
   useEffect(() => {
-    if (view === "genres") return;
+    if (MANAGE.includes(view)) return;
     const t = setTimeout(() => {
       if (isGroupView) {
         const p = new URLSearchParams({ by: view, page: String(page), size: "24" });
@@ -191,7 +199,7 @@ export function AdminApp() {
             )}
             {title}
           </h1>
-          {view !== "genres" && (
+          {!MANAGE.includes(view) && (
             <input
               className="field"
               type="search"
@@ -203,7 +211,7 @@ export function AdminApp() {
           )}
         </header>
 
-        {view !== "genres" && !isGroupView && (
+        {!MANAGE.includes(view) && !isGroupView && (
           <div className="filters" role="group" aria-label="Filtros">
             <label>
               Ordenar
@@ -298,8 +306,10 @@ export function AdminApp() {
         {error && <div className="card err-card">{error}</div>}
 
         {view === "genres" && <GenresManager genres={genres} onChange={reload} />}
+        {view === "import" && <ImportPanel onChange={reload} />}
+        {view === "share" && <SharePanel genres={genres} onChange={reload} />}
 
-        {view !== "genres" && !isGroupView && (
+        {!MANAGE.includes(view) && !isGroupView && (
           <div className="song-grid" data-testid="admin-songs">
             {songs?.map((s) => (
               <SongCard key={s.id} s={s} genre={genreName(s.style)} onOpen={() => setOpen(s)} />
@@ -338,7 +348,7 @@ export function AdminApp() {
           </div>
         )}
 
-        {view !== "genres" && info && info.pages > 1 && <Pager info={info} onPage={setPage} />}
+        {!MANAGE.includes(view) && info && info.pages > 1 && <Pager info={info} onPage={setPage} />}
       </main>
 
       {open && (
@@ -436,6 +446,8 @@ function SongPanel({
   const [notes, setNotes] = useState<string[] | null>(null);
   const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  // Cambia cada vez que se toca la letra: las voces se vuelven a cargar (cuántas líneas hay).
+  const [lyricsRev, setLyricsRev] = useState(0);
   const dirty =
     form.title !== s.title ||
     form.artist !== s.artist ||
@@ -616,7 +628,7 @@ function SongPanel({
       </form>
       {msg && <span className={msg.err ? "err-text" : "ok-text"}>{msg.text}</span>}
 
-      {s.lyricLines > 0 && <VoicesEditor songId={s.id} onChange={() => onChange({ ...s })} />}
+      {s.lyricLines > 0 && <VoicesEditor key={lyricsRev} songId={s.id} onChange={() => onChange({ ...s })} />}
 
       <section className="col" style={{ gap: 4 }}>
         <span className="eyebrow">Letra</span>
@@ -629,6 +641,19 @@ function SongPanel({
             {l}
           </span>
         ))}
+        <LyricsTools
+          songId={s.id}
+          title={s.title}
+          hasLyrics={s.lyricLines > 0}
+          durationS={s.durationS}
+          onChange={() => {
+            setLyricsRev((r) => r + 1);
+            // La fila nueva (cuántas líneas, problemas): la letra cambió en el servidor.
+            getJson<AdminSong>(`/api/admin/songs/${s.id}`)
+              .then(onChange)
+              .catch(() => onChange({ ...s }));
+          }}
+        />
       </section>
 
       <section className="col" style={{ gap: 4 }}>

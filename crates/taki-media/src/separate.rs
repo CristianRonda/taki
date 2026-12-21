@@ -80,8 +80,8 @@ impl Separator {
             anyhow::bail!("audio-separator no dejó las dos pistas en {}", tmp.path().display());
         }
         let (instr, vocals) = (instrumental_path(audio), vocals_path(audio));
-        encode(ffmpeg, &musica, &instr).await?;
-        encode(ffmpeg, &voz, &vocals).await?;
+        encode(ffmpeg, &musica, &instr, Track::Instrumental).await?;
+        encode(ffmpeg, &voz, &vocals, Track::Vocals).await?;
         Ok((instr, vocals))
     }
 }
@@ -103,27 +103,98 @@ fn low_priority(exe: &Path) -> Command {
     }
 }
 
-/// WAV → AAC (los WAV de 3 minutos pesan ~30 MB cada uno).
-async fn encode(ffmpeg: &Path, wav: &Path, out: &Path) -> anyhow::Result<()> {
+/// Qué pista es: cada una se guarda con la calidad que necesita.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Track {
+    /// Lo que suena al cantar: estéreo, como el audio de YouTube (~130 kbps).
+    Instrumental,
+    /// La voz sola: solo para la voz guía, la melodía y revisar la letra. Mono.
+    Vocals,
+}
+
+impl Track {
+    pub fn kbps(self) -> u32 {
+        match self {
+            Track::Instrumental => 128,
+            Track::Vocals => 64,
+        }
+    }
+    fn args(self) -> Vec<String> {
+        let mut a = vec!["-c:a".into(), "aac".into(), "-b:a".into(), format!("{}k", self.kbps())];
+        if self == Track::Vocals {
+            a.extend(["-ac".into(), "1".into()]);
+        }
+        a
+    }
+}
+
+/// WAV → AAC (los WAV de 3 minutos pesan ~30 MB cada uno). Más calidad que
+/// el audio de YouTube (~130 kbps) no se oye: solo ocupa espacio.
+async fn encode(ffmpeg: &Path, input: &Path, out: &Path, track: Track) -> anyhow::Result<()> {
     let part = out.with_extension("part.m4a");
     let res = Command::new(ffmpeg)
         .kill_on_drop(true)
         .args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
-        .arg(wav)
-        .args(["-c:a", "aac", "-b:a", "192k"])
+        .arg(input)
+        .args(track.args())
         .arg(&part)
         .output()
         .await?;
     if !res.status.success() {
+        let _ = std::fs::remove_file(&part);
         anyhow::bail!("ffmpeg falló al guardar {}: {}", out.display(), String::from_utf8_lossy(&res.stderr).trim());
     }
     std::fs::rename(&part, out)?;
     Ok(())
 }
 
+/// ¿Esta pista se guardó con más calidad de la que hace falta? (las de antes,
+/// a 192 kbps). `duration_s`: lo que dura la canción.
+pub fn needs_compact(file: &Path, duration_s: u32, track: Track) -> bool {
+    let Ok(meta) = std::fs::metadata(file) else { return false };
+    if duration_s == 0 {
+        return false;
+    }
+    let kbps = meta.len() as f64 * 8.0 / 1000.0 / duration_s as f64;
+    kbps > track.kbps() as f64 * 1.3
+}
+
+/// Vuelve a guardar una pista con la calidad justa. Devuelve cuántos bytes se
+/// ahorraron (0 si no hacía falta o no achicó).
+pub async fn compact(ffmpeg: &Path, file: &Path, duration_s: u32, track: Track) -> anyhow::Result<u64> {
+    if !needs_compact(file, duration_s, track) {
+        return Ok(0);
+    }
+    let before = std::fs::metadata(file)?.len();
+    let tmp = file.with_extension("compact.m4a");
+    encode(ffmpeg, file, &tmp, track).await?;
+    let after = std::fs::metadata(&tmp)?.len();
+    if after >= before {
+        let _ = std::fs::remove_file(&tmp);
+        return Ok(0);
+    }
+    // Cambio de un golpe: quien lo esté leyendo sigue con el archivo viejo.
+    std::fs::rename(&tmp, file)?;
+    Ok(before - after)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn knows_which_tracks_are_too_big() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("a.vocals.m4a");
+        // 200 s a ~192 kbps = 4,8 MB.
+        std::fs::write(&f, vec![0u8; 4_800_000]).unwrap();
+        assert!(needs_compact(&f, 200, Track::Vocals));
+        assert!(needs_compact(&f, 200, Track::Instrumental));
+        // A 128 kbps ya está bien para la instrumental.
+        std::fs::write(&f, vec![0u8; 3_200_000]).unwrap();
+        assert!(!needs_compact(&f, 200, Track::Instrumental));
+        assert!(!needs_compact(&dir.path().join("no-existe.m4a"), 200, Track::Vocals));
+    }
 
     #[test]
     fn paths_sit_next_to_the_song() {

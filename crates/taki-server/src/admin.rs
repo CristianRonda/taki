@@ -14,7 +14,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use taki_core::genre::{genre_id, GenreDef, THEMES};
 use taki_media::browse::{self, BrowseQuery};
-use taki_media::library::{issues, AdminRow, Issue, SongEdit};
+use taki_media::library::{issues_with, AdminRow, Issue, SongEdit};
 use taki_media::separate;
 
 type St = State<Arc<AppState>>;
@@ -26,6 +26,15 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/songs/{id}/reanalyze", post(reanalyze))
         .route("/songs/{id}/voices", get(get_voices).put(put_voices))
         .route("/songs/{id}/voices/detect", post(detect_voices))
+        .route("/songs/{id}/lyrics", axum::routing::put(put_lyrics))
+        .route("/songs/{id}/lyrics/resync", post(resync_lyrics))
+        .route("/songs/{id}/lyrics/candidates", get(lyrics_candidates))
+        .route("/songs/{id}/lyrics/from-audio", post(lyrics_from_audio))
+        .route("/songs/{id}/lyrics/pick", post(pick_lyrics))
+        .route("/import", get(import_status).post(import_add).delete(import_clear))
+        .route("/export", get(export_package))
+        .route("/export/estimate", get(export_estimate))
+        .route("/package", post(import_package).layer(axum::extract::DefaultBodyLimit::disable()))
         .route("/groups", get(groups))
         .route("/genres", get(genres).post(create_genre))
         .route("/genres/apply", post(apply_genres))
@@ -58,10 +67,17 @@ fn rows_with_issues(st: &AppState) -> anyhow::Result<Vec<(AdminRow, Vec<Issue>)>
         .into_iter()
         .map(|r| {
             let ai = separate::vocals_path(&r.audio).is_file();
-            let i = issues(&r.song, r.lyric_lines, ai);
+            let i = issues_with(&r.song, r.lyric_lines, ai, needs_resync(&r));
             (r, i)
         })
         .collect())
+}
+
+/// La letra es de otra versión y nadie la resincronizó ni la marcó a mano.
+fn needs_resync(r: &AdminRow) -> bool {
+    r.song.synced_lyrics
+        && taki_media::lyrics::other_version(r.song.duration_s, r.lyrics_src_s)
+        && !matches!(r.lyrics_by.as_deref(), Some("resync" | "manual" | "audio"))
 }
 
 /// Una canción con todo lo que muestra la pantalla.
@@ -80,7 +96,9 @@ fn row_json(r: &AdminRow, queued: &[String]) -> Value {
         "audioMissing": !r.audio.is_file(),
         "inQueue": queued.contains(&r.song.id),
         "hasParts": r.has_parts,
-        "issues": issues(&r.song, r.lyric_lines, ai),
+        "issues": issues_with(&r.song, r.lyric_lines, ai, needs_resync(r)),
+        "lyricsSourceS": r.lyrics_src_s,
+        "lyricsBy": r.lyrics_by,
     });
     if let (Value::Object(a), Value::Object(b)) = (&mut v, extra) {
         a.extend(b);
@@ -388,4 +406,248 @@ async fn detect_voices(State(st): St, Path(id): Path<String>, body: Option<Json<
         ),
         Err(e) => fail(e, "No se pudieron reconocer las voces"),
     }
+}
+
+// ---------- letra: resincronizar, elegir otra, marcar tiempos ----------
+
+/// «Sincronizar con el audio»: Whisper escucha la voz y pone cada línea en su lugar.
+async fn resync_lyrics(State(st): St, Path(id): Path<String>) -> Response {
+    let Ok(Some(s)) = st.library.song(&id) else { return err(StatusCode::NOT_FOUND, "Esa canción ya no está en la biblioteca") };
+    match st.pipeline.resync_lyrics(&s).await {
+        Ok(Some(r)) => {
+            refresh_room(&st, &id);
+            let pct = (r.matched * 100.0).round();
+            let msg = if r.saved {
+                format!("Listo: la letra quedó sincronizada con el audio ({pct}% de las palabras se oyen)")
+            } else {
+                format!("Solo se oye el {pct}% de la letra: parece de otra canción. Elige otra versión o márcala a mano")
+            };
+            Json(json!({ "saved": r.saved, "matched": r.matched, "message": msg })).into_response()
+        }
+        Ok(None) => {
+            err(StatusCode::BAD_REQUEST, "Hace falta la voz separada con IA y Whisper (Doctor → «Letras con IA» → Instalar whisper.cpp)")
+        }
+        Err(e) => fail(e, "No se pudo sincronizar la letra con el audio"),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct ImportBody {
+    text: String,
+}
+
+/// Agregar muchas canciones: los links pegados entran a la lista y se preparan solas.
+async fn import_add(State(st): St, Json(b): Json<ImportBody>) -> Response {
+    let (added, bad) = st.imports.add(&b.text);
+    tracing::info!(added, bad, "carga de canciones: links agregados");
+    if added > 0 {
+        crate::import::spawn(&st);
+    }
+    Json(json!({ "added": added, "bad": bad })).into_response()
+}
+
+async fn import_status(State(st): St) -> Response {
+    let items = st.imports.items.lock().unwrap().clone();
+    Json(json!({ "items": items, "running": st.imports.running() })).into_response()
+}
+
+async fn import_clear(State(st): St) -> Response {
+    st.imports.clear_done();
+    Json(json!({ "ok": true })).into_response()
+}
+
+/// Las canciones que muestra la Biblioteca con estos filtros (todas las páginas).
+fn ids_for(st: &AppState, q: &BrowseQuery) -> anyhow::Result<Vec<String>> {
+    let mut ids = vec![];
+    let mut q = BrowseQuery { size: Some(browse::MAX_SIZE), page: Some(1), ..q.clone() };
+    loop {
+        let (page, info) = browse::browse(rows_with_issues(st)?, &q);
+        ids.extend(page.into_iter().map(|(r, _)| r.song.id));
+        if info.page >= info.pages {
+            return Ok(ids);
+        }
+        q.page = Some(info.page + 1);
+    }
+}
+
+/// Cuántas canciones y cuánto pesaría el paquete (antes de exportar).
+async fn export_estimate(State(st): St, Query(q): Query<BrowseQuery>) -> Response {
+    let res = ids_for(&st, &q).and_then(|ids| taki_media::package::estimate(&st.library, &st.cfg.songs_dir(), &ids));
+    match res {
+        Ok(sum) => Json(sum).into_response(),
+        Err(e) => fail(e, "No se pudo calcular el paquete"),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct ExportName {
+    name: Option<String>,
+}
+
+/// Descarga un paquete `.taki` con las canciones de estos filtros.
+async fn export_package(State(st): St, Query(q): Query<BrowseQuery>, Query(n): Query<ExportName>) -> Response {
+    let ids = match ids_for(&st, &q) {
+        Ok(ids) if !ids.is_empty() => ids,
+        Ok(_) => return err(StatusCode::BAD_REQUEST, "No hay canciones para exportar"),
+        Err(e) => return fail(e, "No se pudo leer la biblioteca"),
+    };
+    let tmp = match tempfile::Builder::new().prefix("taki-export-").suffix(".taki").tempfile() {
+        Ok(t) => t.into_temp_path(),
+        Err(e) => return fail(e.into(), "No se pudo armar el paquete"),
+    };
+    let (lib, dir, path) = (st.library.clone(), st.cfg.songs_dir(), tmp.to_path_buf());
+    let t0 = std::time::Instant::now();
+    let sum = match tokio::task::spawn_blocking(move || taki_media::package::export(&lib, &dir, &ids, &path)).await {
+        Ok(Ok(s)) => s,
+        Ok(Err(e)) => return fail(e, "No se pudo armar el paquete"),
+        Err(e) => return fail(e.into(), "No se pudo armar el paquete"),
+    };
+    tracing::info!(songs = sum.songs, mb = sum.bytes / 1_048_576, ms = t0.elapsed().as_millis() as u64, "paquete .taki exportado");
+    let file = match tokio::fs::File::open(&tmp).await {
+        Ok(f) => f,
+        Err(e) => return fail(e.into(), "No se pudo leer el paquete"),
+    };
+    // Ya abierto: el archivo temporal se borra cuando termina la descarga.
+    let stream = tokio_util::io::ReaderStream::new(file);
+    let body = axum::body::Body::from_stream(futures_util::StreamExt::map(stream, move |c| {
+        let _keep = &tmp;
+        c
+    }));
+    let label: String = n.name.as_deref().unwrap_or("biblioteca").chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
+    let fname = format!("taki-{}-{}.taki", label.trim_matches('-').to_lowercase(), chrono::Local::now().format("%Y-%m-%d"));
+    let ascii: String = taki_core::genre::fold(&fname).chars().filter(|c| c.is_ascii_alphanumeric() || "-._".contains(*c)).collect();
+    (
+        [
+            (axum::http::header::CONTENT_TYPE, "application/zip".to_string()),
+            (axum::http::header::CONTENT_LENGTH, sum.bytes.to_string()),
+            (axum::http::header::CONTENT_DISPOSITION, format!("attachment; filename=\"{ascii}\"")),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+/// Sube un paquete `.taki` y agrega sus canciones (sin duplicados).
+async fn import_package(State(st): St, body: axum::body::Body) -> Response {
+    use futures_util::StreamExt;
+    use tokio::io::AsyncWriteExt;
+    let tmp = match tempfile::Builder::new().prefix("taki-import-").suffix(".taki").tempfile() {
+        Ok(t) => t.into_temp_path(),
+        Err(e) => return fail(e.into(), "No se pudo recibir el paquete"),
+    };
+    let mut out = match tokio::fs::File::create(&tmp).await {
+        Ok(f) => f,
+        Err(e) => return fail(e.into(), "No se pudo recibir el paquete"),
+    };
+    let mut stream = body.into_data_stream();
+    let mut size = 0u64;
+    while let Some(chunk) = stream.next().await {
+        let Ok(chunk) = chunk else { return err(StatusCode::BAD_REQUEST, "Se cortó la subida del paquete: vuelve a intentarlo") };
+        size += chunk.len() as u64;
+        if let Err(e) = out.write_all(&chunk).await {
+            return fail(e.into(), "No se pudo guardar el paquete (¿hay espacio en el disco?)");
+        }
+    }
+    let _ = out.flush().await;
+    drop(out);
+    let (lib, dir, path) = (st.library.clone(), st.cfg.songs_dir(), tmp.to_path_buf());
+    let res = tokio::task::spawn_blocking(move || taki_media::package::import(&lib, &dir, &path)).await;
+    drop(tmp);
+    match res {
+        Ok(Ok(results)) => {
+            let count = |s: &str| results.iter().filter(|r| r.state == s).count();
+            tracing::info!(
+                mb = size / 1_048_576,
+                added = count("added"),
+                exists = count("exists"),
+                lyrics = count("lyricsUpdated"),
+                duplicate = count("duplicate"),
+                failed = count("failed"),
+                "paquete .taki importado"
+            );
+            for r in results.iter().filter(|r| r.state != "exists") {
+                refresh_room(&st, &r.id);
+            }
+            // Las que vengan sin la voz separada, se separan solas.
+            st.spawn_separate_library();
+            Json(json!({ "results": results })).into_response()
+        }
+        Ok(Err(e)) => {
+            let msg = format!("{e:#}");
+            tracing::warn!(error = %msg, "paquete .taki rechazado");
+            let friendly = if msg.contains("Taki más nuevo") || msg.contains("no es un paquete") {
+                msg
+            } else {
+                "Ese archivo no es un paquete de Taki o está dañado".into()
+            };
+            err(StatusCode::BAD_REQUEST, &friendly)
+        }
+        Err(e) => fail(e.into(), "No se pudo importar el paquete"),
+    }
+}
+
+/// «Sacar la letra del audio»: la letra sale de lo que se canta en la grabación.
+async fn lyrics_from_audio(State(st): St, Path(id): Path<String>) -> Response {
+    let Ok(Some(s)) = st.library.song(&id) else { return err(StatusCode::NOT_FOUND, "Esa canción ya no está en la biblioteca") };
+    match st.pipeline.lyrics_from_audio(&s).await {
+        Ok(Some(n)) if n > 0 => {
+            refresh_room(&st, &id);
+            Json(json!({ "saved": true, "message": format!("Listo: {n} líneas sacadas de lo que se canta en el audio") })).into_response()
+        }
+        Ok(Some(_)) => {
+            Json(json!({ "saved": false, "message": "Casi no se entiende la voz en esta grabación: márcala a mano" })).into_response()
+        }
+        Ok(None) => {
+            err(StatusCode::BAD_REQUEST, "Hace falta la voz separada con IA y Whisper (Doctor → «Letras con IA» → Instalar whisper.cpp)")
+        }
+        Err(e) => fail(e, "No se pudo sacar la letra del audio"),
+    }
+}
+
+async fn lyrics_candidates(State(st): St, Path(id): Path<String>) -> Response {
+    let Ok(Some(s)) = st.library.song(&id) else { return err(StatusCode::NOT_FOUND, "Esa canción ya no está en la biblioteca") };
+    match st.pipeline.lyrics_candidates(&s.song).await {
+        Ok(list) => Json(json!({ "candidates": list, "songDurationS": s.song.duration_s })).into_response(),
+        Err(e) => fail(e, "No se pudo buscar en LRCLIB"),
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PickBody {
+    lrclib_id: i64,
+}
+
+/// «Elegir otra letra»: la versión de LRCLIB que se eligió. Si es de otra
+/// versión, se resincroniza sola con el audio.
+async fn pick_lyrics(State(st): St, Path(id): Path<String>, Json(b): Json<PickBody>) -> Response {
+    match st.pipeline.use_lrclib_lyrics(&id, b.lrclib_id).await {
+        Ok(msg) => {
+            refresh_room(&st, &id);
+            Json(json!({ "message": msg })).into_response()
+        }
+        Err(e) => fail(e, "No se pudo usar esa letra"),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct LyricsBody {
+    lines: Vec<taki_core::LyricLine>,
+}
+
+/// «Marcar tiempos tocando»: los tiempos que se marcaron a mano.
+async fn put_lyrics(State(st): St, Path(id): Path<String>, Json(b): Json<LyricsBody>) -> Response {
+    if b.lines.is_empty() {
+        return err(StatusCode::BAD_REQUEST, "La letra está vacía");
+    }
+    if b.lines.windows(2).any(|w| w[1].t_ms < w[0].t_ms) {
+        return err(StatusCode::BAD_REQUEST, "Los tiempos tienen que ir en orden");
+    }
+    let src = st.library.lyrics_origin(&id).map(|o| o.0).unwrap_or(None);
+    if let Err(e) = st.library.set_lyrics(&id, &b.lines, true, src, "manual", Some(0)) {
+        return fail(e, "No se pudo guardar la letra");
+    }
+    tracing::info!(id, lines = b.lines.len(), "letra editada a mano");
+    refresh_room(&st, &id);
+    Json(json!({ "saved": true })).into_response()
 }

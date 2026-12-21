@@ -2,7 +2,8 @@
 // grupos y la paginación los hace el servidor (taki-media/src/browse.rs).
 import type { GenreDef, Song } from "@taki/protocol";
 
-export type Issue = "noLyrics" | "unsyncedLyrics" | "noAiSeparation" | "noisyTitle" | "noGenre" | "noYear" | "noAlbum" | "noCover";
+export type Issue =
+  "noLyrics" | "unsyncedLyrics" | "lyricsOtherVersion" | "noAiSeparation" | "noisyTitle" | "noGenre" | "noYear" | "noAlbum" | "noCover";
 
 export type AdminSong = Song & {
   plays: number;
@@ -30,6 +31,11 @@ export const ISSUES: Record<Issue, { label: string; hint: string; serious: boole
     serious: true,
   },
   unsyncedLyrics: { label: "Letra sin tiempos", hint: "La letra avanza aproximada, no al ritmo.", serious: true },
+  lyricsOtherVersion: {
+    label: "Letra de otra versión",
+    hint: "Los tiempos son de otra grabación (en vivo, dúo, remix). Toca «Sincronizar con el audio» o «Elegir otra letra».",
+    serious: true,
+  },
   noisyTitle: { label: "Título con ruido", hint: "El título trae cosas del video («Sub. Español», «Letra»…).", serious: true },
   noAiSeparation: { label: "Voz sin IA", hint: "La voz se quitó con el filtro rápido; la IA la limpia en segundo plano.", serious: false },
   noGenre: { label: "Sin género", hint: "Sale con el tema Neón Taki y no entra en las categorías.", serious: false },

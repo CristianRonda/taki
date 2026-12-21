@@ -15,11 +15,14 @@
 pub mod browse;
 pub mod catalog;
 pub mod demo;
+pub mod fromaudio;
 pub mod instrumental;
 pub mod library;
 pub mod lyrics;
 pub mod melody;
+pub mod package;
 pub mod pipeline;
+pub mod resync;
 pub mod separate;
 pub mod tools;
 pub mod transcribe;
