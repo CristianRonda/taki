@@ -86,7 +86,8 @@ pub trait MediaSource: Send + Sync {
         Ok(None)
     }
     /// Separación con IA: `(instrumental, voz)`. `None` si no está instalada.
-    async fn separate(&self, _audio: &Path) -> anyhow::Result<Option<(PathBuf, PathBuf)>> {
+    /// `background`: nadie la está esperando (va con prioridad baja).
+    async fn separate(&self, _audio: &Path, _background: bool) -> anyhow::Result<Option<(PathBuf, PathBuf)>> {
         Ok(None)
     }
 }
@@ -235,14 +236,20 @@ impl MediaSource for YoutubeSource {
             tracing::warn!("sin ffmpeg: la canción sonará con la voz original");
             return Ok(None);
         };
-        // La separación con IA va después, en segundo plano (`Pipeline::separate_existing`).
-        let _ = id;
+        // Con la IA instalada, la canción espera a que quite la voz: así siempre
+        // suena limpia (el filtro rápido suena robótico y deja la voz de fondo).
+        // El filtro rápido queda para cuando no está instalada o falla.
+        match self.separate(audio, false).await {
+            Ok(Some((instr, _))) => return Ok(Some(instr)),
+            Ok(None) => {}
+            Err(e) => tracing::warn!(id, error = %format!("{e:#}"), "la separación con IA falló; uso el filtro rápido"),
+        }
         Ok(Some(instrumental::center_cancel(&ff, audio).await?))
     }
-    async fn separate(&self, audio: &Path) -> anyhow::Result<Option<(PathBuf, PathBuf)>> {
+    async fn separate(&self, audio: &Path, background: bool) -> anyhow::Result<Option<(PathBuf, PathBuf)>> {
         let (Some(sep), Some(ff)) = (Separator::find(&self.paths.bin()), self.ffmpeg()) else { return Ok(None) };
         let t = Instant::now();
-        let out = sep.separate(&ff, audio).await?;
+        let out = sep.separate(&ff, audio, background).await?;
         tracing::info!(audio = %audio.display(), model = sep.model(), ms = t.elapsed().as_millis() as u64, "voz separada con IA");
         Ok(Some(out))
     }
@@ -443,7 +450,12 @@ impl Pipeline {
                     // Lo de YouTube primero; lo del catálogo completa.
                     meta.details.labels.extend(d.labels);
                 }
-                meta.details.year = meta.details.year.or(d.year);
+                // El año de YouTube puede ser el de subida del video (una
+                // resubida de 2026 de una canción de 2004): el más antiguo gana.
+                meta.details.year = match (meta.details.year, d.year) {
+                    (Some(a), Some(b)) => Some(a.min(b)),
+                    (a, b) => a.or(b),
+                };
                 meta.details.album = meta.details.album.clone().or(d.album);
                 meta.details.cover_url = d.cover_url;
                 if meta.details.artists.len() < 2 && d.artists.len() >= 2 {
@@ -642,7 +654,7 @@ impl Pipeline {
     /// Separa con IA una canción que se preparó antes de instalarla.
     /// `Some(instrumental)` si se pudo; `None` si la separación no está instalada.
     pub async fn separate_existing(&self, s: &StoredSong) -> anyhow::Result<Option<PathBuf>> {
-        Ok(self.source.separate(&s.audio).await?.map(|(instr, _)| instr))
+        Ok(self.source.separate(&s.audio, true).await?.map(|(instr, _)| instr))
     }
 
     /// Si hay voz separada con IA, la melodía sale de ahí (sin instrumentos).

@@ -2,9 +2,9 @@
 //! modelo Mel-Band RoFormer. Lo instala el Doctor («Instalar separación de voz»,
 //! `scripts/install/install-separator.sh`) en `<datos>/bin/separator`.
 //! Saca dos pistas: la instrumental limpia y la voz sola (para la guía de tono,
-//! la voz guía y alinear la letra). Tarda ~1 min por canción, así que no frena
-//! la preparación: la canción queda lista con el filtro rápido de
-//! `instrumental.rs` y el servidor la separa después, en segundo plano.
+//! la voz guía y alinear la letra). Tarda ~1 min por canción y la canción
+//! espera: solo queda lista cuando ya suena limpia. Las que se prepararon
+//! antes de instalarla se separan en segundo plano.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -47,13 +47,19 @@ impl Separator {
         &self.model
     }
 
-    /// Separa `audio` y deja `<id>.instrumental.m4a` y `<id>.vocals.m4a` al lado.
-    pub async fn separate(&self, ffmpeg: &Path, audio: &Path) -> anyhow::Result<(PathBuf, PathBuf)> {
+    /// Separa `audio` y deja `<id>.instrumental-ai.m4a` y `<id>.vocals.m4a` al lado.
+    /// De a una canción a la vez: dos separaciones juntas tardan más que en fila
+    /// y dejan a la compu sin memoria.
+    /// `background`: con prioridad baja (canciones viejas, sin nadie esperando);
+    /// si alguien espera la canción, a toda velocidad.
+    pub async fn separate(&self, ffmpeg: &Path, audio: &Path, background: bool) -> anyhow::Result<(PathBuf, PathBuf)> {
+        static ONE_AT_A_TIME: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+        let _turn = ONE_AT_A_TIME.acquire().await?;
         let tmp = tempfile::tempdir()?;
         // Los nombres de las pistas dependen del modelo ("Other" o "Instrumental").
         let names = r#"{"Vocals":"voz","Instrumental":"musica","Other":"musica"}"#;
         tracing::info!(input = %audio.display(), model = %self.model, "separando la voz con IA");
-        let run = low_priority(&self.exe)
+        let run = if background { low_priority(&self.exe) } else { Command::new(&self.exe) }
             .kill_on_drop(true)
             .arg(audio)
             .args(["--model_filename", &self.model, "--model_file_dir"])

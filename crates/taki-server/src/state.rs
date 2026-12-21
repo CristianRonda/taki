@@ -278,8 +278,10 @@ impl AppState {
                     if let Err(e) = self.library.reset_lyrics_offset(&id) {
                         tracing::warn!(id, error = %format!("{e:#}"), "no se pudo reiniciar el desfase de la letra");
                     }
-                    // La del filtro rápido ya no hace falta (si está sonando, el navegador ya la tiene abierta).
-                    if let Some(old) = s.instrumental.filter(|p| *p != instr) {
+                    // La del filtro rápido ya no hace falta, salvo si la canción está en la
+                    // cola: la TV puede estar leyéndola (pide pedazos mientras suena).
+                    let in_queue = self.room().queue().iter().any(|i| i.song.id == id);
+                    if let Some(old) = s.instrumental.filter(|p| *p != instr && !in_queue) {
                         let _ = std::fs::remove_file(old);
                     }
                     tracing::info!(id, title = %s.song.title, "voz separada con IA en segundo plano");

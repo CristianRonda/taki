@@ -429,7 +429,7 @@ function ReactScreen({ room, item, t, meId, isHost }: { room: RoomView; item: Qu
 const STEPS: { stage: string; label: string }[] = [
   { stage: "download", label: "Descargando audio" },
   { stage: "lyrics", label: "Sincronizando la letra" },
-  { stage: "instrumental", label: "Separando la voz" },
+  { stage: "instrumental", label: "Quitando la voz con IA (~1 min)" },
   { stage: "melody", label: "Sacando la melodía" },
 ];
 
@@ -441,7 +441,7 @@ function statusBadge(it: QueueItem) {
     metadata: "Buscando…",
     download: `Bajando ${s.pct}%`,
     lyrics: "Buscando letra…",
-    instrumental: "Quitando la voz…",
+    instrumental: "Quitando la voz (~1 min)…",
     melody: "Sacando la melodía…",
   }[s.stage];
   return <span className="st-badge">{label}</span>;
