@@ -79,7 +79,8 @@ function TvRoom() {
       <ConnBadge state={t.state} />
       {screen}
       <Toast msg={t.lastError} kind="err" />
-      <div className="tv-keys">Espacio: pausa · S: saltar · V: vista · D: debug</div>
+      {/* Al cantar, el pie de la pantalla ya está lleno (avance y reacciones). */}
+      {p.phase !== "playing" && <div className="tv-keys">Espacio: pausa · S: saltar · V: vista · D: debug</div>}
     </>
   );
 }

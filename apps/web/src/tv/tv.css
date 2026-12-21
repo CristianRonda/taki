@@ -122,6 +122,10 @@
   border: 1px solid var(--line);
   font-size: 18px;
 }
+.doc-row > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .doc-row .st {
   width: 28px;
   height: 28px;
@@ -928,6 +932,13 @@ kbd {
   background: color-mix(in srgb, var(--pc) 10%, var(--surface-1));
   border: 1.5px solid color-mix(in srgb, var(--pc) 55%, transparent);
 }
+.score-card.pending {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--pc) 5%, var(--surface-1));
+}
+.score-card.pending .big-num {
+  color: var(--ink-faint) !important;
+}
 .big-num {
   font: 700 52px/1 var(--font-display);
   font-variant-numeric: tabular-nums;
@@ -1153,6 +1164,12 @@ kbd {
     opacity 0.4s,
     transform 0.4s;
 }
+.nominee {
+  min-width: 220px;
+}
+.nominee b {
+  font-family: var(--font-display);
+}
 .nominee.win {
   background: color-mix(in srgb, var(--gold) 12%, transparent);
   border-color: var(--gold);
@@ -1170,7 +1187,15 @@ kbd {
   padding: 4px 12px;
 }
 .awards-foot {
-  align-items: flex-end;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 20px;
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.awards-foot .chip {
+  font-size: 14px;
 }
 
 /* tribuna */
@@ -1238,4 +1263,9 @@ kbd {
 .tv .seg button[aria-selected="true"] {
   background: var(--ink);
   color: var(--on-brand);
+}
+
+/* En la pantalla de canto, los avisos van arriba del pie (avance y reacciones). */
+.sing .toast {
+  bottom: 96px;
 }

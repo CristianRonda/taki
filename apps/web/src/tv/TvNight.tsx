@@ -87,7 +87,42 @@ export function TvResults({
                 ))}
               </div>
             </div>
-          ) : (
+          ) : null}
+          {voting && (
+            <div className="score-cards" aria-label="Se revela al cerrar la votación">
+              {h.singers.map((id) => {
+                const p = playerOf(room, id);
+                return (
+                  <article key={id} className="score-card pending" style={{ "--pc": p?.color } as CSSProperties}>
+                    <div className="row">
+                      <Avatar name={p?.name ?? "?"} color={p?.color} size={56} glow />
+                      <div className="col" style={{ gap: 0 }}>
+                        <b style={{ fontSize: 26 }}>{p?.name}</b>
+                        <span className="muted">Se revela al cerrar la votación</span>
+                      </div>
+                    </div>
+                    <div className="row" style={{ alignItems: "flex-end", gap: 28 }}>
+                      {scoring !== "public" && (
+                        <div className="col" style={{ gap: 0 }}>
+                          <span className="eyebrow muted">Voz</span>
+                          <span className="big-num" style={{ color: p?.color }}>
+                            …
+                          </span>
+                        </div>
+                      )}
+                      {scoring !== "voice" && (
+                        <div className="col" style={{ gap: 0 }}>
+                          <span className="eyebrow muted">Público</span>
+                          <span className="big-num">?</span>
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+          {!voting && (
             <div className="score-cards">
               {h.scores.map((s) => {
                 const p = playerOf(room, s.player);
@@ -179,7 +214,9 @@ export function TvResults({
                     <b className="ellipsis">{p?.name}</b>
                     <span className="muted ellipsis" style={{ fontSize: 14 }}>
                       {r.songs === 0
-                        ? "Todavía no canta"
+                        ? voting && h.singers.includes(r.player)
+                          ? "Acaba de cantar · esperando los votos"
+                          : "Todavía no canta"
                         : [r.voice != null ? `Voz ${fmtPoints(r.voice)}` : null, r.pub != null ? `Público ${fmtStars(r.pub)}★` : null]
                             .filter(Boolean)
                             .join(" · ") || `${r.songs} ${r.songs === 1 ? "canción" : "canciones"}`}
@@ -406,9 +443,9 @@ export function TvAwards({ room, phase, offset }: { room: RoomView; phase: Award
               : "Nadie votó en esta categoría"}
           </span>
         )}
-        <div className="col" style={{ gap: 2, textAlign: "right" }}>
-          {done.length > 0 && <span className="muted">Ya entregados: {done.join(" · ")}</span>}
-          {missing.length > 0 && <span className="muted">Faltan: {missing.join(" · ")}</span>}
+        <div className="row" style={{ gap: 10, flexWrap: "wrap", justifyContent: "flex-end" }}>
+          {done.length > 0 && <span className="chip">Ya entregados: {done.join(" · ")}</span>}
+          {missing.length > 0 && <span className="chip">Faltan: {missing.join(" · ")}</span>}
         </div>
       </div>
     </main>

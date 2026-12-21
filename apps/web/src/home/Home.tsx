@@ -62,7 +62,9 @@ export function Home() {
       <div className="home-inner">
         <header className="home-hero">
           <Logo size={88} />
-          <h1>El karaoke de la casa</h1>
+          <h1>
+            El karaoke de <em>la casa</em>
+          </h1>
           <p>La tele canta, los celulares mandan. Pega un link de YouTube y en un minuto está lista, con letra y sin voz.</p>
           <span className={`home-status ${offline ? "off" : ""}`} data-testid="home-status">
             <i aria-hidden="true" />

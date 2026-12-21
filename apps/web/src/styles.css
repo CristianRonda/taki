@@ -67,6 +67,14 @@ a {
 .btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+  transform: none;
+}
+/* Un botón principal apagado no debe parecer rosado "a medias": queda neutro. */
+.btn-primary:disabled {
+  background: var(--surface-2);
+  color: var(--ink-muted);
+  box-shadow: none;
+  opacity: 1;
 }
 .btn-primary {
   background: var(--brand);

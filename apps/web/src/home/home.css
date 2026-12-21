@@ -69,10 +69,12 @@
   margin: 0;
   font: 700 clamp(36px, 5vw, 64px) / 1.05 var(--font-display);
   letter-spacing: -0.02em;
-  background: linear-gradient(90deg, var(--ink), var(--brand-3) 60%, var(--brand-2));
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.home-hero h1 em {
+  font-style: normal;
+  color: var(--brand);
 }
 .home-hero p {
   margin: 0;

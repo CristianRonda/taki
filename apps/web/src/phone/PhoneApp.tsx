@@ -521,18 +521,22 @@ function Queue({ room, meId, isHost, send }: { room: RoomView; meId: string; isH
                   );
                 })}
                 {it.bumped && <span className="muted">· bajó un puesto</span>}
+                {(added || singingIt || isHost) && it.status.state === "ready" && (
+                  <button
+                    type="button"
+                    className="q-genre"
+                    style={{ "--g": `var(--genre-${themeOf(it.song.genre).token}-1)` } as CSSProperties}
+                    onClick={() => setEditGenre(editGenre === it.id ? null : it.id)}
+                    aria-expanded={editGenre === it.id}
+                    aria-label={`Género: ${themeOf(it.song.genre).name}. Cambiar`}
+                  >
+                    <i aria-hidden="true" />
+                    {themeOf(it.song.genre).name}
+                    <Icon d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16zM13.5 6.5l4 4" size={13} width={2} />
+                  </button>
+                )}
               </div>
               {editGenre === it.id && <GenrePicker song={it.song} send={send} onDone={() => setEditGenre(null)} />}
-              {(added || singingIt || isHost) && it.status.state === "ready" && (
-                <button
-                  type="button"
-                  className="btn btn-sm btn-ghost"
-                  style={{ marginTop: 4 }}
-                  onClick={() => setEditGenre(editGenre === it.id ? null : it.id)}
-                >
-                  Género: {themeOf(it.song.genre).name} ✎
-                </button>
-              )}
               {!isCurrent && (
                 <div className="q-actions">
                   {!singingIt && it.singers.length < 2 && it.status.state !== "failed" && (
