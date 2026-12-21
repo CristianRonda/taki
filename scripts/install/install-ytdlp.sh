@@ -20,7 +20,7 @@ mkdir -p "$BIN_DIR"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "→ Descargando $ASSET…"
+echo "→ Descargando ${ASSET}…"
 curl -fL --retry 3 --progress-bar -o "$TMP/$ASSET" "$BASE/$ASSET"
 curl -fsSL --retry 3 -o "$TMP/SUMS" "$BASE/SHA2-256SUMS"
 

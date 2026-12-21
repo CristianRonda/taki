@@ -5,8 +5,8 @@ use axum::extract::ws::{Message, WebSocket};
 use futures_util::{SinkExt, StreamExt};
 use std::net::SocketAddr;
 use std::sync::Arc;
-use taki_core::protocol::{ClientMsg, ClientRole, Me, ServerMsg};
-use taki_core::room::Actor;
+use taki_core::protocol::{ClientMsg, ClientRole, LibraryMatch, Me, ServerMsg};
+use taki_core::room::{Actor, RevealMode};
 use taki_core::{CoreError, ItemStatus, PrepStage};
 use tokio::sync::mpsc;
 
@@ -161,16 +161,16 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
                 Err(e) => conn.core_err(e),
             }
         }
-        ClientMsg::AddSong { url } => add_song(st, conn, &url).await,
-        ClientMsg::AddFromLibrary { song_id } => {
+        ClientMsg::AddSong { url, partner, force } => add_song(st, conn, &url, partner, force.unwrap_or(false)).await,
+        ClientMsg::AddFromLibrary { song_id, partner, force } => {
             let Some(Actor::Player(_)) = conn.actor() else { return conn.core_err(CoreError::NotJoined) };
-            if dup(st, conn, &song_id) {
+            if !force.unwrap_or(false) && dup_in_queue(st, conn, &song_id, "") {
                 return;
             }
             match st.library.song(&song_id) {
                 Ok(Some(s)) => {
                     let title = s.song.title.clone();
-                    let res = st.room().add_item(conn.actor().unwrap(), s.song, ItemStatus::Ready);
+                    let res = st.room().add_item(conn.actor().unwrap(), s.song, ItemStatus::Ready, partner.as_deref());
                     match res {
                         Ok(item_id) => {
                             st.room().advance(now);
@@ -216,15 +216,31 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
             let Some(a) = owned_actor(conn) else { return };
             room_op(st, conn, |r| r.skip(a.as_actor(), now));
         }
+        ClientMsg::NudgeLyrics { delta_ms } => {
+            let Some(a) = owned_actor(conn) else { return };
+            let song_id = match st.room().lyrics_nudge_target(a.as_actor()) {
+                Ok(id) => id,
+                Err(e) => return conn.core_err(e),
+            };
+            let Ok(Some(stored)) = st.library.song(&song_id) else { return conn.error("no_song", "La canción no está lista") };
+            // Primero el desfase actual (si nunca se calculó, lo calcula), después el ajuste.
+            let _ = st.lyrics_for(&stored).await;
+            let cur = st.library.lyrics_offset(&song_id).ok().flatten().unwrap_or(0);
+            let ms = taki_core::sync::nudge(cur, delta_ms as i64);
+            if let Err(e) = st.library.set_lyrics_offset(&song_id, ms) {
+                tracing::error!(error = %format!("{e:#}"), song = %song_id, "no se pudo guardar el desfase de la letra");
+                return conn.error("lyrics_offset", "No se pudo mover la letra");
+            }
+            tracing::info!(song = %song_id, offset_ms = ms, delta_ms, "letra movida a mano");
+            let lines = taki_core::sync::shift(&stored.lyrics, ms);
+            st.room().reload_lyrics(&song_id, lines);
+            st.send(Audience::All, &ServerMsg::LyricsShifted { song_id, offset_ms: ms as i32 });
+        }
         ClientMsg::SongEnded { item_id } => {
             if conn.role != Some(ClientRole::Tv) {
                 return conn.core_err(CoreError::NotAllowed);
             }
-            let song = st.room().item(&item_id).map(|i| i.song.id.clone());
             st.room().song_ended(&item_id, now);
-            if let Some(id) = song {
-                let _ = st.library.mark_played(&id);
-            }
             st.broadcast_room();
         }
         ClientMsg::React { kind } => {
@@ -242,6 +258,113 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
         ClientMsg::TransferHost { to } => {
             let Some(a) = owned_actor(conn) else { return };
             room_op(st, conn, |r| r.transfer_host(a.as_actor(), &to));
+        }
+        ClientMsg::Postpone => {
+            let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
+            room_op(st, conn, |r| r.postpone(&p, now));
+        }
+        ClientMsg::PassTurn => {
+            let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
+            room_op(st, conn, |r| r.pass_turn(&p, now));
+        }
+        ClientMsg::Configure { settings } => {
+            let Some(a) = owned_actor(conn) else { return };
+            tracing::info!(mode = ?settings.mode, categories = ?settings.categories, scoring = ?settings.scoring, "noche configurada");
+            room_op(st, conn, |r| r.configure(a.as_actor(), settings));
+        }
+        ClientMsg::OpenRoom => {
+            let Some(a) = owned_actor(conn) else { return };
+            room_op(st, conn, |r| r.open_room(a.as_actor()));
+        }
+        ClientMsg::Vote { singer, stars } => {
+            let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
+            room_op(st, conn, |r| r.vote(&p, &singer, stars, now));
+        }
+        ClientMsg::Reveal { mode } => {
+            let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
+            let res = {
+                let mut room = st.room();
+                let title = match room.phase() {
+                    taki_core::Phase::Awards { category, .. } => category.label().to_string(),
+                    _ => room.history().last().map(|h| h.song.title.clone()).unwrap_or_default(),
+                };
+                room.reveal(&p, mode, now).map(|v| (title, v))
+            };
+            match res {
+                Ok((title, votes)) => {
+                    tracing::info!(player = %p, ?mode, votes = votes.len(), "revela sus votos");
+                    if mode == RevealMode::Me {
+                        conn.send(&ServerMsg::MyVotes { title, votes });
+                    }
+                    st.broadcast_room();
+                }
+                Err(e) => conn.core_err(e),
+            }
+        }
+        ClientMsg::StartAwards => {
+            let Some(a) = owned_actor(conn) else { return };
+            tracing::info!("empiezan Los Premios");
+            room_op(st, conn, |r| r.start_awards(a.as_actor(), now));
+        }
+        ClientMsg::AwardVote { nominee } => {
+            let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
+            room_op(st, conn, |r| r.award_vote(&p, &nominee, now));
+        }
+        ClientMsg::CloseAwards => {
+            let Some(a) = owned_actor(conn) else { return };
+            room_op(st, conn, |r| r.close_awards(a.as_actor(), now));
+        }
+        ClientMsg::SetStage { view } => {
+            let Some(a) = owned_actor(conn) else { return };
+            room_op(st, conn, |r| r.set_stage(a.as_actor(), view));
+        }
+        ClientMsg::SetCamera { camera } => {
+            let Some(a) = owned_actor(conn) else { return };
+            room_op(st, conn, |r| r.set_camera(a.as_actor(), camera));
+        }
+        ClientMsg::SetGuide { level } => {
+            let Some(a) = owned_actor(conn) else { return };
+            room_op(st, conn, |r| r.set_guide(a.as_actor(), level));
+        }
+        ClientMsg::Position { item_id, pos_ms } => {
+            if conn.role != Some(ClientRole::Tv) {
+                return conn.core_err(CoreError::NotAllowed);
+            }
+            st.room().set_position(&item_id, pos_ms, now);
+            st.broadcast_room();
+        }
+        ClientMsg::Voice { frames } => {
+            let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
+            let res = st.room().voice(&p, &frames);
+            match res {
+                Ok(Some(live)) => st.send(Audience::All, &ServerMsg::Voice { player: p, live }),
+                Ok(None) => {}
+                // El micrófono sigue mandando un momento después de terminar: no es un error para mostrar.
+                Err(CoreError::NotPlaying) => {}
+                Err(e) => conn.core_err(e),
+            }
+        }
+        ClientMsg::SetGenre { song_id, genre } => {
+            let Some(a) = owned_actor(conn) else { return };
+            if let Err(e) = st.room().can_set_genre(a.as_actor(), &song_id) {
+                return conn.core_err(e);
+            }
+            if genre.as_deref().is_some_and(|g| !taki_core::genre::THEMES.contains(&g)) {
+                return conn.error("bad_genre", "Ese género no existe");
+            }
+            match st.library.set_genre(&song_id, genre.as_deref()) {
+                Ok(_) => {
+                    tracing::info!(song = %song_id, ?genre, "género corregido a mano");
+                    if let Ok(Some(s)) = st.library.song(&song_id) {
+                        st.room().update_song(&s.song);
+                    }
+                    st.broadcast_room();
+                }
+                Err(e) => {
+                    tracing::error!(error = %format!("{e:#}"), "no se pudo guardar el género");
+                    conn.error("internal", "No se pudo guardar el género");
+                }
+            }
         }
         ClientMsg::Ping => conn.send(&ServerMsg::Pong),
     }
@@ -280,16 +403,63 @@ fn room_op(st: &AppState, conn: &Conn, f: impl FnOnce(&mut taki_core::Room) -> R
     }
 }
 
-/// Si la canción ya está en la cola, ofrece el dúo y devuelve `true`.
-fn dup(st: &AppState, conn: &Conn, song_id: &str) -> bool {
-    let room = st.room();
-    let Some(it) = room.find_in_queue(song_id) else { return false };
-    let singers = it.singers.iter().filter_map(|s| room.player(s)).map(|p| p.name.clone()).collect();
-    conn.send(&ServerMsg::Duplicate { item_id: it.id.clone(), title: it.song.title.clone(), singers });
+/// Si la canción ya está en la cola, avisa con las opciones y devuelve `true`.
+fn dup_in_queue(st: &AppState, conn: &Conn, song_id: &str, url: &str) -> bool {
+    let msg = {
+        let room = st.room();
+        let Some(it) = room.find_in_queue(song_id) else { return false };
+        duplicate_msg(&room, it, url, None)
+    };
+    conn.send(&msg);
     true
 }
 
-async fn add_song(st: &Arc<AppState>, conn: &Conn, url: &str) {
+fn duplicate_msg(room: &taki_core::Room, it: &taki_core::QueueItem, url: &str, library: Option<LibraryMatch>) -> ServerMsg {
+    let singers = it.singers.iter().filter_map(|s| room.player(s)).map(|p| p.name.clone()).collect();
+    let position = room.queue().iter().position(|q| q.id == it.id).map(|p| p as u32 + 1);
+    ServerMsg::Duplicate {
+        title: it.song.title.clone(),
+        artist: it.song.artist.clone(),
+        url: Some(url.to_string()).filter(|u| !u.is_empty()),
+        item_id: Some(it.id.clone()),
+        singers,
+        position,
+        library,
+    }
+}
+
+/// La misma canción con otro link: en la cola o ya bajada en la biblioteca.
+fn similar(st: &AppState, conn: &Conn, song: &taki_core::Song, url: &str) -> bool {
+    let lib = st.library.find_same(&song.artist, &song.title, &song.id).unwrap_or_else(|e| {
+        tracing::warn!(error = %format!("{e:#}"), "no se pudo buscar duplicados en la biblioteca");
+        None
+    });
+    let msg = {
+        let room = st.room();
+        match room.find_similar(song) {
+            Some(it) => Some(duplicate_msg(&room, it, url, lib.clone())),
+            None => lib.map(|m| ServerMsg::Duplicate {
+                title: song.title.clone(),
+                artist: song.artist.clone(),
+                url: Some(url.to_string()).filter(|u| !u.is_empty()),
+                item_id: None,
+                singers: vec![],
+                position: None,
+                library: Some(m),
+            }),
+        }
+    };
+    match msg {
+        Some(m) => {
+            tracing::info!(song = %song.id, title = %song.title, "parece repetida; se pregunta qué hacer");
+            conn.send(&m);
+            true
+        }
+        None => false,
+    }
+}
+
+async fn add_song(st: &Arc<AppState>, conn: &Conn, url: &str, partner: Option<String>, force: bool) {
     if conn.player.is_none() {
         return conn.core_err(CoreError::NotJoined);
     }
@@ -297,7 +467,7 @@ async fn add_song(st: &Arc<AppState>, conn: &Conn, url: &str) {
         tracing::info!(url, "link no reconocido");
         return conn.error("bad_link", "Ese link no parece de YouTube. Copia el link desde «Compartir».");
     };
-    if dup(st, conn, &id) {
+    if !force && dup_in_queue(st, conn, &id, url) {
         return;
     }
     let (song, cached) = match st.pipeline.lookup(&id).await {
@@ -310,20 +480,26 @@ async fn add_song(st: &Arc<AppState>, conn: &Conn, url: &str) {
             return conn.error("lookup_failed", msg);
         }
     };
-    // Mientras buscábamos los datos alguien pudo agregar la misma.
-    if dup(st, conn, &id) {
+    // Mientras buscábamos los datos alguien pudo agregar la misma (o es la misma con otro link).
+    if !force && (dup_in_queue(st, conn, &id, url) || similar(st, conn, &song, url)) {
         return;
     }
-    let status = if cached { ItemStatus::Ready } else { ItemStatus::Preparing { stage: PrepStage::Download, pct: 0 } };
+    // Si ya se está bajando para otro turno, se comparte esa preparación.
+    let already = if cached { None } else { st.room().preparing(&id) };
+    let status = match (&already, cached) {
+        (_, true) => ItemStatus::Ready,
+        (Some(s), _) => s.clone(),
+        _ => ItemStatus::Preparing { stage: PrepStage::Download, pct: 0 },
+    };
     let title = song.title.clone();
-    let res = st.room().add_item(conn.actor().unwrap(), song.clone(), status);
+    let res = st.room().add_item(conn.actor().unwrap(), song.clone(), status, partner.as_deref());
     match res {
         Ok(item_id) => {
-            tracing::info!(video = %id, %title, cached, "canción agregada a la cola");
+            tracing::info!(video = %id, %title, cached, duo = partner.is_some(), "canción agregada a la cola");
             conn.send(&ServerMsg::Added { item_id: item_id.clone(), title });
             if cached {
                 st.room().advance(now_ms());
-            } else {
+            } else if already.is_none() {
                 st.spawn_prepare(item_id, song);
             }
             st.broadcast_room();

@@ -95,7 +95,7 @@ async fn main() -> anyhow::Result<()> {
         Cmd::Doctor { fix, fix_all, json, demo, port } => {
             taki_logging::init_for_tests();
             let http = reqwest::Client::builder().user_agent("Taki-Doctor").build()?;
-            let ctx = taki_doctor::DoctorCtx { paths, http, demo, port, server_running: false };
+            let ctx = taki_doctor::DoctorCtx { paths, http, demo, port, https_port: None, server_running: false };
             let mut fixes = vec![];
             if let Some(id) = fix {
                 fixes.push(id);

@@ -69,6 +69,14 @@ pub struct Song {
     pub has_lyrics: bool,
     pub synced_lyrics: bool,
     pub has_instrumental: bool,
+    /// Tema visual del género (`balada`, `rock`…). `None`: tema Neón Taki.
+    #[serde(default)]
+    pub genre: Option<String>,
+    /// Género tal como vino de YouTube o del catálogo (para revisar los que no tienen tema).
+    #[serde(default)]
+    pub genre_label: Option<String>,
+    #[serde(default)]
+    pub year: Option<u16>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -88,6 +96,8 @@ pub enum PrepStage {
     Download,
     Lyrics,
     Instrumental,
+    /// Sacando la melodía de referencia para el puntaje de voz.
+    Melody,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -109,8 +119,11 @@ pub struct QueueItem {
     pub singers: Vec<Id>,
     pub added_by: Id,
     pub status: ItemStatus,
-    /// Ya bajó un puesto por no responder a tiempo.
+    /// Ya bajó un puesto por no responder a tiempo (o con «Dame un momento»).
     pub bumped: bool,
+    /// Modo «Batalla a dúo»: los dos cantan todo y se comparan los puntajes.
+    #[serde(default)]
+    pub battle: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -128,15 +141,268 @@ pub enum Phase {
     },
     #[serde(rename_all = "camelCase")]
     Playing { item_id: Id, paused: bool },
+    /// Terminó una canción: se puede votar hasta `votes_close` y luego se ven
+    /// los resultados hasta `deadline`.
+    #[serde(rename_all = "camelCase")]
+    Results {
+        played_id: Id,
+        #[ts(type = "number")]
+        votes_close: u64,
+        #[ts(type = "number")]
+        deadline: u64,
+    },
+    /// Alguien decidió mostrar en la TV quién votó por él.
+    #[serde(rename_all = "camelCase")]
+    Reveal {
+        reveal: RevealView,
+        #[ts(type = "number")]
+        next_at: u64,
+    },
+    /// «Los Premios de la noche»: una categoría a la vez.
+    #[serde(rename_all = "camelCase")]
+    Awards {
+        category: AwardCategory,
+        index: u32,
+        total: u32,
+        nominees: Vec<Nominee>,
+        stage: AwardStage,
+        #[ts(type = "number")]
+        deadline: u64,
+        /// Categorías ya entregadas: (categoría, ganador).
+        given: Vec<AwardGiven>,
+    },
+    /// «Los premios de la tribuna»: quién reaccionó a qué. Cierra la noche.
+    Tribune,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum AwardStage {
+    Voting,
+    Winner,
+}
+
+/// Las 5 categorías de «Los Premios de la noche».
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum AwardCategory {
+    AngelVoice,
+    BestDuo,
+    MoreHeartThanTalent,
+    DramaKing,
+    CrowdFavorite,
+}
+
+impl AwardCategory {
+    pub const ALL: [AwardCategory; 5] = [Self::AngelVoice, Self::BestDuo, Self::MoreHeartThanTalent, Self::DramaKing, Self::CrowdFavorite];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::AngelVoice => "Voz de ángel",
+            Self::BestDuo => "Mejor dúo",
+            Self::MoreHeartThanTalent => "Le puso más ganas que talento",
+            Self::DramaKing => "Rey del drama",
+            Self::CrowdFavorite => "Favorito del público",
+        }
+    }
+}
+
+/// Nominado: un jugador o, en «Mejor dúo», una pareja.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Nominee {
+    /// `id` del jugador, o `id1+id2` para un dúo.
+    pub key: String,
+    pub players: Vec<Id>,
+    /// Se llena al anunciar al ganador.
+    pub votes: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct AwardGiven {
+    pub category: AwardCategory,
+    pub winner: Option<Nominee>,
+}
+
+/// Lo que la TV muestra de una revelación de votos.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RevealView {
+    /// Quién decidió revelar.
+    pub owner: Id,
+    pub title: String,
+    /// Votos ya mostrados (de a uno).
+    pub shown: Vec<RevealedVote>,
+    pub remaining: u32,
+    /// Promedio de estrellas (votos de canción) o cantidad de votos (premios).
+    pub summary: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RevealedVote {
+    pub voter: Id,
+    /// Estrellas (1–5) en una canción; 0 en un premio.
+    pub stars: u8,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct VoiceScore {
+    /// 0 – 10.000.
+    pub points: u32,
+    /// % de notas afinadas.
+    pub tuning: u8,
+    /// % de las líneas en las que cantó a tiempo.
+    pub rhythm: u8,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SingerScore {
+    pub player: Id,
+    /// `None` si no cantó con el micrófono del celular.
+    pub voice: Option<VoiceScore>,
+    /// Promedio de estrellas del público (1–5). `None` si nadie votó.
+    pub public: Option<f32>,
+    pub votes: u32,
+    /// Mejor momento (ej. «el coro, 100% afinado»).
+    pub best_moment: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PlayedSong {
+    /// El mismo id que tenía en la cola.
+    pub id: Id,
     pub song: Song,
     pub singers: Vec<Id>,
     pub reactions: ReactionCounts,
+    #[serde(default)]
+    pub battle: bool,
+    /// Se completa al cerrar la votación.
+    #[serde(default)]
+    pub scores: Vec<SingerScore>,
+    /// Se saltó antes de terminar.
+    #[serde(default)]
+    pub skipped: bool,
+}
+
+/// Modos de juego. Equipos y Trivia están diseñados pero aún no se juegan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum GameMode {
+    Free,
+    Battle,
+    Teams,
+    Trivia,
+}
+
+impl GameMode {
+    pub fn playable(self) -> bool {
+        matches!(self, Self::Free | Self::Battle)
+    }
+}
+
+/// Qué cuenta para el puntaje de la noche.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum ScoreMode {
+    Voice,
+    VoicePublic,
+    Public,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct NightSettings {
+    pub mode: GameMode,
+    /// Ids de `CATEGORIES` (ej. `mix`, `c90`, `regg`).
+    pub categories: Vec<String>,
+    pub scoring: ScoreMode,
+}
+
+impl Default for NightSettings {
+    fn default() -> Self {
+        Self { mode: GameMode::Free, categories: vec!["mix".into()], scoring: ScoreMode::VoicePublic }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum StageView {
+    Classic,
+    Stage3d,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum CameraPreset {
+    /// De frente, todos los avatares.
+    Front,
+    /// Cerca de quien canta.
+    Singer,
+    /// Desde el costado.
+    Side,
+    /// Desde atrás del público.
+    Crowd,
+    /// Cámara libre que mueve el anfitrión.
+    Free,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Camera {
+    pub preset: CameraPreset,
+    /// Grados alrededor del escenario (−180 … 180).
+    pub yaw: f32,
+    /// Grados hacia arriba (0 … 60).
+    pub pitch: f32,
+    /// 0.5 (lejos) … 2 (cerca).
+    pub zoom: f32,
+}
+
+impl Default for Camera {
+    fn default() -> Self {
+        Self { preset: CameraPreset::Front, yaw: 0.0, pitch: 12.0, zoom: 1.0 }
+    }
+}
+
+/// Cuánto se escucha la voz original mientras alguien canta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum GuideVoice {
+    Off,
+    Low,
+    High,
+}
+
+/// Posición del audio que reporta la TV (para que los celulares sigan la letra).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PlaybackPos {
+    #[ts(type = "number")]
+    pub pos_ms: u64,
+    /// Hora del servidor en que se midió.
+    #[ts(type = "number")]
+    pub at: u64,
 }
 
 /// Lo que ven todos de la sala (sin tokens ni secretos).
@@ -153,6 +419,15 @@ pub struct RoomView {
     /// Reacciones de la canción que suena ahora.
     pub reactions: ReactionCounts,
     pub history: Vec<PlayedSong>,
+    /// El anfitrión ya configuró la noche y abrió la sala para todos.
+    pub open: bool,
+    pub settings: NightSettings,
+    pub stage: StageView,
+    pub camera: Camera,
+    pub guide: GuideVoice,
+    pub position: Option<PlaybackPos>,
+    /// Quién ya votó en la canción actual o en el premio en curso (sin decir por quién).
+    pub voted: Vec<Id>,
     /// Hora del servidor (ms) para calcular cuentas regresivas sin desfase.
     #[ts(type = "number")]
     pub server_now: u64,

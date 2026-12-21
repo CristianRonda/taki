@@ -6,9 +6,13 @@
 //! - `/api/*`           salud, Doctor, logs, reporte de debug, biblioteca
 //! - `/media/{id}`      audio de cada canción (con soporte de rangos)
 //! - `/tv`, `/join`, `/phone`, `/debug`  la web (apps/web)
+//!
+//! Además escucha por HTTPS (puerto 7443 o `TAKI_HTTPS_PORT`) para que los
+//! celulares puedan usar el micrófono.
 
 mod api;
 mod state;
+mod tls;
 mod ws;
 
 pub use state::AppState;
@@ -31,6 +35,26 @@ pub struct Config {
     pub web_dir: Option<PathBuf>,
     /// Actualizar yt-dlp solo al arrancar si hay versión nueva.
     pub auto_update: bool,
+}
+
+impl Config {
+    /// El modo demo guarda su biblioteca aparte. Si compartiera `taki.db` con el
+    /// modo real, una canción inventada quedaría en caché con el id del video y
+    /// después saldría en lugar de la verdadera.
+    pub fn db_path(&self) -> PathBuf {
+        if self.demo {
+            self.paths.data.join("demo").join("taki.db")
+        } else {
+            self.paths.db()
+        }
+    }
+    pub fn songs_dir(&self) -> PathBuf {
+        if self.demo {
+            self.paths.data.join("demo").join("songs")
+        } else {
+            self.paths.songs()
+        }
+    }
 }
 
 pub struct Running {
@@ -62,6 +86,7 @@ pub async fn start(cfg: Config) -> anyhow::Result<Running> {
     let state = AppState::new(cfg.clone()).await?;
 
     let report = state.run_doctor(false).await;
+    state.spawn_separate_library();
     if cfg.auto_update && !cfg.demo {
         if let Some(c) = report.get("ytdlp").filter(|c| c.fix.is_some() && c.status != taki_doctor::Status::Ok) {
             tracing::info!(detail = %c.detail, "actualizando yt-dlp antes de empezar");
@@ -81,16 +106,70 @@ pub async fn start(cfg: Config) -> anyhow::Result<Running> {
     state.set_port(addr.port());
     let app = api::router(state.clone());
     state.spawn_ticker();
+    if cfg.port != 0 {
+        start_https(&state, app.clone()).await;
+    }
     // El Doctor del arranque vio el puerto libre; ahora es nuestro.
     let st = state.clone();
     tokio::spawn(async move {
         st.run_doctor(true).await;
     });
-    tracing::info!(port = addr.port(), demo = cfg.demo, web = ?cfg.web_dir, join_url = %state.info().join_url, "servidor escuchando");
+    tracing::info!(port = addr.port(), demo = cfg.demo, web = ?cfg.web_dir, join_url = %state.info().join_url, secure_join_url = ?state.info().secure_join_url, "servidor escuchando");
     let task = tokio::spawn(async move {
         if let Err(e) = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).await {
             tracing::error!(error = %e, "el servidor se detuvo");
         }
     });
     Ok(Running { addr, state, task })
+}
+
+/// Abre el puerto HTTPS. Si no se puede, Taki sigue sin micrófono en el celular.
+async fn start_https(state: &Arc<AppState>, app: axum::Router) {
+    let port: u16 = std::env::var("TAKI_HTTPS_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(7443);
+    let mut hosts = vec!["localhost".to_string(), "127.0.0.1".to_string()];
+    hosts.extend(taki_doctor::public_host());
+    // Varias librerías traen rustls: se elige el proveedor de cifrado una vez.
+    // `ring` está marcado obsoleto solo por no traer cifrado poscuántico; para la
+    // red de la casa alcanza y evita compilar aws-lc (C y CMake).
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let res = async {
+        let (cert, key) = tls::ensure_cert(&state.cfg.paths.data.join("tls"), &hosts)?;
+        let config = axum_server::tls_rustls::RustlsConfig::from_pem(cert, key).await?;
+        let listener = std::net::TcpListener::bind(("0.0.0.0", port))?;
+        let bound = listener.local_addr()?.port();
+        Ok::<_, anyhow::Error>((axum_server::from_tcp_rustls(listener, config), bound))
+    }
+    .await;
+    match res {
+        Ok((server, bound)) => {
+            state.set_https_port(bound);
+            tokio::spawn(async move {
+                if let Err(e) = server.serve(app.into_make_service_with_connect_info::<SocketAddr>()).await {
+                    tracing::error!(error = %e, "el servidor HTTPS se detuvo");
+                }
+            });
+        }
+        Err(e) => {
+            tracing::warn!(port, error = %format!("{e:#}"), "no se pudo abrir HTTPS; el micrófono del celular no va a estar disponible")
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cfg(demo: bool) -> Config {
+        Config { port: 0, demo, paths: Paths { data: PathBuf::from("/datos") }, web_dir: None, auto_update: false }
+    }
+
+    #[test]
+    fn demo_no_comparte_biblioteca_con_el_modo_real() {
+        let (real, demo) = (cfg(false), cfg(true));
+        assert_eq!(real.db_path(), PathBuf::from("/datos/taki.db"));
+        assert_eq!(real.songs_dir(), PathBuf::from("/datos/songs"));
+        assert_ne!(demo.db_path(), real.db_path());
+        assert!(!demo.songs_dir().starts_with(real.songs_dir()));
+    }
 }

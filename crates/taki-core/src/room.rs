@@ -5,9 +5,13 @@
 //! manda `view()` a todos.
 
 use crate::model::*;
+use crate::score::{RefTrack, VoiceTracker};
 use crate::{MAX_PLAYERS, PALETTE, REACTION_COOLDOWN_MS, READY_TIMEOUT_MS};
 use rand::Rng;
 use std::collections::HashMap;
+
+mod night;
+pub use night::RevealMode;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum CoreError {
@@ -45,6 +49,24 @@ pub enum CoreError {
     NotPlaying,
     #[error("No es tu turno")]
     NotYourTurn,
+    #[error("Ya pediste un momento una vez")]
+    AlreadyPostponed,
+    #[error("Ese modo de juego todavía no está listo")]
+    ModeNotReady,
+    #[error("Esa categoría no existe")]
+    BadCategory,
+    #[error("Ahora no se está votando")]
+    NotVoting,
+    #[error("No puedes votar por ti")]
+    SelfVote,
+    #[error("Las estrellas van de 1 a 5")]
+    BadStars,
+    #[error("Todavía no hay canciones cantadas")]
+    NothingSung,
+    #[error("Eso no se puede hacer ahora")]
+    WrongPhase,
+    #[error("No eres quien puede revelar esos votos")]
+    NotYourVotes,
 }
 
 impl CoreError {
@@ -67,6 +89,15 @@ impl CoreError {
             Self::SelfReaction => "self_reaction",
             Self::NotPlaying => "not_playing",
             Self::NotYourTurn => "not_your_turn",
+            Self::AlreadyPostponed => "already_postponed",
+            Self::ModeNotReady => "mode_not_ready",
+            Self::BadCategory => "bad_category",
+            Self::NotVoting => "not_voting",
+            Self::SelfVote => "self_vote",
+            Self::BadStars => "bad_stars",
+            Self::NothingSung => "nothing_sung",
+            Self::WrongPhase => "wrong_phase",
+            Self::NotYourVotes => "not_your_votes",
         }
     }
 }
@@ -117,6 +148,26 @@ pub struct Room {
     history: Vec<PlayedSong>,
     last_reaction: HashMap<Id, u64>,
     stats: Stats,
+    open: bool,
+    settings: NightSettings,
+    stage: StageView,
+    camera: Camera,
+    guide: GuideVoice,
+    position: Option<PlaybackPos>,
+    /// canción (id) → votante → cantante → estrellas.
+    song_votes: HashMap<Id, HashMap<Id, HashMap<Id, u8>>>,
+    /// categoría → votante → nominado.
+    award_votes: HashMap<AwardCategory, HashMap<Id, String>>,
+    /// Puntaje de voz de la canción que suena, por cantante.
+    voice: HashMap<Id, VoiceTracker>,
+    /// Melodía y letra de la canción que suena (las carga el servidor).
+    reference: Option<(Id, RefTrack, Vec<LyricLine>)>,
+    /// Premios que faltan entregar en esta ronda.
+    award_queue: Vec<AwardCategory>,
+    awards_given: Vec<AwardGiven>,
+    /// Votos que faltan mostrar en una revelación y a dónde volver después.
+    reveal_pending: Vec<RevealedVote>,
+    reveal_return: night::RevealReturn,
 }
 
 fn token() -> String {
@@ -152,6 +203,20 @@ impl Room {
             history: vec![],
             last_reaction: HashMap::new(),
             stats: Stats::default(),
+            open: false,
+            settings: NightSettings::default(),
+            stage: StageView::Classic,
+            camera: Camera::default(),
+            guide: GuideVoice::Off,
+            position: None,
+            song_votes: HashMap::new(),
+            award_votes: HashMap::new(),
+            voice: HashMap::new(),
+            reference: None,
+            award_queue: vec![],
+            awards_given: vec![],
+            reveal_pending: vec![],
+            reveal_return: night::RevealReturn::Lobby,
         }
     }
 
@@ -179,6 +244,12 @@ impl Room {
     pub fn item(&self, id: &str) -> Option<&QueueItem> {
         self.queue.iter().find(|i| i.id == id)
     }
+    pub fn settings(&self) -> &NightSettings {
+        &self.settings
+    }
+    pub fn history(&self) -> &[PlayedSong] {
+        &self.history
+    }
     pub fn player_by_token(&self, token: &str) -> Option<&Player> {
         self.tokens.get(token).and_then(|id| self.player(id))
     }
@@ -193,6 +264,13 @@ impl Room {
             phase: self.phase.clone(),
             reactions: self.current_reactions.clone(),
             history: self.history.clone(),
+            open: self.open,
+            settings: self.settings.clone(),
+            stage: self.stage,
+            camera: self.camera,
+            guide: self.guide,
+            position: self.position,
+            voted: self.voted(),
             server_now: now,
         }
     }
@@ -296,11 +374,26 @@ impl Room {
         }
     }
 
-    fn require_host(&self, actor: Actor) -> CoreResult<()> {
+    pub fn require_host(&self, actor: Actor) -> CoreResult<()> {
         if self.is_host(actor) {
             Ok(())
         } else {
             Err(CoreError::NotHost)
+        }
+    }
+
+    /// Corregir el género de una canción: el anfitrión (o la TV), o quien la
+    /// agregó o la canta mientras está en la cola.
+    pub fn can_set_genre(&self, actor: Actor, song_id: &str) -> CoreResult<()> {
+        if self.is_host(actor) {
+            return Ok(());
+        }
+        let Actor::Player(p) = actor else { return Err(CoreError::NotAllowed) };
+        let mine = self.queue.iter().any(|i| i.song.id == song_id && (i.added_by == p || i.singers.iter().any(|s| s == p)));
+        if mine {
+            Ok(())
+        } else {
+            Err(CoreError::NotAllowed)
         }
     }
 
@@ -318,12 +411,40 @@ impl Room {
         self.queue.iter().find(|i| i.song.id == song_id && !matches!(i.status, ItemStatus::Failed { .. }))
     }
 
-    pub fn add_item(&mut self, actor: Actor, song: Song, status: ItemStatus) -> CoreResult<Id> {
+    /// La misma canción en la cola aunque sea de otro video (mismo artista y título).
+    pub fn find_similar(&self, song: &Song) -> Option<&QueueItem> {
+        let key = crate::genre::song_key(&song.artist, &song.title);
+        self.queue
+            .iter()
+            .filter(|i| !matches!(i.status, ItemStatus::Failed { .. }))
+            .find(|i| i.song.id == song.id || crate::genre::song_key(&i.song.artist, &i.song.title) == key)
+    }
+
+    /// Agrega a la cola. `partner`: cantar a dúo con alguien desde el principio.
+    pub fn add_item(&mut self, actor: Actor, song: Song, status: ItemStatus, partner: Option<&str>) -> CoreResult<Id> {
         let Actor::Player(by) = actor else { return Err(CoreError::NotJoined) };
         self.require_player(actor)?;
+        let mut singers = vec![by.to_string()];
+        if let Some(p) = partner {
+            if p == by {
+                return Err(CoreError::AlreadySinging);
+            }
+            if self.player(p).is_none() {
+                return Err(CoreError::PlayerNotFound);
+            }
+            singers.push(p.to_string());
+        }
         let id = new_id();
-        self.queue.push(QueueItem { id: id.clone(), song, singers: vec![by.to_string()], added_by: by.to_string(), status, bumped: false });
+        let battle = self.settings.mode == GameMode::Battle;
+        self.queue.push(QueueItem { id: id.clone(), song, singers, added_by: by.to_string(), status, bumped: false, battle });
         Ok(id)
+    }
+
+    /// Cambia los datos de una canción en toda la cola (ej. el anfitrión corrige el género).
+    pub fn update_song(&mut self, song: &Song) {
+        for it in self.queue.iter_mut().filter(|i| i.song.id == song.id) {
+            it.song = song.clone();
+        }
     }
 
     pub fn join_duo(&mut self, player: &str, item_id: &str) -> CoreResult<()> {
@@ -346,6 +467,20 @@ impl Room {
             it.status = status;
         }
         self.advance(now);
+    }
+
+    /// Mismo avance para todos los turnos de esa canción que se están preparando
+    /// (la misma canción puede estar dos veces: «Cantarla yo después»).
+    pub fn set_status_for_song(&mut self, song_id: &str, status: ItemStatus, now: u64) {
+        for it in self.queue.iter_mut().filter(|i| i.song.id == song_id && matches!(i.status, ItemStatus::Preparing { .. })) {
+            it.status = status.clone();
+        }
+        self.advance(now);
+    }
+
+    /// ¿Ya se está preparando esta canción para otro turno?
+    pub fn preparing(&self, song_id: &str) -> Option<ItemStatus> {
+        self.queue.iter().find(|i| i.song.id == song_id && matches!(i.status, ItemStatus::Preparing { .. })).map(|i| i.status.clone())
     }
 
     pub fn set_song(&mut self, item_id: &str, song: Song) {
@@ -383,7 +518,7 @@ impl Room {
     pub fn current_item_id(&self) -> Option<&str> {
         match &self.phase {
             Phase::UpNext { item_id, .. } | Phase::Playing { item_id, .. } => Some(item_id),
-            Phase::Lobby => None,
+            _ => None,
         }
     }
 
@@ -422,7 +557,56 @@ impl Room {
         if let Phase::UpNext { item_id, .. } = &self.phase {
             self.phase = Phase::Playing { item_id: item_id.clone(), paused: false };
             self.current_reactions = ReactionCounts::default();
+            self.voice.clear();
+            self.position = None;
         }
+    }
+
+    /// «Dame un momento»: deja pasar a la siguiente canción lista (o pide 20 s
+    /// más si no hay otra). Una sola vez por canción, como el plazo vencido.
+    pub fn postpone(&mut self, player: &str, now: u64) -> CoreResult<()> {
+        let pos = self.my_turn(player)?;
+        if self.queue[pos].bumped {
+            return Err(CoreError::AlreadyPostponed);
+        }
+        self.queue[pos].bumped = true;
+        let next_ready = self.queue.iter().skip(pos + 1).position(|i| i.status == ItemStatus::Ready).map(|p| p + pos + 1);
+        match next_ready {
+            Some(np) => {
+                self.queue.swap(pos, np);
+                self.phase = Phase::Lobby;
+                self.advance(now);
+            }
+            None => {
+                if let Phase::UpNext { deadline, .. } = &mut self.phase {
+                    *deadline = now + READY_TIMEOUT_MS;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// «Pasar mi turno»: la canción va al final de la cola.
+    pub fn pass_turn(&mut self, player: &str, now: u64) -> CoreResult<()> {
+        let pos = self.my_turn(player)?;
+        let it = self.queue.remove(pos);
+        self.queue.push(it);
+        self.phase = Phase::Lobby;
+        // Si era la única lista, vuelve a tocarle: mejor esperar a otra.
+        if self.queue.iter().filter(|i| i.status == ItemStatus::Ready).count() > 1 {
+            self.advance(now);
+        }
+        Ok(())
+    }
+
+    /// Posición en la cola de la canción que espera «listo» de `player`.
+    fn my_turn(&self, player: &str) -> CoreResult<usize> {
+        let Phase::UpNext { item_id, .. } = &self.phase else { return Err(CoreError::NotYourTurn) };
+        let pos = self.queue.iter().position(|i| &i.id == item_id).ok_or(CoreError::ItemNotFound)?;
+        if !self.queue[pos].singers.iter().any(|s| s == player) {
+            return Err(CoreError::NotYourTurn);
+        }
+        Ok(pos)
     }
 
     /// Revisa plazos vencidos. Devuelve `true` si algo cambió.
@@ -430,6 +614,9 @@ impl Room {
     /// Si quien sigue no responde a tiempo, baja un puesto (una sola vez) y
     /// pasa el siguiente. Si no hay nadie más listo, la canción arranca igual.
     pub fn tick(&mut self, now: u64) -> bool {
+        if self.tick_night(now) {
+            return true;
+        }
         let Phase::UpNext { item_id, deadline } = &self.phase else { return false };
         if now < *deadline {
             return false;
@@ -480,13 +667,20 @@ impl Room {
             return Err(CoreError::NotAllowed);
         }
         match self.phase.clone() {
-            Phase::Playing { item_id, .. } => self.finish(&item_id, now),
+            Phase::Playing { item_id, .. } => self.finish(&item_id, now, true),
             Phase::UpNext { item_id, .. } => {
                 self.queue.retain(|i| i.id != item_id);
                 self.phase = Phase::Lobby;
                 self.advance(now);
             }
-            Phase::Lobby => return Err(CoreError::NotPlaying),
+            // Saltar los resultados o una revelación: sigue la próxima canción.
+            Phase::Results { .. } | Phase::Reveal { .. } => {
+                self.close_votes();
+                self.reveal_pending.clear();
+                self.phase = Phase::Lobby;
+                self.advance(now);
+            }
+            Phase::Lobby | Phase::Awards { .. } | Phase::Tribune => return Err(CoreError::NotPlaying),
         }
         Ok(())
     }
@@ -494,17 +688,8 @@ impl Room {
     /// La TV avisa que terminó el audio.
     pub fn song_ended(&mut self, item_id: &str, now: u64) {
         if matches!(&self.phase, Phase::Playing { item_id: cur, .. } if cur == item_id) {
-            self.finish(item_id, now);
+            self.finish(item_id, now, false);
         }
-    }
-
-    fn finish(&mut self, item_id: &str, now: u64) {
-        if let Some(pos) = self.queue.iter().position(|i| i.id == item_id) {
-            let it = self.queue.remove(pos);
-            self.history.push(PlayedSong { song: it.song, singers: it.singers, reactions: std::mem::take(&mut self.current_reactions) });
-        }
-        self.phase = Phase::Lobby;
-        self.advance(now);
     }
 
     // ---------- reacciones ----------

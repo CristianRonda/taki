@@ -36,6 +36,11 @@ pub fn router(st: Arc<AppState>) -> Router {
         .route("/library/search", get(library_search))
         .route("/players", get(players))
         .route("/songs/{id}", get(song))
+        .route("/songs/{id}/melody", get(song_melody))
+        .route("/library/suggest", get(library_suggest))
+        .route("/library/genres", get(library_genres))
+        .route("/library/genre", get(library_by_genre))
+        .route("/settings/groq", get(groq_get).post(groq_set))
         .route("/awards", get(awards))
         .route("/qr", get(qr));
 
@@ -100,7 +105,8 @@ async fn health(State(st): St) -> Json<Value> {
 async fn info(State(st): St) -> Json<Value> {
     let i = st.info();
     Json(json!({
-        "version": i.version, "commit": crate::GIT_COMMIT, "joinUrl": i.join_url, "demo": st.cfg.demo,
+        "version": i.version, "commit": crate::GIT_COMMIT, "joinUrl": i.join_url, "secureJoinUrl": i.secure_join_url,
+        "lastHost": i.last_host, "librarySongs": i.library_songs, "demo": st.cfg.demo,
         "port": st.port(), "dataDir": st.cfg.paths.data, "roomCode": st.room().code(),
     }))
 }
@@ -120,6 +126,9 @@ async fn doctor_run(State(st): St) -> Json<Value> {
 
 async fn doctor_fix(State(st): St, Path(id): Path<String>) -> ApiResult<Json<Value>> {
     let out = taki_doctor::run_fix(&st.doctor_ctx(true), &id).await?;
+    if out.ok && id == "install-separator" {
+        st.spawn_separate_library();
+    }
     let report = st.run_doctor(true).await;
     Ok(Json(json!({ "outcome": out, "report": report })))
 }
@@ -237,12 +246,93 @@ async fn song(State(st): St, Path(id): Path<String>) -> ApiResult<Response> {
         None => (StatusCode::NOT_FOUND, Json(json!({ "error": "La canción no está lista" }))).into_response(),
         Some(s) => Json(json!({
             "song": s.song,
-            "lyrics": s.lyrics,
+            "lyrics": st.lyrics_for(&s).await,
             "audioUrl": format!("/media/{}", file_name(&s.audio)),
             "instrumentalUrl": s.instrumental.as_ref().map(|p| format!("/media/{}", file_name(p))),
+            // Voz sola (separada con IA): voz guía y barrido de la letra al ritmo de la voz.
+            "vocalsUrl": Some(taki_media::separate::vocals_path(&s.audio)).filter(|p| p.is_file()).map(|p| format!("/media/{}", file_name(&p))),
         }))
         .into_response(),
     })
+}
+
+/// Melodía de referencia (para dibujar la guía de tono en la TV).
+async fn song_melody(State(st): St, Path(id): Path<String>) -> ApiResult<Response> {
+    let Some(s) = st.library.song(&id)? else {
+        return Ok((StatusCode::NOT_FOUND, Json(json!({ "error": "La canción no está lista" }))).into_response());
+    };
+    Ok(match st.pipeline.melody(&s).await {
+        Some(t) => Json(t).into_response(),
+        None => (StatusCode::NOT_FOUND, Json(json!({ "error": "Sin melodía para esta canción" }))).into_response(),
+    })
+}
+
+#[derive(Deserialize)]
+struct SuggestQ {
+    /// Categorías separadas por coma (`c80,rock`).
+    #[serde(default)]
+    cats: String,
+}
+
+/// Canciones de la biblioteca que entran en las categorías de la noche.
+async fn library_suggest(State(st): St, Query(q): Query<SuggestQ>) -> ApiResult<Json<Value>> {
+    let cats: Vec<String> = q.cats.split(',').map(str::trim).filter(|c| !c.is_empty()).map(String::from).collect();
+    let year = chrono::Datelike::year(&chrono::Local::now()) as u16;
+    let songs: Vec<_> =
+        st.library.all_songs()?.into_iter().filter(|s| taki_core::genre::in_categories(&s.song, &cats, year)).take(40).collect();
+    Ok(Json(json!({ "songs": songs })))
+}
+
+async fn library_genres(State(st): St) -> ApiResult<Json<Value>> {
+    Ok(Json(json!({ "genres": st.library.genres()?, "themes": taki_core::genre::THEMES })))
+}
+
+#[derive(Deserialize)]
+struct GenreQ {
+    /// Vacío: las que no tienen tema.
+    #[serde(default)]
+    g: String,
+}
+
+async fn library_by_genre(State(st): St, Query(q): Query<GenreQ>) -> ApiResult<Json<Value>> {
+    let g = Some(q.g.as_str()).filter(|g| !g.is_empty());
+    Ok(Json(json!({ "songs": st.library.by_genre(g, 60)? })))
+}
+
+async fn groq_get() -> Json<Value> {
+    Json(json!({ "configured": taki_media::transcribe::groq_key().is_some() }))
+}
+
+#[derive(Deserialize)]
+struct GroqKey {
+    key: String,
+}
+
+/// Guarda la key de Groq en el llavero. Solo desde esta compu: la key no viaja por la red.
+async fn groq_set(State(st): St, ConnectInfo(addr): ConnectInfo<SocketAddr>, Json(b): Json<GroqKey>) -> Response {
+    if !addr.ip().is_loopback() {
+        tracing::warn!(%addr, "intentaron guardar la key de Groq desde otro equipo");
+        return (StatusCode::FORBIDDEN, Json(json!({ "error": "La key solo se puede guardar desde la compu donde corre Taki" })))
+            .into_response();
+    }
+    if !b.key.trim().is_empty() {
+        if let Err(e) = taki_media::transcribe::check_groq_key(&st.http, &b.key).await {
+            tracing::warn!(error = %format!("{e:#}"), "la key de Groq no funcionó");
+            return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Groq no aceptó esa key. Revisa que esté bien copiada." })))
+                .into_response();
+        }
+    }
+    match taki_media::transcribe::set_groq_key(&b.key) {
+        Ok(()) => {
+            tracing::info!(configured = !b.key.trim().is_empty(), "key de Groq actualizada");
+            Json(json!({ "configured": !b.key.trim().is_empty() })).into_response()
+        }
+        Err(e) => {
+            tracing::error!(error = %format!("{e:#}"), "no se pudo guardar la key en el llavero");
+            (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": "No se pudo guardar la key en el llavero del sistema" })))
+                .into_response()
+        }
+    }
 }
 
 fn file_name(p: &std::path::Path) -> String {
@@ -254,7 +344,7 @@ async fn media(State(st): St, Path(file): Path<String>, req: Request) -> Respons
     if file.contains("..") || file.contains('/') || file.contains('\\') {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    let path = st.cfg.paths.songs().join(&file);
+    let path = st.cfg.songs_dir().join(&file);
     if !path.is_file() {
         tracing::warn!(file, "pidieron un audio que no existe");
         return StatusCode::NOT_FOUND.into_response();

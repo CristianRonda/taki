@@ -85,6 +85,8 @@ pub struct DoctorCtx {
     pub http: reqwest::Client,
     pub demo: bool,
     pub port: u16,
+    /// Puerto HTTPS abierto (para el micrófono del celular).
+    pub https_port: Option<u16>,
     /// Si el servidor ya está corriendo, el puerto ocupado es el nuestro.
     pub server_running: bool,
 }
@@ -112,6 +114,9 @@ pub async fn run_all(ctx: &DoctorCtx) -> DoctorReport {
         timed!(checks::port(ctx)),
     );
     let mut checks = vec![a, b, c, d, e, f, g, h];
+    checks.push(checks::ai_lyrics(ctx));
+    checks.push(checks::separator(ctx));
+    checks.push(checks::mic(ctx));
     checks.extend(checks::later());
     let ready = !checks.iter().any(|c| c.blocking && c.status == Status::Error);
     for c in &checks {

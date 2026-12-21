@@ -4,16 +4,24 @@
 //! - [`ytdlp`]: metadatos y descarga del audio.
 //! - [`lyrics`]: letras sincronizadas de LRCLIB y lector de archivos `.lrc`.
 //! - [`instrumental`]: quita la voz (versión simple con ffmpeg).
+//! - [`separate`]: separa voz y música con IA (audio-separator), si está instalado.
 //! - [`library`]: biblioteca SQLite (canciones ya bajadas y jugadores frecuentes).
 //! - [`demo`]: canciones inventadas para probar sin internet.
+//! - [`catalog`]: género y año (MusicBrainz).
+//! - [`transcribe`]: letra con IA (Groq o whisper.cpp) cuando LRCLIB no la tiene.
+//! - [`melody`]: melodía de referencia para el puntaje de voz.
 //! - [`pipeline`]: junta todo: link → canción lista para cantar.
 
+pub mod catalog;
 pub mod demo;
 pub mod instrumental;
 pub mod library;
 pub mod lyrics;
+pub mod melody;
 pub mod pipeline;
+pub mod separate;
 pub mod tools;
+pub mod transcribe;
 pub mod ytdlp;
 
 pub use library::Library;

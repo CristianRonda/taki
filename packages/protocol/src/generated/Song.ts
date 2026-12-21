@@ -4,4 +4,12 @@ export type Song = {
 /**
  * ID del video de YouTube (o `demo-…` en modo demo).
  */
-id: string, title: string, artist: string, durationS: number, hasLyrics: boolean, syncedLyrics: boolean, hasInstrumental: boolean, };
+id: string, title: string, artist: string, durationS: number, hasLyrics: boolean, syncedLyrics: boolean, hasInstrumental: boolean, 
+/**
+ * Tema visual del género (`balada`, `rock`…). `None`: tema Neón Taki.
+ */
+genre: string | null, 
+/**
+ * Género tal como vino de YouTube o del catálogo (para revisar los que no tienen tema).
+ */
+genreLabel: string | null, year: number | null, };

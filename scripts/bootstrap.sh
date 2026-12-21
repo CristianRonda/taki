@@ -29,8 +29,14 @@ bun run build
 echo "→ Compilando el servidor…"
 cargo build -p taki-server
 
+echo "→ Navegador para las pruebas de punta a punta (Playwright)…"
+(cd apps/web && ./node_modules/.bin/playwright install chromium) || echo "⚠ No se pudo instalar el navegador de pruebas; check.sh --quick igual funciona."
+
 echo "→ Doctor (instala yt-dlp y ffmpeg si faltan)…"
-TAKI_DATA_DIR="$PWD/.data" cargo run -q -p taki-server -- doctor --fix-all || true
+if ! TAKI_DATA_DIR="$PWD/.data" cargo run -q -p taki-server -- doctor --fix-all; then
+  echo
+  echo "⚠ El Doctor no pudo dejar todo listo (mira arriba). Sin yt-dlp, «dev.sh» sin --demo no baja canciones."
+fi
 
 cat <<MSG
 

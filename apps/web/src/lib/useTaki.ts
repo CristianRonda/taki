@@ -2,8 +2,11 @@ import {
   TakiClient,
   type ClientRole,
   type ClientState,
+  type LibraryMatch,
   type Me,
   type ReactionKind,
+  type RevealedVote,
+  type VoiceLive,
   type RoomView,
   type ServerInfo,
   type ServerMsg,
@@ -12,6 +15,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { log, setLogContext } from "./logger";
 
 const TOKEN_KEY = "taki.token";
+
+// Llegó por el link «Abrir con micrófono» (HTTPS, otro origen): trae su token
+// para seguir siendo la misma persona sin entrar de nuevo.
+{
+  const u = new URL(location.href);
+  const t = u.searchParams.get("t");
+  if (t) {
+    localStorage.setItem(TOKEN_KEY, t);
+    u.searchParams.delete("t");
+    history.replaceState(null, "", u);
+  }
+}
 
 export type ReactionEvent = { id: number; kind: ReactionKind; to: string[] };
 
@@ -26,10 +41,27 @@ export interface Taki {
   clockOffset: number;
   reactions: ReactionEvent[];
   lastError: { code: string; message: string; at: number } | null;
-  duplicate: { itemId: string; title: string; singers: string[] } | null;
+  duplicate: Duplicate | null;
   clearDuplicate: () => void;
   lastAdded: { itemId: string; title: string; at: number } | null;
+  /** Puntaje en vivo de quienes cantan con el micrófono (por jugador). */
+  voice: Record<string, VoiceLive & { at: number }>;
+  /** Mis votos, si elegí «Ver solo yo». */
+  myVotes: { title: string; votes: RevealedVote[]; at: number } | null;
+  clearMyVotes: () => void;
+  /** La última vez que alguien movió la letra (para volver a pedirla). */
+  lyricsShift: { songId: string; offsetMs: number; at: number } | null;
 }
+
+export type Duplicate = {
+  title: string;
+  artist: string;
+  url: string | null;
+  itemId: string | null;
+  singers: string[];
+  position: number | null;
+  library: LibraryMatch | null;
+};
 
 let seq = 0;
 
@@ -54,6 +86,9 @@ export function useTaki(role: ClientRole): Taki {
   const [lastError, setError] = useState<Taki["lastError"]>(null);
   const [duplicate, setDuplicate] = useState<Taki["duplicate"]>(null);
   const [lastAdded, setAdded] = useState<Taki["lastAdded"]>(null);
+  const [voice, setVoice] = useState<Taki["voice"]>({});
+  const [myVotes, setMyVotes] = useState<Taki["myVotes"]>(null);
+  const [lyricsShift, setLyricsShift] = useState<Taki["lyricsShift"]>(null);
   const roomRef = useRef<RoomView | null>(null);
 
   useEffect(() => {
@@ -81,7 +116,18 @@ export function useTaki(role: ClientRole): Taki {
           }
           break;
         case "room":
+          // Canción nueva: los puntajes en vivo empiezan de cero.
+          if (roomRef.current?.phase.phase === "playing" && m.room.phase.phase !== "playing") setVoice({});
           applyRoom(m.room);
+          break;
+        case "voice":
+          setVoice((v) => ({ ...v, [m.player]: { ...m.live, at: Date.now() } }));
+          break;
+        case "lyricsShifted":
+          setLyricsShift({ songId: m.songId, offsetMs: m.offsetMs, at: Date.now() });
+          break;
+        case "myVotes":
+          setMyVotes({ title: m.title, votes: m.votes, at: Date.now() });
           break;
         case "hostToken":
           setHostToken(m.hostToken);
@@ -91,9 +137,11 @@ export function useTaki(role: ClientRole): Taki {
           setReactions((r) => [...r.slice(-30), ev]);
           break;
         }
-        case "duplicate":
-          setDuplicate({ itemId: m.itemId, title: m.title, singers: m.singers });
+        case "duplicate": {
+          const { type: _t, ...d } = m;
+          setDuplicate(d);
           break;
+        }
         case "added":
           setAdded({ itemId: m.itemId, title: m.title, at: Date.now() });
           break;
@@ -126,6 +174,10 @@ export function useTaki(role: ClientRole): Taki {
     duplicate,
     clearDuplicate: () => setDuplicate(null),
     lastAdded,
+    voice,
+    myVotes,
+    clearMyVotes: () => setMyVotes(null),
+    lyricsShift,
   };
 }
 

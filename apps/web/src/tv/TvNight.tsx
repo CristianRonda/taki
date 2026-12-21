@@ -1,0 +1,502 @@
+// Pantallas de la TV después de cantar: resultados, revelación de votos,
+// Los Premios de la noche y Los premios de la tribuna.
+import type { Phase, RevealView, RoomView } from "@taki/protocol";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { getJson } from "../lib/api";
+import { themeVars } from "../lib/genre";
+import { AWARD_LABEL, fmtPoints, fmtStars, modeOf, nameOf, playerOf, ranking, type RankRow } from "../lib/night";
+import { useNow } from "../lib/useTaki";
+import { Avatar, GenreBackdrop, Icon, Stars } from "../ui/bits";
+import { ReactionIcon } from "../ui/reactions";
+
+type Tab = "general" | "voice" | "public";
+
+export function TvResults({
+  room,
+  playedId,
+  votesClose,
+  deadline,
+  offset,
+}: {
+  room: RoomView;
+  playedId: string;
+  votesClose: number;
+  deadline: number;
+  offset: number;
+}) {
+  const now = useNow(250) + offset;
+  const h = room.history.find((x) => x.id === playedId);
+  const [tab, setTab] = useState<Tab>("general");
+  const voting = now < votesClose;
+  // Pestañas que rotan solas para que se vea todo sin tocar nada.
+  useEffect(() => {
+    const id = setInterval(() => setTab((t) => (t === "general" ? "voice" : t === "voice" ? "public" : "general")), 4000);
+    return () => clearInterval(id);
+  }, []);
+  const idx = room.history.findIndex((x) => x.id === playedId);
+  const before = useMemo(() => ranking(room, idx), [room, idx]);
+  const after = useMemo(() => ranking(room), [room]);
+  if (!h) return null;
+  const next = room.queue[0];
+  const voters = room.players.filter((p) => p.connected && !h.singers.includes(p.id));
+  const sortBy = (r: RankRow) => (tab === "voice" ? (r.voice ?? -1) : tab === "public" ? (r.pub ?? -1) : r.points);
+  const rows = [...after].sort((a, b) => sortBy(b) - sortBy(a));
+  const scoring = room.settings.scoring;
+
+  let headline = "¡Qué tal canción!";
+  const anyScore = h.scores.some((s) => s.voice || s.public != null);
+  if (!anyScore) headline = h.skipped ? "Canción saltada" : "¡Qué tal canción!";
+  else if (h.scores.length === 2) {
+    const [a, b] = h.scores;
+    const bestV = (a.voice?.points ?? 0) >= (b.voice?.points ?? 0) ? a : b;
+    const bestP = (a.public ?? 0) >= (b.public ?? 0) ? a : b;
+    headline =
+      h.battle && scoring !== "public"
+        ? `¡Gana ${nameOf(room, bestV.player)}!`
+        : bestV.player === bestP.player || scoring !== "voicePublic"
+          ? `${nameOf(room, (scoring === "public" ? bestP : bestV).player)} se lleva la noche`
+          : `${nameOf(room, bestV.player)} gana en voz, ${nameOf(room, bestP.player)} en público`;
+  } else headline = `¡Bien, ${nameOf(room, h.scores[0].player)}!`;
+  const reactions = Object.values(h.reactions).reduce((a, b) => a + b, 0);
+  const best = h.scores.find((s) => s.bestMoment);
+
+  return (
+    <main className="tv results" style={themeVars(h.song.genre) as CSSProperties} data-testid="results">
+      <GenreBackdrop genre={h.song.genre} />
+      <Confetti />
+      <div className="results-grid">
+        <section className="col" style={{ gap: 18, minWidth: 0 }}>
+          <span className="eyebrow">
+            {h.song.title} · {h.battle ? "Batalla" : h.singers.length > 1 ? "Dúo" : "Solo"}
+          </span>
+          <h1 className="tv-title" data-testid="results-headline">
+            {voting ? "¡A votar!" : headline}
+          </h1>
+          {voting ? (
+            <div className="tv-panel col" style={{ alignItems: "center", gap: 16 }}>
+              <span className="soft" style={{ fontSize: 24 }}>
+                Califica desde tu celular · voto secreto
+              </span>
+              <span className="tv-hero">{Math.ceil((votesClose - now) / 1000)}</span>
+              <div className="row" style={{ gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
+                {voters.map((p) => (
+                  <span key={p.id} className={`tv-player ${room.voted.includes(p.id) ? "" : "off"}`}>
+                    <i className="dot" style={{ color: p.color }} />
+                    {p.name} {room.voted.includes(p.id) ? "✓" : ""}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="score-cards">
+              {h.scores.map((s) => {
+                const p = playerOf(room, s.player);
+                return (
+                  <article key={s.player} className="score-card" style={{ "--pc": p?.color } as CSSProperties}>
+                    <div className="row">
+                      <Avatar name={p?.name ?? "?"} color={p?.color} size={56} glow />
+                      <div className="col" style={{ gap: 0 }}>
+                        <b style={{ fontSize: 26 }}>{p?.name}</b>
+                        <span className="muted">{s.votes === 1 ? "1 voto" : `${s.votes} votos`}</span>
+                      </div>
+                    </div>
+                    <div className="row" style={{ alignItems: "flex-end", gap: 28 }}>
+                      {scoring !== "public" && (
+                        <div className="col" style={{ gap: 0 }}>
+                          <span className="eyebrow muted">Voz</span>
+                          <span className="big-num" style={{ color: p?.color }}>
+                            {s.voice ? fmtPoints(s.voice.points) : "—"}
+                          </span>
+                        </div>
+                      )}
+                      {scoring !== "voice" && (
+                        <div className="col" style={{ gap: 0 }}>
+                          <span className="eyebrow muted">Público</span>
+                          <span className="big-num">{s.public != null ? `${fmtStars(s.public)}★` : "—"}</span>
+                        </div>
+                      )}
+                    </div>
+                    {scoring !== "voice" && <Stars n={s.public ?? 0} size={26} />}
+                    {s.voice && (
+                      <dl className="stats">
+                        <dt>Notas</dt>
+                        <dd>{s.voice.tuning}%</dd>
+                        <dt>A tiempo</dt>
+                        <dd>{s.voice.rhythm}%</dd>
+                      </dl>
+                    )}
+                    {!s.voice && scoring !== "public" && <span className="muted">Cantó sin micrófono: solo cuenta el público</span>}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+          <div className="row" style={{ gap: 18, flexWrap: "wrap" }}>
+            {best && <span className="chip">Mejor momento: {best.bestMoment}</span>}
+            <span className="chip">El público mandó {reactions} reacciones</span>
+          </div>
+          {next && (
+            <div className="row next-up">
+              <Avatar name={nameOf(room, next.singers[0])} color={playerOf(room, next.singers[0])?.color} size={44} />
+              <div className="col grow" style={{ gap: 0 }}>
+                <b>Sigue {next.singers.map((s) => nameOf(room, s)).join(" y ")}</b>
+                <span className="muted">
+                  {next.song.title} · {next.song.artist}
+                </span>
+              </div>
+              <span className="muted">en {Math.max(0, Math.ceil((deadline - now) / 1000))} s</span>
+            </div>
+          )}
+        </section>
+        <section className="tv-panel rank">
+          <h2 style={{ margin: 0, fontSize: 28 }}>Ranking de la noche</h2>
+          <div className="seg" role="tablist">
+            {(
+              [
+                ["general", "General"],
+                ["voice", "Mejor voz"],
+                ["public", "Público"],
+              ] as [Tab, string][]
+            ).map(([id, l]) => (
+              <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+                {l}
+              </button>
+            ))}
+          </div>
+          <ol className="rank-list" data-testid="ranking">
+            {rows.map((r, i) => {
+              const p = playerOf(room, r.player);
+              const was = before.findIndex((b) => b.player === r.player);
+              const pos = after.findIndex((b) => b.player === r.player);
+              const move =
+                tab !== "general" || was < 0 || r.songs === 0 ? "" : was > pos ? `▲ ${was - pos}` : was < pos ? `▼ ${pos - was}` : "=";
+              const val =
+                tab === "voice"
+                  ? r.voice != null
+                    ? fmtPoints(r.voice)
+                    : "—"
+                  : tab === "public"
+                    ? r.pub != null
+                      ? `${fmtStars(r.pub)}★`
+                      : "—"
+                    : r.songs
+                      ? fmtPoints(r.points)
+                      : "—";
+              return (
+                <li key={r.player} className={i === 0 && r.songs ? "first" : ""}>
+                  <b className="pos">{i + 1}</b>
+                  <Avatar name={p?.name ?? "?"} color={p?.color} size={36} />
+                  <div className="col grow" style={{ gap: 0, minWidth: 0 }}>
+                    <b className="ellipsis">{p?.name}</b>
+                    <span className="muted ellipsis" style={{ fontSize: 14 }}>
+                      {r.songs === 0
+                        ? "Todavía no canta"
+                        : [r.voice != null ? `Voz ${fmtPoints(r.voice)}` : null, r.pub != null ? `Público ${fmtStars(r.pub)}★` : null]
+                            .filter(Boolean)
+                            .join(" · ") || `${r.songs} ${r.songs === 1 ? "canción" : "canciones"}`}
+                    </span>
+                  </div>
+                  <span className={`move ${move.startsWith("▲") ? "up" : move.startsWith("▼") ? "down" : ""}`}>{move}</span>
+                  <b className="pts">{val}</b>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function Confetti() {
+  const bits = useMemo(
+    () =>
+      Array.from({ length: 22 }, (_, i) => ({
+        x: (i * 47) % 100,
+        d: (i % 7) * 0.35,
+        c: `var(--player-${(i % 6) + 1})`,
+        r: (i * 53) % 180,
+      })),
+    [],
+  );
+  return (
+    <div className="confetti" aria-hidden="true">
+      {bits.map((b, i) => (
+        <i key={i} style={{ left: `${b.x}%`, animationDelay: `${b.d}s`, background: b.c, rotate: `${b.r}deg` }} />
+      ))}
+    </div>
+  );
+}
+
+const REVEAL_LINES = [
+  [1, "¡Una estrella! Eso dolió."],
+  [2, "Dos estrellas… hay que practicar."],
+  [3, "Tres estrellas: ni fu ni fa."],
+  [4, "¡Cuatro estrellas! Bien cantado."],
+  [5, "¡Cinco estrellas! Estrella total."],
+] as const;
+
+export function TvReveal({ room, reveal, nextAt, offset }: { room: RoomView; reveal: RevealView; nextAt: number; offset: number }) {
+  const now = useNow(250) + offset;
+  const owner = playerOf(room, reveal.owner);
+  const cur = reveal.shown[reveal.shown.length - 1];
+  const voter = cur ? playerOf(room, cur.voter) : null;
+  const award = cur && cur.stars === 0;
+  const total = reveal.shown.length + reveal.remaining;
+  return (
+    <main className="tv reveal" data-testid="reveal">
+      <GenreBackdrop genre="neon" />
+      <div className="reveal-grid">
+        <section className="col reveal-now" style={{ alignItems: "center", textAlign: "center", gap: 20 }}>
+          <span className="eyebrow" style={{ color: "var(--gold)" }}>
+            {owner?.name} decidió revelar los votos
+          </span>
+          {voter ? (
+            <>
+              <Avatar name={voter.name} color={voter.color} size={120} glow />
+              <p className="tv-title" style={{ margin: 0 }}>
+                {voter.name}… {award ? `votó por ${owner?.name}` : `le dio a ${owner?.name}…`}
+              </p>
+              {!award && <Stars n={cur.stars} size={64} />}
+              {!award && (
+                <p className="soft" style={{ fontSize: 26, margin: 0 }}>
+                  {REVEAL_LINES[Math.max(0, cur.stars - 1)][1]}
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="tv-title">¿Quién votó qué?</p>
+          )}
+        </section>
+        <section className="tv-panel">
+          <div className="row">
+            <Avatar name={owner?.name ?? "?"} color={owner?.color} size={48} />
+            <div className="col" style={{ gap: 0 }}>
+              <h2 style={{ margin: 0, fontSize: 26 }}>{award ? reveal.title : `Votos para ${owner?.name}`}</h2>
+              <span className="muted">{reveal.summary}</span>
+            </div>
+          </div>
+          <ol className="vote-list">
+            {reveal.shown.map((v, i) => {
+              const p = playerOf(room, v.voter);
+              return (
+                <li key={v.voter} className={i === reveal.shown.length - 1 ? "now" : ""}>
+                  <Avatar name={p?.name ?? "?"} color={p?.color} size={36} />
+                  <b className="grow">{p?.name}</b>
+                  {v.stars > 0 ? <Stars n={v.stars} size={22} /> : <span className="muted">votó</span>}
+                </li>
+              );
+            })}
+            {Array.from({ length: reveal.remaining }, (_, i) => (
+              <li key={`h${i}`}>
+                <span className="avatar hid" style={{ width: 36, height: 36 }}>
+                  ?
+                </span>
+                <b className="grow muted">Voto oculto</b>
+                <Stars n={0} size={22} hidden />
+              </li>
+            ))}
+          </ol>
+          <div className="row muted" style={{ marginTop: "auto" }}>
+            <span className="grow">
+              {reveal.remaining
+                ? `Quedan ${reveal.remaining} ${reveal.remaining === 1 ? "voto" : "votos"} por revelar`
+                : `Listo: ${total} ${total === 1 ? "voto" : "votos"}`}
+            </span>
+            {reveal.remaining > 0 && <span>Siguiente voto en {Math.max(0, Math.ceil((nextAt - now) / 1000))}…</span>}
+          </div>
+        </section>
+      </div>
+    </main>
+  );
+}
+
+type AwardsPhase = Extract<Phase, { phase: "awards" }>;
+
+export function TvAwards({ room, phase, offset }: { room: RoomView; phase: AwardsPhase; offset: number }) {
+  const now = useNow(250) + offset;
+  const winner = phase.stage === "winner" ? phase.given[phase.given.length - 1]?.winner : null;
+  const done = phase.given.filter((g) => g.category !== phase.category).map((g) => AWARD_LABEL[g.category]);
+  const all: (keyof typeof AWARD_LABEL)[] = ["angelVoice", "bestDuo", "moreHeartThanTalent", "dramaKing", "crowdFavorite"];
+  const missing = all.filter((c) => c !== phase.category && !phase.given.some((g) => g.category === c)).map((c) => AWARD_LABEL[c]);
+  const voters = room.players.filter((p) => p.connected);
+  // El ganador al centro, más grande.
+  const noms = [...phase.nominees];
+  if (winner) {
+    noms.sort((a, b) => (a.key === winner.key ? 0 : 1) - (b.key === winner.key ? 0 : 1));
+    if (noms.length > 1) noms.splice(1, 0, noms.shift()!);
+  }
+  return (
+    <main className="tv awards" data-testid="awards">
+      <GenreBackdrop genre="ranchera" />
+      <div className="col" style={{ alignItems: "center", gap: 10, position: "relative" }}>
+        <span className="eyebrow" style={{ color: "var(--gold)" }}>
+          Los premios de la noche · categoría {phase.index} de {phase.total}
+        </span>
+        <h1 className="tv-hero" style={{ textAlign: "center" }} data-testid="award-title">
+          {AWARD_LABEL[phase.category]}
+        </h1>
+      </div>
+      <div className="nominees">
+        {noms.map((n) => {
+          const win = winner?.key === n.key;
+          const ps = n.players.map((id) => playerOf(room, id));
+          return (
+            <article key={n.key} className={`nominee ${win ? "win" : ""} ${winner && !win ? "lose" : ""}`}>
+              <div className="row" style={{ justifyContent: "center", gap: 0 }}>
+                {ps.map((p, i) => (
+                  <span key={i} style={{ marginLeft: i ? -18 : 0 }}>
+                    <Avatar name={p?.name ?? "?"} color={p?.color} size={win ? 140 : 92} glow={win} />
+                  </span>
+                ))}
+              </div>
+              <b style={{ fontSize: win ? 34 : 22 }}>{ps.map((p) => p?.name).join(" y ")}</b>
+              {winner && (
+                <span className="muted">
+                  {n.votes} {n.votes === 1 ? "voto" : "votos"}
+                </span>
+              )}
+              {win && <span className="win-tag">GANADOR</span>}
+            </article>
+          );
+        })}
+      </div>
+      <div className="row awards-foot">
+        {phase.stage === "voting" ? (
+          <span className="grow soft" style={{ fontSize: 20 }}>
+            Voten desde el celular · {room.voted.length} de {voters.length} ya votaron ·{" "}
+            {Math.max(0, Math.ceil((phase.deadline - now) / 1000))} s
+          </span>
+        ) : (
+          <span className="grow soft" style={{ fontSize: 20 }}>
+            {winner
+              ? `${winner.players.map((p) => nameOf(room, p)).join(" y ")} puede revelar quién votó desde su celular`
+              : "Nadie votó en esta categoría"}
+          </span>
+        )}
+        <div className="col" style={{ gap: 2, textAlign: "right" }}>
+          {done.length > 0 && <span className="muted">Ya entregados: {done.join(" · ")}</span>}
+          {missing.length > 0 && <span className="muted">Faltan: {missing.join(" · ")}</span>}
+        </div>
+      </div>
+    </main>
+  );
+}
+
+type Who = { id: string; name: string; color: string } | null;
+type Crowd = {
+  mostBooSent: { player: Who; count: number } | null;
+  mostFireSent: { player: Who; count: number } | null;
+  mostClapSent: { player: Who; count: number } | null;
+  mostDaleSent: { player: Who; count: number } | null;
+  mostFireReceived: { player: Who; count: number } | null;
+  mostBooReceived: { player: Who; count: number } | null;
+  topBooPair: { from: Who; to: Who; count: number } | null;
+};
+
+/** Los premios de la tribuna: quién reaccionó a qué. */
+export function TvTribune({ room }: { room: RoomView }) {
+  const [a, setA] = useState<Crowd | null>(null);
+  useEffect(() => {
+    getJson<Crowd>("/api/awards")
+      .then(setA)
+      .catch(() => {});
+  }, [room.history.length]);
+  const total = room.history.reduce((s, h) => s + Object.values(h.reactions).reduce((x, y) => x + y, 0), 0);
+  const sung = room.history.filter((h) => !h.skipped).length;
+  const cards = [
+    { title: "El más pifiador", kind: "boo" as const, x: a?.mostBooSent, stat: (n: number) => `mandó ${n} buhs` },
+    { title: "Fueguito de oro", kind: "fire" as const, x: a?.mostFireSent, stat: (n: number) => `mandó ${n} fuegos` },
+    { title: "Aplauso fácil", kind: "clap" as const, x: a?.mostClapSent, stat: (n: number) => `aplaudió ${n} veces` },
+    { title: "Barra brava", kind: "dale" as const, x: a?.mostDaleSent, stat: (n: number) => `gritó ¡Dale! ${n} veces` },
+  ];
+  const songOf = (id: string | undefined, kind: "fire" | "boo") =>
+    id
+      ? [...room.history].filter((h) => h.singers.includes(id)).sort((x, y) => y.reactions[kind] - x.reactions[kind])[0]?.song.title
+      : undefined;
+  return (
+    <main className="tv tribune" data-testid="tribune">
+      <GenreBackdrop genre="neon" />
+      <div className="row" style={{ position: "relative" }}>
+        <div className="col grow" style={{ gap: 4 }}>
+          <span className="eyebrow">Los premios de la tribuna</span>
+          <h1 className="tv-title" style={{ margin: 0 }}>
+            ¿Quién reaccionó a qué?
+          </h1>
+        </div>
+        <span className="chip">
+          Esta noche: {total} reacciones en {sung} {sung === 1 ? "canción" : "canciones"}
+        </span>
+      </div>
+      <div className="crowd-cards">
+        {cards.map((c, i) => (
+          <article
+            key={c.title}
+            className="crowd-card"
+            style={{ "--rc": `var(--react-${c.kind})`, animationDelay: `${i * 0.15}s` } as CSSProperties}
+          >
+            <span className="row" style={{ color: "var(--rc)", gap: 8 }}>
+              <ReactionIcon kind={c.kind} size={26} />
+              <b>{c.title}</b>
+            </span>
+            {c.x?.player ? (
+              <>
+                <Avatar name={c.x.player.name} color={c.x.player.color} size={84} glow />
+                <b style={{ fontSize: 26 }}>{c.x.player.name}</b>
+                <span className="soft">{c.x.count ? c.stat(c.x.count) : ""}</span>
+              </>
+            ) : (
+              <span className="muted">Nadie todavía</span>
+            )}
+          </article>
+        ))}
+      </div>
+      <div className="crowd-foot">
+        <section className="tv-panel">
+          <span className="eyebrow muted">Lo que recibieron</span>
+          {[
+            { t: "Más en llamas", kind: "fire" as const, x: a?.mostFireReceived },
+            { t: "Más abucheado", kind: "boo" as const, x: a?.mostBooReceived },
+          ].map((r) =>
+            r.x?.player ? (
+              <div className="row" key={r.t}>
+                <Avatar name={r.x.player.name} color={r.x.player.color} size={44} />
+                <div className="col grow" style={{ gap: 0 }}>
+                  <b>
+                    {r.t} · {r.x.player.name}
+                  </b>
+                  <span className="muted">{songOf(r.x.player.id, r.kind) ?? ""}</span>
+                </div>
+                <span className="row" style={{ color: `var(--react-${r.kind})`, gap: 6, fontSize: 22, fontWeight: 700 }}>
+                  <ReactionIcon kind={r.kind} size={24} />
+                  {r.x.count}
+                </span>
+              </div>
+            ) : null,
+          )}
+        </section>
+        <section className="tv-panel">
+          <span className="eyebrow muted">El dato de la noche</span>
+          {a?.topBooPair?.from && a.topBooPair.to ? (
+            <>
+              <p className="tv-title" style={{ margin: 0, fontSize: 30 }}>
+                {a.topBooPair.from.name} le mandó {a.topBooPair.count} buhs a {a.topBooPair.to.name}.
+              </p>
+              <p className="soft" style={{ margin: 0, fontSize: 20 }}>
+                {a.topBooPair.to.name}, ¿revancha?
+              </p>
+            </>
+          ) : (
+            <p className="soft" style={{ margin: 0, fontSize: 22 }}>
+              Una tribuna muy educada: casi nadie abucheó.
+            </p>
+          )}
+        </section>
+      </div>
+      <p className="tv-hint" style={{ position: "relative", textAlign: "center", margin: 0 }}>
+        <Icon d="M3 8l4 4 5-7 5 7 4-4-2 11H5z" size={18} color="var(--gold)" /> El anfitrión cierra Los Premios desde su celular ·{" "}
+        {modeOf(room.settings.mode).name}
+      </p>
+    </main>
+  );
+}

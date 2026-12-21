@@ -4,4 +4,16 @@ export type ServerInfo = { version: string,
 /**
  * URL para que los celulares entren (IP de la compu en la red WiFi).
  */
-joinUrl: string, };
+joinUrl: string, 
+/**
+ * La misma por HTTPS (para usar el micrófono), si está disponible.
+ */
+secureJoinUrl: string | null, 
+/**
+ * Quién fue anfitrión la última vez («La última vez mandó Ana»).
+ */
+lastHost: string | null, 
+/**
+ * Canciones listas en la biblioteca.
+ */
+librarySongs: number, };

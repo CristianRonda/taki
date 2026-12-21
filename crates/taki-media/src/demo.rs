@@ -14,6 +14,8 @@ pub struct DemoSong {
     /// Notas MIDI de la melodía, una por tiempo (0 = silencio).
     pub melody: &'static [u8],
     pub bpm: f32,
+    pub genre: &'static str,
+    pub year: u16,
 }
 
 pub const CATALOG: [DemoSong; 3] = [
@@ -21,6 +23,8 @@ pub const CATALOG: [DemoSong; 3] = [
         title: "Luna de Neón",
         artist: "Los Takis",
         bpm: 112.0,
+        genre: "synth-pop",
+        year: 1987,
         melody: &[
             67, 69, 71, 72, 71, 69, 67, 0, 64, 67, 69, 67, 64, 62, 60, 0, 60, 62, 64, 67, 69, 67, 64, 0, 72, 71, 69, 67, 69, 71, 72, 0,
         ],
@@ -39,6 +43,8 @@ pub const CATALOG: [DemoSong; 3] = [
         title: "Baila en la Sala",
         artist: "DJ Prueba",
         bpm: 124.0,
+        genre: "reggaeton",
+        year: 2019,
         melody: &[
             60, 64, 67, 64, 60, 64, 67, 72, 71, 67, 64, 67, 71, 0, 69, 0, 65, 69, 72, 69, 65, 69, 72, 77, 76, 72, 69, 72, 76, 0, 74, 0,
         ],
@@ -56,6 +62,8 @@ pub const CATALOG: [DemoSong; 3] = [
         title: "Mi Dúo Favorito",
         artist: "Ana y Diego",
         bpm: 96.0,
+        genre: "balada",
+        year: 1995,
         melody: &[64, 0, 65, 67, 0, 67, 65, 64, 62, 0, 64, 65, 0, 65, 64, 62, 60, 0, 62, 64, 0, 64, 62, 60, 59, 60, 62, 0, 60, 0, 0, 0],
         lines: &[
             (2.5, "Tú cantas la primera, yo la segunda voz"),
@@ -94,6 +102,9 @@ pub fn write_wav(s: &DemoSong, path: &Path, with_voice: bool) -> std::io::Result
     let total = duration_s(s) as usize * RATE as usize;
     let beat = (60.0 / s.bpm * RATE as f32) as usize;
     let mut pcm = Vec::with_capacity(total);
+    // Fase acumulada de la voz: con `f·t·(1+vibrato)` la desviación crecería con
+    // el tiempo y a los pocos segundos la melodía sonaría como una sirena.
+    let mut phase = 0f32;
     for i in 0..total {
         let t = i as f32 / RATE as f32;
         let b = i / beat;
@@ -109,7 +120,8 @@ pub fn write_wav(s: &DemoSong, path: &Path, with_voice: bool) -> std::io::Result
             if n > 0 {
                 let env = (in_beat * 12.0).min(1.0) * (1.0 - in_beat * 0.4);
                 let vib = (TAU * 5.5 * t).sin() * 0.004;
-                v += ((TAU * freq(n) * t * (1.0 + vib)).sin() * 0.3 + (TAU * freq(n) * 2.0 * t).sin() * 0.06) * env;
+                phase = (phase + TAU * freq(n) * (1.0 + vib) / RATE as f32) % TAU;
+                v += (phase.sin() * 0.3 + (phase * 2.0).sin() * 0.06) * env;
             }
         }
         pcm.push((v.clamp(-1.0, 1.0) * i16::MAX as f32 * 0.8) as i16);
@@ -146,6 +158,31 @@ mod tests {
         let b = std::fs::read(&p).unwrap();
         assert_eq!(&b[..4], b"RIFF");
         assert_eq!(b.len(), 44 + duration_s(&CATALOG[0]) as usize * RATE as usize * 2);
+    }
+
+    #[test]
+    fn the_demo_voice_follows_the_melody() {
+        // Con la voz y sin ella, la diferencia es la melodía: su tono tiene que ser
+        // el de la nota escrita también al final de la canción (sin «sirena»).
+        let s = &CATALOG[1];
+        let dir = tempfile::tempdir().unwrap();
+        let (a, b) = (dir.path().join("a.wav"), dir.path().join("b.wav"));
+        write_wav(s, &a, true).unwrap();
+        write_wav(s, &b, false).unwrap();
+        let read = |p: &Path| -> Vec<f32> {
+            std::fs::read(p).unwrap()[44..].as_chunks::<2>().0.iter().map(|c| i16::from_le_bytes(*c) as f32 / 32768.0).collect()
+        };
+        let voice: Vec<f32> = read(&a).iter().zip(read(&b)).map(|(x, y)| x - y).collect();
+        let beat = (60.0 / s.bpm * RATE as f32) as usize;
+        for b in [2usize, 40, 55] {
+            let n = s.melody[b % s.melody.len()];
+            if n == 0 {
+                continue;
+            }
+            let start = b * beat + beat / 4;
+            let hz = crate::melody::yin(&voice[start..start + 1024], RATE).unwrap();
+            assert!((hz - freq(n)).abs() / freq(n) < 0.02, "tiempo {b}: {hz} Hz en vez de {}", freq(n));
+        }
     }
 
     #[test]

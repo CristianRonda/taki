@@ -15,7 +15,7 @@ pub struct FixScript {
     pub ps1: &'static str,
 }
 
-pub const FIXES: [FixScript; 2] = [
+pub const FIXES: [FixScript; 4] = [
     FixScript {
         id: "install-ytdlp",
         sh: include_str!("../../../scripts/install/install-ytdlp.sh"),
@@ -25,6 +25,16 @@ pub const FIXES: [FixScript; 2] = [
         id: "install-ffmpeg",
         sh: include_str!("../../../scripts/install/install-ffmpeg.sh"),
         ps1: include_str!("../../../scripts/install/install-ffmpeg.ps1"),
+    },
+    FixScript {
+        id: "install-whisper",
+        sh: include_str!("../../../scripts/install/install-whisper.sh"),
+        ps1: include_str!("../../../scripts/install/install-whisper.ps1"),
+    },
+    FixScript {
+        id: "install-separator",
+        sh: include_str!("../../../scripts/install/install-separator.sh"),
+        ps1: include_str!("../../../scripts/install/install-separator.ps1"),
     },
 ];
 

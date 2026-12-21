@@ -8,6 +8,10 @@ export type QueueItem = { id: string, song: Song,
  */
 singers: Array<string>, addedBy: string, status: ItemStatus, 
 /**
- * Ya bajó un puesto por no responder a tiempo.
+ * Ya bajó un puesto por no responder a tiempo (o con «Dame un momento»).
  */
-bumped: boolean, };
+bumped: boolean, 
+/**
+ * Modo «Batalla a dúo»: los dos cantan todo y se comparan los puntajes.
+ */
+battle: boolean, };

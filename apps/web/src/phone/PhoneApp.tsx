@@ -1,16 +1,27 @@
 import type { QueueItem, ReactionKind, RoomView, Song } from "@taki/protocol";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { getJson } from "../lib/api";
+import { useKeepAwake } from "../lib/awake";
+import { useFreshBuild } from "../lib/fresh";
+import { themeOf, themeVars } from "../lib/genre";
 import { log } from "../lib/logger";
+import { modeOf, namesOf, turnsUntilMine } from "../lib/night";
 import { useNow, useTaki, type Taki } from "../lib/useTaki";
-import { ConnBadge, Logo, Toast, fmtTime } from "../ui/common";
+import { Avatar, CROWN, Icon } from "../ui/bits";
+import { ConnBadge, Toast, fmtTime } from "../ui/common";
 import { REACTIONS, ReactionIcon } from "../ui/reactions";
+import { AddSong, DuplicateSheet, GenrePicker } from "./Add";
+import { HostMenu, HostSetup } from "./Host";
 import { Join } from "./Join";
+import { AwardsScreen, MicScreen, MyResults, VoteCard } from "./Night";
 import "./phone.css";
+
+export type Send = Taki["client"]["send"];
 
 export function PhoneApp() {
   const t = useTaki("phone");
   const claimed = useRef(false);
+  useFreshBuild(t.room?.phase.phase === "playing");
+  useKeepAwake(!!t.me);
   const me = t.me && t.room?.players.find((p) => p.id === t.me!.playerId);
 
   // Llegó escaneando el QR de anfitrión: lo reclama apenas entra.
@@ -41,14 +52,19 @@ export function PhoneApp() {
   );
 }
 
+type Tab = "add" | "queue" | "host";
+
 function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
-  const [tab, setTab] = useState<"queue" | "add" | "room">("add");
+  const [tab, setTab] = useState<Tab>("add");
   const me = room.players.find((p) => p.id === meId)!;
   const isHost = room.hostId === meId;
-  const current = room.phase.phase === "lobby" ? null : room.queue.find((q) => q.id === (room.phase as { itemId: string }).itemId);
+  const p = room.phase;
+  const itemId = p.phase === "upNext" || p.phase === "playing" ? p.itemId : null;
+  const current = itemId ? room.queue.find((q) => q.id === itemId) : null;
   const singing = !!current?.singers.includes(meId);
   const send = t.client.send.bind(t.client);
   const [toast, setToast] = useState<{ message: string; at: number } | null>(null);
+  const [setup, setSetup] = useState(false);
 
   useEffect(() => {
     if (t.lastAdded) {
@@ -57,81 +73,104 @@ function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
     }
   }, [t.lastAdded]);
 
+  const host = room.hostId ? room.players.find((x) => x.id === room.hostId) : null;
+  const turns = turnsUntilMine(room, meId);
+  const genre = current?.song.genre ?? room.queue[0]?.song.genre;
+
+  // Pantallas que ocupan todo según la fase de la noche.
+  let focus: React.ReactNode = null;
+  if (isHost && (!room.open || setup)) focus = <HostSetup room={room} send={send} onDone={() => setSetup(false)} />;
+  else if (p.phase === "upNext" && singing)
+    focus = <YourTurn room={room} item={current!} deadline={p.deadline} offset={t.clockOffset} send={send} />;
+  else if (p.phase === "playing" && singing) focus = <MicScreen t={t} room={room} item={current!} meId={meId} paused={p.paused} />;
+  else if (p.phase === "results") focus = <MyResults t={t} room={room} meId={meId} playedId={p.playedId} votesClose={p.votesClose} />;
+  else if (p.phase === "awards") focus = <AwardsScreen room={room} phase={p} meId={meId} send={send} isHost={isHost} />;
+
   return (
-    <div className="ph" style={{ "--me": me.color } as CSSProperties}>
+    <div className="ph" style={{ "--me": me.color, ...themeVars(genre) } as CSSProperties}>
       <header className="ph-head">
-        <Logo size={26} />
-        <span className="chip" style={{ marginLeft: "auto" }} data-testid="me">
-          <i className="dot" style={{ color: me.color, width: 10, height: 10 }} />
-          {me.name}
-          {isHost && <b style={{ color: "var(--gold)" }}>· Anfitrión</b>}
-        </span>
+        <Avatar name={me.name} color={me.color} size={38} />
+        <div className="col grow" style={{ gap: 0, minWidth: 0 }}>
+          <b className="ellipsis" data-testid="me">
+            {me.name}
+            {isHost && (
+              <span className="host-tag">
+                <Icon d={CROWN} size={13} color="var(--gold)" width={2.4} /> Anfitrión
+              </span>
+            )}
+          </b>
+          <span className="muted" style={{ fontSize: 13 }}>
+            Sala {room.code} · {room.players.length} {room.players.length === 1 ? "persona" : "personas"}
+          </span>
+        </div>
+        {turns != null && !singing && (
+          <span className="chip turn-chip" data-testid="turn-chip">
+            {turns === 0 ? "¡Sigues tú!" : `Te toca en ${turns}`}
+          </span>
+        )}
       </header>
 
-      {room.phase.phase === "upNext" && singing && (
-        <YourTurn deadline={room.phase.deadline} offset={t.clockOffset} song={current!.song} onReady={() => send({ type: "ready" })} />
-      )}
-      {current && room.phase.phase === "playing" && (
-        <NowPlaying room={room} item={current} canControl={singing || isHost} paused={room.phase.paused} send={send} />
-      )}
-      {current && room.phase.phase === "upNext" && !singing && (
-        <div className="card muted">Esperando a {names(room, current.singers)}…</div>
-      )}
+      {focus ?? (
+        <>
+          {!room.open && (
+            <div className="card col">
+              <b>{host ? `${host.name} está armando la noche` : "Estamos armando la noche"}</b>
+              <span className="soft">Mientras tanto ya puedes agregar canciones.</span>
+            </div>
+          )}
+          {room.open && room.settings.mode !== "free" && (
+            <span className="muted" style={{ fontSize: 13 }}>
+              Modo: {modeOf(room.settings.mode).name}
+            </span>
+          )}
+          {current && p.phase === "playing" && !singing && <ReactScreen room={room} item={current} t={t} meId={meId} isHost={isHost} />}
+          {current && p.phase === "upNext" && !singing && <div className="card muted">Esperando a {namesOf(room, current.singers)}…</div>}
+          {(p.phase === "reveal" || p.phase === "tribune") && (
+            <div className="card col" style={{ textAlign: "center" }}>
+              <b style={{ fontSize: 22 }}>¡Mira la TV!</b>
+              <span className="soft">
+                {p.phase === "reveal" ? "Se están revelando los votos…" : "Los premios de la tribuna: quién reaccionó a qué."}
+              </span>
+              {isHost && p.phase === "tribune" && (
+                <button className="btn btn-primary" onClick={() => send({ type: "closeAwards" })}>
+                  Cerrar Los Premios y seguir cantando
+                </button>
+              )}
+            </div>
+          )}
 
-      {isHost && !room.started && (
-        <div className="card col">
-          <b>Eres el anfitrión</b>
-          <span className="soft">Cuando haya canciones en la cola, empieza la noche.</span>
-          <button className="btn btn-primary" disabled={room.queue.length === 0} onClick={() => send({ type: "startNight" })}>
-            Empezar la noche
-          </button>
-        </div>
-      )}
+          {isHost && room.open && !room.started && (
+            <div className="card col">
+              <b>Eres el anfitrión</b>
+              <span className="soft">Cuando haya canciones en la cola, empieza la noche.</span>
+              <button className="btn btn-primary" disabled={room.queue.length === 0} onClick={() => send({ type: "startNight" })}>
+                Empezar la noche
+              </button>
+            </div>
+          )}
 
-      <nav className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === "add"} onClick={() => setTab("add")}>
-          Agregar
-        </button>
-        <button role="tab" aria-selected={tab === "queue"} onClick={() => setTab("queue")}>
-          Cola ({room.queue.length})
-        </button>
-        {isHost && (
-          <button role="tab" aria-selected={tab === "room"} onClick={() => setTab("room")}>
-            Sala
-          </button>
-        )}
-      </nav>
+          <nav className="tabs" role="tablist">
+            <button role="tab" aria-selected={tab === "add"} onClick={() => setTab("add")}>
+              Agregar
+            </button>
+            <button role="tab" aria-selected={tab === "queue"} onClick={() => setTab("queue")}>
+              Cola ({room.queue.length})
+            </button>
+            {isHost && (
+              <button role="tab" aria-selected={tab === "host"} onClick={() => setTab("host")}>
+                Anfitrión
+              </button>
+            )}
+          </nav>
 
-      {tab === "add" && <AddSong send={send} />}
-      {tab === "queue" && <Queue room={room} meId={meId} isHost={isHost} send={send} />}
-      {tab === "room" && isHost && <RoomTab room={room} meId={meId} send={send} />}
-
-      {room.phase.phase === "playing" && !singing && current && (
-        <ReactBar target={names(room, current.singers)} send={send} error={t.lastError} />
+          {tab === "add" && <AddSong room={room} meId={meId} send={send} info={t.info} />}
+          {tab === "queue" && <Queue room={room} meId={meId} isHost={isHost} send={send} />}
+          {tab === "host" && isHost && <HostMenu t={t} room={room} meId={meId} send={send} onSetup={() => setSetup(true)} />}
+        </>
       )}
 
       {t.duplicate && (
-        <div className="sheet-bg" onClick={t.clearDuplicate}>
-          <div className="sheet" role="dialog" aria-label="Canción repetida" onClick={(e) => e.stopPropagation()}>
-            <h2>«{t.duplicate.title}» ya está en la cola</h2>
-            <p className="soft" style={{ margin: 0 }}>
-              La va a cantar {t.duplicate.singers.join(" y ")}. ¿Quieres cantarla a dúo?
-            </p>
-            <button
-              className="btn btn-primary"
-              onClick={() => {
-                send({ type: "joinDuo", itemId: t.duplicate!.itemId });
-                t.clearDuplicate();
-                setTab("queue");
-              }}
-            >
-              Cantar a dúo
-            </button>
-            <button className="btn btn-ghost" onClick={t.clearDuplicate}>
-              No, gracias
-            </button>
-          </div>
-        </div>
+        <DuplicateSheet dup={t.duplicate} room={room} send={send} onClose={t.clearDuplicate} onDone={() => setTab("queue")} />
       )}
       <Toast msg={toast} />
       <Toast msg={t.lastError && t.lastError.code !== "too_fast" ? t.lastError : null} kind="err" />
@@ -139,176 +178,269 @@ function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
   );
 }
 
-const names = (room: RoomView, ids: string[]) => ids.map((id) => room.players.find((p) => p.id === id)?.name ?? "?").join(" y ");
-
-function YourTurn({ deadline, offset, song, onReady }: { deadline: number; offset: number; song: Song; onReady: () => void }) {
-  const now = useNow(250);
-  const left = Math.max(0, Math.ceil((deadline - now - offset) / 1000));
-  useEffect(() => void navigator.vibrate?.([200, 100, 200]), []);
-  return (
-    <div className="card turn col" role="alert">
-      <h1>¡Te toca!</h1>
-      <span className="soft">
-        {song.title} · {song.artist}
-      </span>
-      <button className="btn btn-primary big" onClick={onReady} data-testid="ready">
-        ¡Estoy listo! ({left})
-      </button>
-      <span className="muted" style={{ fontSize: 13 }}>
-        Si no respondes, tu canción baja un puesto.
-      </span>
-    </div>
-  );
-}
-
-function NowPlaying({
+/** «¡Te toca, Pablo!»: listo, un momento o pasar el turno. */
+function YourTurn({
   room,
   item,
-  canControl,
-  paused,
+  deadline,
+  offset,
   send,
 }: {
   room: RoomView;
   item: QueueItem;
-  canControl: boolean;
-  paused: boolean;
-  send: Taki["client"]["send"];
+  deadline: number;
+  offset: number;
+  send: Send;
 }) {
+  const now = useNow(250);
+  const left = Math.max(0, Math.ceil((deadline - now - offset) / 1000));
+  const me = room.players.find((p) => item.singers.includes(p.id));
+  const nextOther = room.queue.find((q) => q.id !== item.id && !q.singers.some((s) => item.singers.includes(s)));
+  useEffect(() => void navigator.vibrate?.([200, 100, 200]), []);
   return (
-    <div className="card col" data-testid="now-playing">
-      <span className="muted" style={{ fontSize: 13 }}>
-        {paused ? "EN PAUSA" : "SONANDO"}
+    <div className="turn col" role="alert" data-testid="your-turn">
+      <span className="eyebrow">Sala {room.code}</span>
+      <h1>¡Te toca{item.singers.length === 1 && me ? `, ${me.name}` : ""}!</h1>
+      <span className="soft">
+        {item.song.title} · {item.song.artist}
       </span>
-      <b className="ellipsis">{item.song.title}</b>
-      <span className="soft">{names(room, item.singers)}</span>
-      {canControl && (
-        <div className="row">
-          <button className="btn grow" onClick={() => send({ type: paused ? "resume" : "pause" })}>
-            {paused ? "Seguir" : "Pausar"}
-          </button>
-          <button className="btn btn-danger" onClick={() => confirm("¿Saltar esta canción?") && send({ type: "skip" })}>
-            Saltar
-          </button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function AddSong({ send }: { send: Taki["client"]["send"] }) {
-  const [url, setUrl] = useState("");
-  const [q, setQ] = useState("");
-  const [songs, setSongs] = useState<Song[]>([]);
-  useEffect(() => {
-    const t = setTimeout(
-      () =>
-        getJson<{ songs: Song[] }>(`/api/library/search?q=${encodeURIComponent(q)}`)
-          .then((r) => setSongs(r.songs))
-          .catch(() => {}),
-      200,
-    );
-    return () => clearTimeout(t);
-  }, [q]);
-  return (
-    <div className="col">
-      <form
-        className="card col"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (url.trim()) {
-            send({ type: "addSong", url: url.trim() });
-            setUrl("");
-          }
-        }}
-      >
-        <b>Pega un link de YouTube</b>
-        <input
-          className="field"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://youtu.be/…"
-          inputMode="url"
-          name="url"
-          autoComplete="off"
-        />
-        <button className="btn btn-primary" disabled={!url.trim()}>
-          Agregar a la cola
-        </button>
-        <span className="muted" style={{ fontSize: 13 }}>
-          En YouTube toca «Compartir» → «Copiar enlace» y pégalo aquí.
+      {item.singers.length > 1 && (
+        <span className="muted">
+          {item.battle ? "Batalla" : "Dúo"} con{" "}
+          {namesOf(
+            room,
+            item.singers.filter((s) => s !== me?.id),
+          )}
         </span>
-      </form>
-      <div className="card col">
-        <b>Ya cantadas en esta compu</b>
-        <input className="field" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Busca por canción o artista" name="search" />
-        {songs.length === 0 && <span className="muted">{q ? "No hay resultados." : "Aquí aparecen las canciones que ya se bajaron."}</span>}
-        {songs.map((s) => (
-          <div className="row" key={s.id}>
-            <div className="grow">
-              <div className="ellipsis">
-                <b>{s.title}</b>
-              </div>
-              <div className="muted ellipsis" style={{ fontSize: 14 }}>
-                {s.artist} · {fmtTime(s.durationS)}
-                {s.syncedLyrics ? "" : " · sin letra sincronizada"}
-              </div>
-            </div>
-            <button className="btn btn-sm" onClick={() => send({ type: "addFromLibrary", songId: s.id })}>
-              Agregar
-            </button>
-          </div>
-        ))}
+      )}
+      <div className="countdown">
+        <b>{left}</b>
+        <span>segundos</span>
+      </div>
+      <p className="muted" style={{ margin: 0, textAlign: "center" }}>
+        Si no respondes, bajas un puesto{nextOther ? ` y entra ${namesOf(room, nextOther.singers)}` : ""}. No pierdes tu turno.
+      </p>
+      <button className="btn btn-primary big" onClick={() => send({ type: "ready" })} data-testid="ready">
+        ¡Estoy listo!
+      </button>
+      <div className="row">
+        <button className="btn grow" onClick={() => send({ type: "postpone" })}>
+          Dame un momento
+        </button>
+        <button className="btn btn-ghost grow" onClick={() => send({ type: "passTurn" })}>
+          Pasar mi turno
+        </button>
       </div>
     </div>
   );
 }
 
+/** «¿Cómo va?»: reacciones grandes con el conteo propio, y el voto secreto. */
+function ReactScreen({ room, item, t, meId, isHost }: { room: RoomView; item: QueueItem; t: Taki; meId: string; isHost: boolean }) {
+  const send = t.client.send.bind(t.client);
+  const [cool, setCool] = useState(false);
+  const [mine, setMine] = useState<Record<ReactionKind, number>>({ fire: 0, clap: 0, dale: 0, boo: 0 });
+  const [last, setLast] = useState("");
+  const now = useNow(1000);
+  useEffect(() => setMine({ fire: 0, clap: 0, dale: 0, boo: 0 }), [item.id]);
+  const who = namesOf(room, item.singers);
+  const msgs: Record<ReactionKind, string> = {
+    fire: `¡Fuego para ${who}!`,
+    clap: "Aplausos enviados",
+    dale: "¡Dale, que sí pueden!",
+    boo: "Buh enviado… la tribuna no perdona",
+  };
+  const react = (kind: ReactionKind) => {
+    if (cool) return;
+    send({ type: "react", kind });
+    navigator.vibrate?.(30);
+    setMine((m) => ({ ...m, [kind]: m[kind] + 1 }));
+    setLast(msgs[kind]);
+    setCool(true);
+    setTimeout(() => setCool(false), 1000);
+  };
+  const tooFast = t.lastError?.code === "too_fast" && Date.now() - t.lastError.at < 1200;
+  const pos = room.position
+    ? room.position.posMs + (room.phase.phase === "playing" && !room.phase.paused ? now + t.clockOffset - room.position.at : 0)
+    : null;
+  return (
+    <div className="col" data-testid="now-playing">
+      <div className="row" style={{ gap: 10 }}>
+        <span className="row" style={{ gap: 0 }}>
+          {item.singers.map((s, i) => {
+            const p = room.players.find((x) => x.id === s);
+            return (
+              <span key={s} style={{ marginLeft: i ? -10 : 0 }}>
+                <Avatar name={p?.name ?? "?"} color={p?.color} size={40} />
+              </span>
+            );
+          })}
+        </span>
+        <div className="col grow" style={{ gap: 0, minWidth: 0 }}>
+          <span className="muted" style={{ fontSize: 13 }}>
+            {room.phase.phase === "playing" && room.phase.paused
+              ? "En pausa"
+              : item.singers.length > 1
+                ? "Están cantando"
+                : "Está cantando"}
+            {pos != null && ` · ${fmtTime(pos / 1000)} de ${fmtTime(item.song.durationS)}`}
+          </span>
+          <b className="ellipsis">{who}</b>
+          <span className="soft ellipsis" style={{ fontSize: 14 }}>
+            {item.song.title}
+          </span>
+        </div>
+      </div>
+      {isHost && room.phase.phase === "playing" && (
+        <div className="row">
+          <button
+            className="btn grow"
+            onClick={() => send({ type: room.phase.phase === "playing" && room.phase.paused ? "resume" : "pause" })}
+          >
+            {room.phase.paused ? "Seguir" : "Pausar"}
+          </button>
+          <button className="btn btn-danger grow" onClick={() => confirm("¿Saltar esta canción?") && send({ type: "skip" })}>
+            Saltar
+          </button>
+        </div>
+      )}
+      <h2 style={{ margin: "8px 0 0" }}>¿Cómo va?</h2>
+      <span className="muted" style={{ fontSize: 14 }}>
+        {tooFast ? "Espera un segundo" : "Toca cuantas veces quieras. Sale en la TV al instante."}
+      </span>
+      <div className="react-grid" data-testid="react-bar">
+        {REACTIONS.map((r) => (
+          <button
+            key={r.kind}
+            className="react-big"
+            style={{ "--rc": r.color } as CSSProperties}
+            disabled={cool}
+            onClick={() => react(r.kind)}
+            aria-label={r.label}
+          >
+            <ReactionIcon kind={r.kind} size={40} />
+            <b>{r.label}</b>
+            <span className="muted">Llevas {mine[r.kind]}</span>
+          </button>
+        ))}
+      </div>
+      {last && (
+        <div className="chip" role="status" style={{ alignSelf: "center" }}>
+          {last}
+        </div>
+      )}
+      <span className="muted" style={{ fontSize: 13 }}>
+        En la TV salen <b>sin tu nombre</b>. Pero todo se cuenta: al final de la noche, <b>Los premios de la tribuna</b> revelan quién mandó
+        más buhs… y a quién.
+      </span>
+      {room.settings.scoring !== "voice" && !item.singers.includes(meId) && (
+        <VoteCard room={room} singers={item.singers} meId={meId} send={send} live />
+      )}
+    </div>
+  );
+}
+
+const STEPS: { stage: string; label: string }[] = [
+  { stage: "download", label: "Descargando audio" },
+  { stage: "lyrics", label: "Sincronizando la letra" },
+  { stage: "instrumental", label: "Separando la voz" },
+  { stage: "melody", label: "Sacando la melodía" },
+];
+
 function statusBadge(it: QueueItem) {
   const s = it.status;
   if (s.state === "ready") return <span className="st-badge ready">Lista</span>;
   if (s.state === "failed") return <span className="st-badge failed">{s.reason}</span>;
-  const label = { metadata: "Buscando…", download: `Bajando ${s.pct}%`, lyrics: "Buscando letra…", instrumental: "Quitando la voz…" }[
-    s.stage
-  ];
+  const label = {
+    metadata: "Buscando…",
+    download: `Bajando ${s.pct}%`,
+    lyrics: "Buscando letra…",
+    instrumental: "Quitando la voz…",
+    melody: "Sacando la melodía…",
+  }[s.stage];
   return <span className="st-badge">{label}</span>;
 }
 
-function Queue({ room, meId, isHost, send }: { room: RoomView; meId: string; isHost: boolean; send: Taki["client"]["send"] }) {
+/** «Preparando tu canción»: pasos con el que va ahora. */
+export function Preparing({ room, it }: { room: RoomView; it: QueueItem }) {
+  const s = it.status;
+  if (s.state !== "preparing") return null;
+  const at = STEPS.findIndex((x) => x.stage === s.stage);
+  return (
+    <section className="card col prep" aria-label="Preparando tu canción">
+      <b>{it.song.title}</b>
+      <span className="muted" style={{ fontSize: 14 }}>
+        {it.song.artist}
+        {it.singers.length > 1 && ` · dúo con ${namesOf(room, it.singers.slice(1))}`}
+      </span>
+      <ol className="steps-ph">
+        {STEPS.map((st, i) => (
+          <li key={st.stage} className={i < at ? "done" : i === at ? "active" : ""}>
+            <span className="ic" aria-hidden="true">
+              {i < at ? "✓" : i === at ? "" : ""}
+            </span>
+            {st.label}
+            {i === at && s.stage === "download" && <b style={{ marginLeft: "auto" }}>{s.pct}%</b>}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+function Queue({ room, meId, isHost, send }: { room: RoomView; meId: string; isHost: boolean; send: Send }) {
+  const [editGenre, setEditGenre] = useState<string | null>(null);
+  const playingId = room.phase.phase === "playing" || room.phase.phase === "upNext" ? room.phase.itemId : null;
+  const mine = room.queue.find((q) => q.singers.includes(meId) && q.status.state === "preparing");
   if (room.queue.length === 0) return <div className="card muted">La cola está vacía. ¡Agrega la primera!</div>;
-  const playingId = room.phase.phase === "lobby" ? null : room.phase.itemId;
   return (
     <div className="col" data-testid="phone-queue">
+      {mine && <Preparing room={room} it={mine} />}
+      <h2 style={{ margin: 0 }}>La cola</h2>
       {room.queue.map((it, i) => {
-        const mine = it.addedBy === meId;
+        const added = it.addedBy === meId;
         const singingIt = it.singers.includes(meId);
         const isCurrent = it.id === playingId;
         return (
-          <div className={`card q-item ${singingIt ? "mine" : ""}`} key={it.id}>
-            <span className="n">{i + 1}</span>
-            <div className="grow">
+          <div className={`card q-item ${singingIt ? "mine" : ""} ${isCurrent ? "now" : ""}`} key={it.id}>
+            <span className="n">{isCurrent ? "▶" : i + 1}</span>
+            <div className="grow" style={{ minWidth: 0 }}>
               <div className="row" style={{ gap: 8 }}>
                 <b className="grow ellipsis">{it.song.title}</b>
+                {(it.singers.length > 1 || it.battle) && <span className="st-badge duo">{it.battle ? "BATALLA" : "DÚO"}</span>}
                 {isCurrent ? <span className="st-badge ready">Ahora</span> : statusBadge(it)}
               </div>
               <div className="muted ellipsis" style={{ fontSize: 14 }}>
                 {it.song.artist}
+                {it.song.durationS > 0 && ` · ${fmtTime(it.song.durationS)}`}
               </div>
               <div className="row" style={{ gap: 10, fontSize: 14, marginTop: 4 }}>
                 {it.singers.map((s) => {
                   const p = room.players.find((x) => x.id === s);
                   return (
                     <span key={s} style={{ color: p?.color }}>
-                      {p?.name}
+                      {s === meId ? "Tú" : p?.name}
                     </span>
                   );
                 })}
                 {it.bumped && <span className="muted">· bajó un puesto</span>}
               </div>
+              {editGenre === it.id && <GenrePicker song={it.song} send={send} onDone={() => setEditGenre(null)} />}
+              {(added || singingIt || isHost) && it.status.state === "ready" && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  style={{ marginTop: 4 }}
+                  onClick={() => setEditGenre(editGenre === it.id ? null : it.id)}
+                >
+                  Género: {themeOf(it.song.genre).name} ✎
+                </button>
+              )}
               {!isCurrent && (
                 <div className="q-actions">
                   {!singingIt && it.singers.length < 2 && it.status.state !== "failed" && (
                     <button className="btn btn-sm" onClick={() => send({ type: "joinDuo", itemId: it.id })}>
-                      Cantar a dúo
+                      {it.battle ? "Entrar a la batalla" : "Cantar a dúo"}
                     </button>
                   )}
                   {isHost && i > (playingId ? 1 : 0) && (
@@ -321,7 +453,7 @@ function Queue({ room, meId, isHost, send }: { room: RoomView; meId: string; isH
                       ↓
                     </button>
                   )}
-                  {(mine || isHost) && (
+                  {(added || isHost) && (
                     <button className="btn btn-sm btn-ghost" onClick={() => send({ type: "removeItem", itemId: it.id })}>
                       Quitar
                     </button>
@@ -336,62 +468,4 @@ function Queue({ room, meId, isHost, send }: { room: RoomView; meId: string; isH
   );
 }
 
-function RoomTab({ room, meId, send }: { room: RoomView; meId: string; send: Taki["client"]["send"] }) {
-  return (
-    <div className="col">
-      <div className="card col">
-        <b>En la sala</b>
-        {room.players.map((p) => (
-          <div className="row" key={p.id}>
-            <i className="dot" style={{ color: p.color, width: 10, height: 10 }} />
-            <span className="grow">
-              {p.name}
-              {!p.connected && <span className="muted"> · desconectado</span>}
-            </span>
-            {p.id !== meId && (
-              <button
-                className="btn btn-sm btn-ghost"
-                onClick={() => confirm(`¿Pasarle el control a ${p.name}?`) && send({ type: "transferHost", to: p.id })}
-              >
-                Hacer anfitrión
-              </button>
-            )}
-          </div>
-        ))}
-      </div>
-      <a className="btn btn-ghost" href="/debug">
-        Debug y logs
-      </a>
-    </div>
-  );
-}
-
-function ReactBar({ target, send, error }: { target: string; send: Taki["client"]["send"]; error: Taki["lastError"] }) {
-  const [cool, setCool] = useState(false);
-  const react = (kind: ReactionKind) => {
-    if (cool) return;
-    send({ type: "react", kind });
-    navigator.vibrate?.(30);
-    setCool(true);
-    setTimeout(() => setCool(false), 1000);
-  };
-  const tooFast = error?.code === "too_fast" && Date.now() - error.at < 1200;
-  return (
-    <div className="react-bar" data-testid="react-bar">
-      <span className="react-hint">{tooFast ? "Espera un segundo" : `Reacciona a ${target}`}</span>
-      {REACTIONS.map((r) => (
-        <button
-          key={r.kind}
-          className="react-btn"
-          style={{ color: r.color }}
-          disabled={cool}
-          onClick={() => react(r.kind)}
-          aria-label={r.label}
-        >
-          <ReactionIcon kind={r.kind} size={30} />
-          <span style={{ color: "var(--ink)" }}>{r.label}</span>
-        </button>
-      ))}
-    </div>
-  );
-}
+export const songMeta = (s: Song) => `${s.artist} · ${fmtTime(s.durationS)}`;

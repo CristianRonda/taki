@@ -2,9 +2,11 @@ import { playerColors } from "@taki/design-tokens";
 import type { Gender, RoomView } from "@taki/protocol";
 import { useEffect, useState } from "react";
 import { getJson } from "../lib/api";
+import { fmtPoints } from "../lib/night";
+import { Avatar } from "../ui/bits";
 import { Logo } from "../ui/common";
 
-type Known = { name: string; color: string; gender: Gender; times: number };
+type Known = { name: string; color: string; gender: Gender; times: number; songs: number; bestVoice: number | null };
 
 /** Entrar a la sala: nombre (con sugerencias de noches anteriores), color y avatar. */
 export function Join({
@@ -22,6 +24,16 @@ export function Join({
   const [color, setColor] = useState<string>(localStorage.getItem("taki.lastColor") ?? firstFree);
   const [gender, setGender] = useState<Gender>((localStorage.getItem("taki.lastGender") as Gender) ?? "f");
   const [known, setKnown] = useState<Known[]>([]);
+  // «¡Hola de nuevo!»: este celular ya entró antes con un nombre.
+  const [back, setBack] = useState<Known | null>(null);
+  const [form, setForm] = useState(false);
+  useEffect(() => {
+    const last = localStorage.getItem("taki.lastName");
+    if (!last) return;
+    getJson<{ players: Known[] }>(`/api/players?q=${encodeURIComponent(last)}`)
+      .then((r) => setBack(r.players.find((k) => k.name.toLowerCase() === last.toLowerCase()) ?? null))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -45,6 +57,16 @@ export function Join({
     localStorage.setItem("taki.lastGender", gender);
     onJoin(name.trim(), color, gender);
   };
+
+  const enterAs = (k: Known) => {
+    const c = taken.has(k.color.toUpperCase()) ? firstFree : k.color;
+    localStorage.setItem("taki.lastName", k.name);
+    localStorage.setItem("taki.lastColor", c);
+    localStorage.setItem("taki.lastGender", k.gender);
+    onJoin(k.name, c, k.gender);
+  };
+
+  if (back && !form) return <Returning room={room} me={back} error={error} onEnter={enterAs} onNew={() => setForm(true)} />;
 
   return (
     <form className="ph" onSubmit={submit}>
@@ -127,5 +149,100 @@ export function Join({
         {room ? "Entrar" : "Conectando…"}
       </button>
     </form>
+  );
+}
+
+/** «¡Hola de nuevo! ¿Eres Vale?»: entrar con un toque o buscar otro nombre. */
+function Returning({
+  room,
+  me,
+  error,
+  onEnter,
+  onNew,
+}: {
+  room: RoomView | null;
+  me: Known;
+  error: string | null;
+  onEnter: (k: Known) => void;
+  onNew: () => void;
+}) {
+  const [q, setQ] = useState("");
+  const [list, setList] = useState<Known[]>([]);
+  useEffect(() => {
+    if (!q.trim()) return setList([]);
+    const t = setTimeout(() => {
+      getJson<{ players: Known[] }>(`/api/players?q=${encodeURIComponent(q.trim())}`)
+        .then((r) => setList(r.players))
+        .catch(() => {});
+    }, 200);
+    return () => clearTimeout(t);
+  }, [q]);
+  const inRoom = (n: string) => room?.players.some((p) => p.connected && p.name.toLowerCase() === n.toLowerCase());
+  const stats = [
+    me.songs ? `${me.songs} ${me.songs === 1 ? "canción" : "canciones"}` : null,
+    me.bestVoice ? `mejor voz ${fmtPoints(me.bestVoice)}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <div className="ph">
+      <div className="ph-head">
+        <Logo size={30} />
+        {room && (
+          <span className="chip" style={{ marginLeft: "auto" }}>
+            Sala <b>{room.code}</b>
+          </span>
+        )}
+      </div>
+      <h1>¡Hola de nuevo!</h1>
+      <section className="card col back-card" style={{ alignItems: "center", textAlign: "center" }}>
+        <Avatar name={me.name} color={me.color} size={84} glow />
+        <span className="muted">Este celular te recuerda</span>
+        <b style={{ fontSize: 26 }}>¿Eres {me.name}?</b>
+        {stats && <span className="soft">{stats}</span>}
+        <button className="btn btn-primary big" disabled={!room} onClick={() => onEnter(me)} data-testid="enter-as">
+          Sí, entrar como {me.name}
+        </button>
+      </section>
+      {error && (
+        <p role="alert" style={{ color: "var(--danger)", margin: 0 }}>
+          {error}
+        </p>
+      )}
+      <div className="col" style={{ gap: 8 }}>
+        <b>¿No eres {me.name}?</b>
+        <label className="soft" htmlFor="who">
+          Busca tu nombre
+        </label>
+        <input id="who" className="field" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" placeholder="Tu nombre" />
+        {list.length > 0 && (
+          <ul className="who-list" role="listbox" aria-label="Personas que ya han venido">
+            {list.map((k) => {
+              const here = inRoom(k.name);
+              return (
+                <li key={k.name} role="option" aria-selected={false}>
+                  <button type="button" disabled={here || !room} onClick={() => onEnter(k)}>
+                    <Avatar name={k.name} color={k.color} size={36} />
+                    <span className="col grow" style={{ gap: 0, textAlign: "left" }}>
+                      <b>{k.name}</b>
+                      <span className="muted" style={{ fontSize: 13 }}>
+                        {k.songs ? `${k.songs} canciones` : `Vino ${k.times} ${k.times === 1 ? "vez" : "veces"}`}
+                      </span>
+                    </span>
+                    {here && <span style={{ color: "var(--gold)", fontSize: 13 }}>En la sala</span>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+      <button className="btn btn-ghost" onClick={onNew}>
+        Soy nuevo, crear mi perfil
+      </button>
+      <span className="muted" style={{ textAlign: "center", fontSize: 13 }}>
+        Tu color y tu historial se guardan para la próxima
+      </span>
+    </div>
   );
 }

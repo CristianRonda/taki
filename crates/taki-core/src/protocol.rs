@@ -1,6 +1,8 @@
 //! Mensajes del WebSocket `/ws`. Se exportan a TypeScript con `ts-rs`.
 
 use crate::model::*;
+use crate::room::RevealMode;
+use crate::score::{PitchFrame, VoiceLive};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -31,9 +33,24 @@ pub enum ClientMsg {
     },
     AddSong {
         url: String,
+        /// Cantarla a dúo con esta persona desde el principio.
+        #[serde(default)]
+        #[ts(optional)]
+        partner: Option<Id>,
+        /// Agregar aunque parezca repetida («No es la misma»).
+        #[serde(default)]
+        #[ts(optional)]
+        force: Option<bool>,
     },
     AddFromLibrary {
         song_id: String,
+        #[serde(default)]
+        #[ts(optional)]
+        partner: Option<Id>,
+        /// Agregar aunque ya esté en la cola («Cantarla yo después»).
+        #[serde(default)]
+        #[ts(optional)]
+        force: Option<bool>,
     },
     JoinDuo {
         item_id: Id,
@@ -47,9 +64,62 @@ pub enum ClientMsg {
     },
     StartNight,
     Ready,
+    /// «Dame un momento».
+    Postpone,
+    /// «Pasar mi turno».
+    PassTurn,
+    /// El anfitrión configura la noche.
+    Configure {
+        settings: NightSettings,
+    },
+    /// «Abrir la sala para todos».
+    OpenRoom,
+    /// Voto secreto (1–5 estrellas) para quien canta.
+    Vote {
+        singer: Id,
+        stars: u8,
+    },
+    /// Quien cantó decide ver sus votos (en la TV o solo en su celular).
+    Reveal {
+        mode: RevealMode,
+    },
+    StartAwards,
+    AwardVote {
+        nominee: String,
+    },
+    CloseAwards,
+    SetStage {
+        view: StageView,
+    },
+    SetCamera {
+        camera: Camera,
+    },
+    SetGuide {
+        level: GuideVoice,
+    },
+    /// La TV informa por dónde va el audio.
+    Position {
+        item_id: Id,
+        #[ts(type = "number")]
+        pos_ms: u64,
+    },
+    /// Notas que oyó el micrófono del celular de quien canta.
+    Voice {
+        frames: Vec<PitchFrame>,
+    },
+    /// El anfitrión corrige el género de una canción (`null`: tema Neón Taki).
+    SetGenre {
+        song_id: String,
+        genre: Option<String>,
+    },
     Pause,
     Resume,
     Skip,
+    /// La letra va desfasada: moverla `delta_ms` (negativo = que salga antes).
+    /// Quien canta, el anfitrión o la TV; queda guardado para esa canción.
+    NudgeLyrics {
+        delta_ms: i32,
+    },
     SongEnded {
         item_id: Id,
     },
@@ -77,6 +147,25 @@ pub struct ServerInfo {
     pub version: String,
     /// URL para que los celulares entren (IP de la compu en la red WiFi).
     pub join_url: String,
+    /// La misma por HTTPS (para usar el micrófono), si está disponible.
+    pub secure_join_url: Option<String>,
+    /// Quién fue anfitrión la última vez («La última vez mandó Ana»).
+    pub last_host: Option<String>,
+    /// Canciones listas en la biblioteca.
+    pub library_songs: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct LibraryMatch {
+    pub song_id: String,
+    pub title: String,
+    pub artist: String,
+    pub duration_s: u32,
+    pub plays: u32,
+    /// Mejor puntaje de voz y quién lo hizo.
+    pub record: Option<(u32, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -107,11 +196,34 @@ pub enum ServerMsg {
         kind: ReactionKind,
         to: Vec<Id>,
     },
-    /// La canción ya está en la cola: el celular ofrece cantarla a dúo.
+    /// Parece la misma canción que ya está en la cola o en la biblioteca.
     Duplicate {
-        item_id: Id,
         title: String,
+        artist: String,
+        /// El link que se pegó (para «No es la misma, prepararla de nuevo»).
+        url: Option<String>,
+        /// Turno en la cola con esa canción (para unirse a dúo).
+        item_id: Option<Id>,
         singers: Vec<String>,
+        /// Puesto en la cola (1 = la que suena o sigue).
+        position: Option<u32>,
+        /// La que ya está lista en la biblioteca.
+        library: Option<LibraryMatch>,
+    },
+    /// Solo a quien cantó: sus votos (eligió «Ver solo yo»).
+    MyVotes {
+        title: String,
+        votes: Vec<RevealedVote>,
+    },
+    /// Puntaje en vivo de alguien que canta con el micrófono.
+    Voice {
+        player: Id,
+        live: VoiceLive,
+    },
+    /// La letra de esa canción se movió: hay que volver a pedirla.
+    LyricsShifted {
+        song_id: String,
+        offset_ms: i32,
     },
     Toast {
         level: String,

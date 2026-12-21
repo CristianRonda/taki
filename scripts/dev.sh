@@ -34,11 +34,21 @@ echo "    Debug:       http://localhost:7777/debug"
 echo "    Web en vivo: http://localhost:5173/tv  (recarga al editar apps/web)"
 echo
 
-# Si el servidor se cae, avisar en vez de quedarse callado.
-FAILS=0
-while [ $FAILS -lt 3 ]; do
-  if curl -fs -m 3 http://localhost:7777/api/health >/dev/null 2>&1; then FAILS=0; else FAILS=$((FAILS + 1)); fi
+# Si el servidor se cae, avisar en vez de quedarse callado. Solo se corta si el
+# proceso murió de verdad: si está lento (la compu sin memoria, la IA separando
+# una voz), se avisa y se sigue esperando, sin matar la noche.
+SLOW=0
+while true; do
+  if ! pgrep -f "taki-server -- serve|target/debug/taki serve" >/dev/null; then
+    echo; echo "✗ El servidor de Taki se cerró. Corre: bash scripts/report.sh  y pégame el resultado."
+    exit 1
+  fi
+  if curl -fs -m 10 http://localhost:7777/api/health >/dev/null 2>&1; then
+    [ $SLOW -ge 3 ] && echo "✓ El servidor volvió a responder."
+    SLOW=0
+  else
+    SLOW=$((SLOW + 1))
+    [ $SLOW -eq 3 ] && echo "⚠ El servidor está tardando en responder (¿la compu está sin memoria?). Sigo esperando…"
+  fi
   sleep 3
 done
-echo; echo "✗ El servidor de Taki dejó de responder. Corre: bash scripts/report.sh  y pégame el resultado."
-exit 1

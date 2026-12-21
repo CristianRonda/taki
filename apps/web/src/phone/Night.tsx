@@ -1,0 +1,429 @@
+// Celular durante la noche: votar, ver tus calificaciones, cantar con el
+// micrófono y votar en Los Premios.
+import type { LyricLine, Phase, QueueItem, RoomView } from "@taki/protocol";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { getJson } from "../lib/api";
+import { log } from "../lib/logger";
+import { AWARD_LABEL, fmtPoints, fmtStars, nameOf, namesOf, playerOf } from "../lib/night";
+import { useMic } from "../lib/pitch";
+import { useNow, type Taki } from "../lib/useTaki";
+import { Avatar, Star, Stars } from "../ui/bits";
+import { partOf } from "../tv/TvSing";
+import type { Send } from "./PhoneApp";
+
+const CAPTIONS = ["", "Uy… ¿seguro?", "Le faltó", "Ahí vamos", "¡Bien cantado!", "¡Estrella total!"];
+
+/** Voto secreto de 1 a 5 estrellas para cada quien canta. */
+export function VoteCard({
+  room,
+  singers,
+  meId,
+  send,
+  live,
+}: {
+  room: RoomView;
+  singers: string[];
+  meId: string;
+  send: Send;
+  live?: boolean;
+}) {
+  const [picked, setPicked] = useState<Record<string, number>>({});
+  const [sent, setSent] = useState(false);
+  const voted = room.voted.includes(meId);
+  const targets = singers.filter((s) => s !== meId);
+  const ready = targets.every((s) => picked[s]);
+  return (
+    <section className="card col vote" data-testid="vote">
+      <span className="eyebrow muted">Voto secreto… por ahora</span>
+      {targets.map((s) => {
+        const p = playerOf(room, s);
+        const n = picked[s] ?? 0;
+        return (
+          <div key={s} className="col" style={{ gap: 6, alignItems: "center" }}>
+            <div className="row" style={{ alignSelf: "stretch" }}>
+              <Avatar name={p?.name ?? "?"} color={p?.color} size={40} />
+              <div className="col" style={{ gap: 0 }}>
+                <b style={{ fontSize: 20 }}>Califica a {p?.name}</b>
+                {live && (
+                  <span className="muted" style={{ fontSize: 13 }}>
+                    está cantando
+                  </span>
+                )}
+              </div>
+            </div>
+            <div className="star-pick" role="radiogroup" aria-label={`Estrellas para ${p?.name}`}>
+              {[1, 2, 3, 4, 5].map((i) => (
+                <button
+                  key={i}
+                  type="button"
+                  role="radio"
+                  aria-checked={n === i}
+                  aria-label={`${i} ${i === 1 ? "estrella" : "estrellas"}`}
+                  onClick={() => {
+                    setPicked((x) => ({ ...x, [s]: i }));
+                    setSent(false);
+                  }}
+                >
+                  <Star on={i <= n} size={44} />
+                </button>
+              ))}
+            </div>
+            <span className="soft" style={{ minHeight: 22 }}>
+              {CAPTIONS[n]}
+            </span>
+          </div>
+        );
+      })}
+      <span className="muted" style={{ fontSize: 13, textAlign: "center" }}>
+        Puedes cambiar tu voto hasta 10 segundos después de que termine la canción.
+      </span>
+      <button
+        className="btn btn-primary"
+        disabled={!ready}
+        onClick={() => {
+          for (const s of targets) send({ type: "vote", singer: s, stars: picked[s] });
+          setSent(true);
+          navigator.vibrate?.(20);
+        }}
+      >
+        {sent || voted ? "Cambiar voto" : "Enviar voto"}
+      </button>
+      {(sent || voted) && (
+        <span className="muted" style={{ textAlign: "center" }} role="status">
+          Voto enviado ✓ Nadie ve tu voto… a menos que {namesOf(room, targets)} decida revelarlo
+        </span>
+      )}
+    </section>
+  );
+}
+
+/** Después de la canción: votar (público) o ver tus calificaciones y decidir si revelar (quien cantó). */
+export function MyResults({
+  t,
+  room,
+  meId,
+  playedId,
+  votesClose,
+}: {
+  t: Taki;
+  room: RoomView;
+  meId: string;
+  playedId: string;
+  votesClose: number;
+}) {
+  const now = useNow(250) + t.clockOffset;
+  const send = t.client.send.bind(t.client);
+  const h = room.history.find((x) => x.id === playedId);
+  const [nope, setNope] = useState(false);
+  if (!h) return null;
+  const singer = h.singers.includes(meId);
+  const voting = now < votesClose;
+  if (!singer) {
+    if (voting && room.settings.scoring !== "voice") return <VoteCard room={room} singers={h.singers} meId={meId} send={send} />;
+    return (
+      <div className="card col" style={{ textAlign: "center" }}>
+        <b style={{ fontSize: 22 }}>¡Mira la TV!</b>
+        <span className="soft">Resultados de «{h.song.title}»</span>
+      </div>
+    );
+  }
+  const mine = h.scores.find((s) => s.player === meId);
+  const myVotes = t.myVotes && t.myVotes.title === h.song.title ? t.myVotes : null;
+  return (
+    <div className="col" data-testid="my-results">
+      <span className="eyebrow muted">Terminaste · {h.song.title}</span>
+      <h1 style={{ margin: 0 }}>{voting ? "Esperando los votos…" : "Tus dos calificaciones"}</h1>
+      {voting ? (
+        <div className="card col" style={{ alignItems: "center" }}>
+          <b style={{ fontSize: 48 }}>{Math.ceil((votesClose - now) / 1000)}</b>
+          <span className="soft">El público está votando en secreto</span>
+        </div>
+      ) : (
+        <div className="two-scores">
+          <div className="card col">
+            <span className="eyebrow muted">Tu voz</span>
+            <b className="big-num">{mine?.voice ? fmtPoints(mine.voice.points) : "—"}</b>
+            <span className="muted" style={{ fontSize: 13 }}>
+              {mine?.voice ? `Afinación ${mine.voice.tuning}% · ritmo ${mine.voice.rhythm}%` : "Sin micrófono esta vez"}
+            </span>
+          </div>
+          <div className="card col">
+            <span className="eyebrow muted">Público</span>
+            <b className="big-num">{mine?.public != null ? `${fmtStars(mine.public)}★` : "—"}</b>
+            <span className="muted" style={{ fontSize: 13 }}>
+              {mine?.votes ? `${mine.votes} ${mine.votes === 1 ? "voto secreto" : "votos secretos"}` : "Nadie votó"}
+            </span>
+          </div>
+        </div>
+      )}
+      {mine?.bestMoment && <span className="chip">Mejor momento: {mine.bestMoment}</span>}
+      {myVotes && (
+        <section className="card col">
+          <b>Quién votó por ti</b>
+          {myVotes.votes.map((v) => (
+            <div className="row" key={v.voter}>
+              <Avatar name={nameOf(room, v.voter)} color={playerOf(room, v.voter)?.color} size={30} />
+              <span className="grow">{nameOf(room, v.voter)}</span>
+              <Stars n={v.stars} size={18} />
+            </div>
+          ))}
+        </section>
+      )}
+      {!voting && !!mine?.votes && !nope && !myVotes && (
+        <section className="card col">
+          <h2 style={{ margin: 0 }}>¿Quieres saber quién votó por ti?</h2>
+          <button className="btn btn-primary" onClick={() => send({ type: "reveal", mode: "tv" })} data-testid="reveal-tv">
+            Revelar en la TV
+          </button>
+          <button className="btn" onClick={() => send({ type: "reveal", mode: "me" })}>
+            Ver solo yo
+          </button>
+          <button className="btn btn-ghost" onClick={() => setNope(true)}>
+            Mejor no saber
+          </button>
+        </section>
+      )}
+    </div>
+  );
+}
+
+const HINTS: Record<string, string> = {
+  silent: "Te escucho",
+  up: "Sube un poco",
+  down: "Baja un poco",
+  good: "¡Bien!",
+  perfect: "¡Perfecto!",
+};
+
+/** Corrige a mano el desfase de la letra de lo que suena (queda guardado para esa canción). */
+export function LyricsNudge({ t, songId }: { t: Taki; songId: string }) {
+  const shift = t.lyricsShift?.songId === songId ? t.lyricsShift.offsetMs : null;
+  const nudge = (deltaMs: number) => t.client.send({ type: "nudgeLyrics", deltaMs });
+  return (
+    <div className="col" style={{ gap: 6 }} data-testid="lyrics-nudge">
+      <span className="muted" style={{ fontSize: 13 }}>
+        ¿La letra no va con la música?
+        {shift != null && ` · corrida ${shift > 0 ? "+" : ""}${(shift / 1000).toLocaleString("es", { maximumFractionDigits: 2 })} s`}
+      </span>
+      <div className="row">
+        <button className="btn btn-sm grow" onClick={() => nudge(-250)}>
+          La letra va tarde
+        </button>
+        <button className="btn btn-sm grow" onClick={() => nudge(250)}>
+          La letra va antes
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Cantando con el micrófono del celular: puntaje, combo, pista de tono y la letra. */
+export function MicScreen({ t, room, item, meId, paused }: { t: Taki; room: RoomView; item: QueueItem; meId: string; paused: boolean }) {
+  const send = t.client.send.bind(t.client);
+  const [lines, setLines] = useState<LyricLine[]>([]);
+  const now = useNow(200);
+  useEffect(() => {
+    getJson<{ lyrics: LyricLine[] }>(`/api/songs/${item.song.id}`)
+      .then((d) => setLines(d.lyrics))
+      .catch(() => {});
+  }, [item.song.id, t.lyricsShift?.songId === item.song.id && t.lyricsShift.at]);
+  const pos = room.position;
+  const songMs = () => (pos ? pos.posMs + (paused ? 0 : Date.now() + t.clockOffset - pos.at) : null);
+  const scoring = room.settings.scoring !== "public";
+  const mic = useMic(scoring && !paused, songMs, (frames) => send({ type: "voice", frames }));
+  const live = t.voice[meId];
+  const ms = songMs() ?? 0;
+  void now;
+  const idx = lines.findLastIndex((l) => l.tMs <= ms);
+  const n = item.singers.length;
+  const myPart = item.singers.indexOf(meId) === 1 ? "b" : "a";
+  const part = partOf(idx, n, item.battle);
+  const next = partOf(idx + 1, n, item.battle);
+  const other = item.singers.find((s) => s !== meId);
+  const mineNow = n < 2 || part === "both" || part === myPart;
+  const guideLabel = { off: "sin voz", low: "baja", high: "alta" }[room.guide];
+  const nextGuide = room.guide === "off" ? "low" : room.guide === "low" ? "high" : "off";
+  const secure = t.info?.secureJoinUrl && t.me ? `${t.info.secureJoinUrl}&t=${encodeURIComponent(t.me.token)}` : null;
+  const lineFor = useMemo(() => {
+    if (n < 2) return null;
+    const who = (p: string) => (p === "both" ? "juntos" : p === myPart ? "tú" : nameOf(room, other ?? ""));
+    return `Ahora: ${who(part)} · después ${who(next)}`;
+  }, [n, part, next, myPart, other, room]);
+  return (
+    <div className="col mic" data-testid="mic">
+      <span className="eyebrow muted">
+        Estás cantando · {item.song.title}
+        {paused ? " · en pausa" : ""}
+      </span>
+      {scoring && (
+        <div className="mic-score">
+          <b className="big-num" style={{ color: "var(--me)" }} data-testid="my-voice">
+            {live ? fmtPoints(live.points) : "0"}
+          </b>
+          {live && live.combo > 1 && (
+            <span className="combo">
+              ×{live.combo}
+              <small>combo</small>
+            </span>
+          )}
+        </div>
+      )}
+      {scoring && mic.state === "on" && (
+        <div className={`mic-hint ${live?.hint ?? "silent"}`}>
+          {HINTS[live?.hint ?? "silent"]}
+          {live && live.gained > 0 && ` +${live.gained}`}
+        </div>
+      )}
+      {scoring && mic.state === "on" && (
+        <div className="row" style={{ gap: 10 }}>
+          <span className="muted" style={{ fontSize: 13 }}>
+            Volumen
+          </span>
+          <div className="bar grow">
+            <i style={{ width: `${mic.level * 100}%`, background: "var(--me)" }} />
+          </div>
+          <span className="muted" style={{ fontSize: 13 }}>
+            {mic.level < 0.08 ? "Muy bajo" : mic.level > 0.85 ? "Muy alto" : "Bien"}
+          </span>
+        </div>
+      )}
+      {scoring && mic.state === "asking" && <div className="card muted">Dale permiso al micrófono para que cuente tu voz…</div>}
+      {scoring && mic.state === "denied" && (
+        <div className="card col">
+          <b>No hay permiso para el micrófono</b>
+          <span className="soft">
+            Puedes cantar igual: solo cuenta el voto del público. Para el puntaje de voz, permite el micrófono en el navegador.
+          </span>
+        </div>
+      )}
+      {scoring && mic.state === "insecure" && (
+        <div className="card col">
+          <b>Para el puntaje de voz, abre el modo micrófono</b>
+          <span className="soft">
+            El navegador solo deja usar el micrófono en una conexión segura. Si dice «La conexión no es privada», toca «Avanzado» →
+            «Continuar».
+          </span>
+          {secure ? (
+            <a className="btn btn-primary" href={secure} onClick={() => log("info", "Abriendo el modo micrófono (HTTPS)")}>
+              Abrir con micrófono
+            </a>
+          ) : (
+            <span className="muted">Esta compu no pudo abrir la conexión segura: mira el Doctor en la TV.</span>
+          )}
+        </div>
+      )}
+      <section className={`mic-lyrics ${mineNow ? "mine" : ""}`}>
+        <p className="now" data-testid="mic-lyric">
+          {idx < 0 ? "♪ ♪ ♪" : lines[idx]?.text || "♪"}
+        </p>
+        <p className="next">{lines[idx + 1]?.text ?? ""}</p>
+        {lineFor && (
+          <span className="muted" style={{ fontSize: 13 }}>
+            {lineFor}
+          </span>
+        )}
+      </section>
+      <div className="row">
+        <button className="btn grow" onClick={() => send({ type: "setGuide", level: nextGuide })}>
+          Voz guía: {guideLabel}
+        </button>
+        <button className="btn grow" onClick={() => send({ type: paused ? "resume" : "pause" })}>
+          {paused ? "Seguir" : "Pausar"}
+        </button>
+      </div>
+      <LyricsNudge t={t} songId={item.song.id} />
+      <button className="btn btn-ghost btn-sm" onClick={() => confirm("¿Saltar esta canción?") && send({ type: "skip" })}>
+        Saltar mi canción
+      </button>
+    </div>
+  );
+}
+
+type AwardsPhase = Extract<Phase, { phase: "awards" }>;
+
+/** Los Premios en el celular: votar por la categoría y, si ganaste, revelar quién votó. */
+export function AwardsScreen({
+  room,
+  phase,
+  meId,
+  send,
+  isHost,
+}: {
+  room: RoomView;
+  phase: AwardsPhase;
+  meId: string;
+  send: Send;
+  isHost: boolean;
+}) {
+  const [pick, setPick] = useState<string | null>(null);
+  useEffect(() => setPick(null), [phase.category]);
+  const voted = room.voted.includes(meId);
+  const winner = phase.stage === "winner" ? phase.given[phase.given.length - 1]?.winner : null;
+  const iWon = !!winner?.players.includes(meId);
+  return (
+    <div className="col" data-testid="awards-vote" style={{ "--accent": "var(--gold)" } as CSSProperties}>
+      <span className="eyebrow">
+        Los premios de la noche · {phase.index} de {phase.total}
+      </span>
+      <h1 style={{ margin: 0 }}>{AWARD_LABEL[phase.category]}</h1>
+      {phase.stage === "voting" ? (
+        <>
+          <span className="soft">
+            {voted ? "Ya votaste. Puedes cambiarlo mientras dure la votación." : "¿Quién se lo merece? Toca para votar."}
+          </span>
+          <div className="col" style={{ gap: 8 }}>
+            {phase.nominees.map((n) => {
+              const me = n.players.includes(meId);
+              return (
+                <button
+                  key={n.key}
+                  type="button"
+                  className={`nominee-btn ${pick === n.key ? "on" : ""}`}
+                  disabled={me}
+                  onClick={() => {
+                    setPick(n.key);
+                    send({ type: "awardVote", nominee: n.key });
+                  }}
+                >
+                  <span className="row" style={{ gap: 0 }}>
+                    {n.players.map((id, i) => (
+                      <span key={id} style={{ marginLeft: i ? -10 : 0 }}>
+                        <Avatar name={nameOf(room, id)} color={playerOf(room, id)?.color} size={40} />
+                      </span>
+                    ))}
+                  </span>
+                  <b className="grow" style={{ textAlign: "left" }}>
+                    {namesOf(room, n.players)}
+                  </b>
+                  {me ? <span className="muted">tú</span> : pick === n.key ? <span style={{ color: "var(--gold)" }}>✓ Tu voto</span> : null}
+                </button>
+              );
+            })}
+            {phase.nominees.length === 0 && <span className="muted">No hay nominados en esta categoría.</span>}
+          </div>
+        </>
+      ) : iWon ? (
+        <section className="card col" style={{ alignItems: "center", textAlign: "center" }}>
+          <b style={{ fontSize: 26, color: "var(--gold)" }}>¡Ganaste!</b>
+          <span className="soft">¿Quieres saber quién votó por ti?</span>
+          <button className="btn btn-primary" onClick={() => send({ type: "reveal", mode: "tv" })}>
+            Revelar en la TV
+          </button>
+          <button className="btn" onClick={() => send({ type: "reveal", mode: "me" })}>
+            Ver solo yo
+          </button>
+        </section>
+      ) : (
+        <div className="card col" style={{ textAlign: "center" }}>
+          <b style={{ fontSize: 20 }}>{winner ? `Ganó ${namesOf(room, winner.players)}` : "Nadie votó en esta categoría"}</b>
+          <span className="soft">¡Mira la TV!</span>
+        </div>
+      )}
+      {isHost && (
+        <button className="btn btn-ghost" onClick={() => send({ type: "closeAwards" })}>
+          Cerrar Los Premios
+        </button>
+      )}
+    </div>
+  );
+}

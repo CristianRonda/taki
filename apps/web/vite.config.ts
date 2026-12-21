@@ -14,5 +14,6 @@ export default defineConfig({
       "/ws": { target: target.replace("http", "ws"), ws: true },
     },
   },
-  build: { sourcemap: true, target: "es2020" },
+  // El escenario 3D (three.js) va en su propio archivo y solo se baja al usarlo.
+  build: { sourcemap: true, target: "es2020", chunkSizeWarningLimit: 600 },
 });

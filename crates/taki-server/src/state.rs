@@ -32,7 +32,14 @@ pub struct AppState {
     pub doctor: RwLock<Option<DoctorReport>>,
     pub started: Instant,
     port: AtomicU16,
+    /// Puerto HTTPS (para el micrófono de los celulares), si se pudo abrir.
+    https_port: AtomicU16,
     host_gone_since: Mutex<Option<u64>>,
+    /// Canciones de la noche ya guardadas en la biblioteca (récords y estadísticas).
+    persisted: Mutex<std::collections::HashSet<String>>,
+    last_host: Mutex<Option<String>>,
+    /// Canción cuya melodía de referencia se está cargando.
+    loading_ref: Mutex<Option<String>>,
 }
 
 pub fn now_ms() -> u64 {
@@ -43,19 +50,24 @@ impl AppState {
     pub async fn new(cfg: Config) -> anyhow::Result<Arc<Self>> {
         let http =
             reqwest::Client::builder().user_agent(concat!("Taki/", env!("CARGO_PKG_VERSION"))).timeout(Duration::from_secs(20)).build()?;
-        let library = Arc::new(Library::open(&cfg.paths.db())?);
+        std::fs::create_dir_all(cfg.songs_dir())?;
+        let library = Arc::new(Library::open(&cfg.db_path())?);
         let source: Arc<dyn taki_media::MediaSource> = if cfg.demo {
             let delay = std::env::var("TAKI_DEMO_DELAY_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(1500);
             Arc::new(DemoSource { delay_ms: delay })
         } else {
             Arc::new(YoutubeSource::new(cfg.paths.clone(), http.clone()))
         };
-        let pipeline = Arc::new(Pipeline { library: library.clone(), source, songs_dir: cfg.paths.songs() });
+        let pipeline = Arc::new(Pipeline { library: library.clone(), source, songs_dir: cfg.songs_dir() });
         let code = std::env::var("TAKI_ROOM_CODE").unwrap_or_else(|_| taki_core::room::random_code());
         tracing::info!(code, songs = library.count_songs().unwrap_or(0), "sala creada");
         let (tx, _) = broadcast::channel(256);
         Ok(Arc::new(Self {
             port: AtomicU16::new(cfg.port),
+            https_port: AtomicU16::new(0),
+            last_host: Mutex::new(library.setting("last_host").ok().flatten()),
+            persisted: Mutex::new(Default::default()),
+            loading_ref: Mutex::new(None),
             cfg,
             room: Mutex::new(Room::new(code)),
             tx,
@@ -79,14 +91,34 @@ impl AppState {
         self.port.load(Ordering::Relaxed)
     }
 
+    pub fn set_https_port(&self, p: u16) {
+        self.https_port.store(p, Ordering::Relaxed);
+    }
+    pub fn https_port(&self) -> Option<u16> {
+        Some(self.https_port.load(Ordering::Relaxed)).filter(|p| *p != 0)
+    }
+
     pub fn info(&self) -> ServerInfo {
         let host = taki_doctor::public_host().unwrap_or_else(|| "localhost".into());
         let code = self.room().code().to_string();
-        ServerInfo { version: crate::VERSION.into(), join_url: format!("http://{host}:{}/join?r={code}", self.port()) }
+        ServerInfo {
+            version: crate::VERSION.into(),
+            join_url: format!("http://{host}:{}/join?r={code}", self.port()),
+            secure_join_url: self.https_port().map(|p| format!("https://{host}:{p}/join?r={code}")),
+            last_host: self.last_host.lock().unwrap().clone(),
+            library_songs: self.library.count_songs().unwrap_or(0) as u32,
+        }
     }
 
     pub fn doctor_ctx(&self, server_running: bool) -> DoctorCtx {
-        DoctorCtx { paths: self.cfg.paths.clone(), http: self.http.clone(), demo: self.cfg.demo, port: self.port(), server_running }
+        DoctorCtx {
+            paths: self.cfg.paths.clone(),
+            http: self.http.clone(),
+            demo: self.cfg.demo,
+            port: self.port(),
+            https_port: self.https_port(),
+            server_running,
+        }
     }
 
     pub async fn run_doctor(&self, server_running: bool) -> DoctorReport {
@@ -108,11 +140,187 @@ impl AppState {
     pub fn broadcast_room(&self) {
         let view = self.room().view(now_ms());
         self.send(Audience::All, &ServerMsg::Room { room: view });
+        self.persist();
+    }
+
+    /// Guarda en la biblioteca lo que vale la pena recordar para otra noche:
+    /// quién fue anfitrión, canciones cantadas, récords y estadísticas.
+    fn persist(&self) {
+        struct Done {
+            id: String,
+            song_id: String,
+            skipped: bool,
+            singers: Vec<(String, Option<u32>)>,
+        }
+        let (host, done) = {
+            let room = self.room();
+            let host = room.host_id().and_then(|h| room.player(h)).map(|p| p.name.clone());
+            let seen = self.persisted.lock().unwrap();
+            let done: Vec<Done> = room
+                .history()
+                .iter()
+                .filter(|h| (h.skipped || !h.scores.is_empty()) && !seen.contains(&h.id))
+                .map(|h| Done {
+                    id: h.id.clone(),
+                    song_id: h.song.id.clone(),
+                    skipped: h.skipped,
+                    singers: h
+                        .scores
+                        .iter()
+                        .filter_map(|s| Some((room.player(&s.player)?.name.clone(), s.voice.map(|v| v.points))))
+                        .collect(),
+                })
+                .collect();
+            (host, done)
+        };
+        if let Some(h) = host {
+            let mut last = self.last_host.lock().unwrap();
+            if last.as_deref() != Some(h.as_str()) {
+                if let Err(e) = self.library.set_setting("last_host", &h) {
+                    tracing::warn!(error = %format!("{e:#}"), "no se pudo guardar el último anfitrión");
+                }
+                *last = Some(h);
+            }
+        }
+        for d in done {
+            self.persisted.lock().unwrap().insert(d.id.clone());
+            if d.skipped {
+                continue;
+            }
+            let _ = self.library.mark_played(&d.song_id);
+            for (name, voice) in d.singers {
+                if let Err(e) = self.library.player_sang(&name, voice) {
+                    tracing::warn!(error = %format!("{e:#}"), "no se pudieron guardar las estadísticas del jugador");
+                }
+                if let Some(points) = voice {
+                    if self.library.record_score(&d.song_id, points, &name).unwrap_or(false) {
+                        tracing::info!(song = %d.song_id, player = %name, points, "¡récord nuevo de la canción!");
+                    }
+                }
+            }
+        }
+    }
+
+    /// La letra con el desfase ya aplicado. La primera vez lo calcula solo
+    /// comparando la letra con dónde hay voz en el audio (y lo guarda).
+    pub async fn lyrics_for(&self, s: &taki_media::library::StoredSong) -> Vec<taki_core::LyricLine> {
+        if !s.song.synced_lyrics || s.lyrics.is_empty() {
+            return s.lyrics.clone();
+        }
+        let offset = match self.library.lyrics_offset(&s.song.id) {
+            Ok(Some(ms)) => ms,
+            // Sin voz separada no se puede alinear bien: se deja como viene (y sin
+            // guardar, para calcularlo cuando llegue la separación).
+            Ok(None) if !self.pipeline.has_vocals(s) => 0,
+            Ok(None) => {
+                let ms = match self.pipeline.melody(s).await {
+                    Some(track) => taki_core::sync::estimate_offset(&track, &s.lyrics).unwrap_or(0),
+                    None => 0,
+                };
+                if ms != 0 {
+                    tracing::info!(id = %s.song.id, offset_ms = ms, "letra alineada sola con la voz del audio");
+                }
+                if let Err(e) = self.library.set_lyrics_offset(&s.song.id, ms) {
+                    tracing::warn!(id = %s.song.id, error = %format!("{e:#}"), "no se pudo guardar el desfase de la letra");
+                }
+                ms
+            }
+            Err(e) => {
+                tracing::warn!(id = %s.song.id, error = %format!("{e:#}"), "no se pudo leer el desfase de la letra");
+                0
+            }
+        };
+        taki_core::sync::shift(&s.lyrics, offset)
+    }
+
+    /// Canciones preparadas antes de instalar la separación con IA: se separan
+    /// de a una, en segundo plano. La que suena ahora se cambia en la próxima vuelta.
+    pub fn spawn_separate_library(self: &Arc<Self>) {
+        // Una sola tanda a la vez (al arrancar y después de instalar desde el Doctor).
+        static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        if self.cfg.demo || RUNNING.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let st = self.clone();
+        tokio::spawn(async move {
+            st.separate_library().await;
+            RUNNING.store(false, Ordering::SeqCst);
+        });
+    }
+
+    async fn separate_library(self: &Arc<Self>) {
+        // Se vuelve a mirar la biblioteca después de cada una: las canciones que
+        // se agregan mientras tanto también entran.
+        let mut failed = std::collections::HashSet::new();
+        loop {
+            let ids = match self.library.song_ids() {
+                Ok(ids) => ids,
+                Err(e) => return tracing::warn!(error = %format!("{e:#}"), "no se pudo leer la biblioteca para separar voces"),
+            };
+            let next = ids.into_iter().filter(|id| !failed.contains(id)).find_map(|id| {
+                let s = self.library.song(&id).ok().flatten()?;
+                (!self.pipeline.has_vocals(&s)).then_some(s)
+            });
+            let Some(s) = next else { return };
+            let id = s.song.id.clone();
+            match self.pipeline.separate_existing(&s).await {
+                Ok(Some(instr)) => {
+                    if let Err(e) = self.library.set_instrumental(&id, &instr) {
+                        tracing::warn!(id, error = %format!("{e:#}"), "no se pudo guardar la pista de la IA");
+                        failed.insert(id);
+                        continue;
+                    }
+                    // La melodía (de la voz) y el desfase de la letra se recalculan.
+                    if let Err(e) = self.library.reset_lyrics_offset(&id) {
+                        tracing::warn!(id, error = %format!("{e:#}"), "no se pudo reiniciar el desfase de la letra");
+                    }
+                    // La del filtro rápido ya no hace falta (si está sonando, el navegador ya la tiene abierta).
+                    if let Some(old) = s.instrumental.filter(|p| *p != instr) {
+                        let _ = std::fs::remove_file(old);
+                    }
+                    tracing::info!(id, title = %s.song.title, "voz separada con IA en segundo plano");
+                    if let Ok(Some(s)) = self.library.song(&id) {
+                        self.room().update_song(&s.song);
+                        self.broadcast_room();
+                    }
+                }
+                // No está instalada: nada que hacer.
+                Ok(None) => return,
+                Err(e) => {
+                    tracing::warn!(id, error = %format!("{e:#}"), "no se pudo separar la voz; queda con el filtro rápido");
+                    failed.insert(id);
+                }
+            }
+        }
+    }
+
+    /// Carga en la sala la melodía de referencia de la canción que suena.
+    fn ensure_reference(self: &Arc<Self>) {
+        let Some((item_id, song_id)) = self.room().needs_reference() else { return };
+        {
+            let mut l = self.loading_ref.lock().unwrap();
+            if l.as_deref() == Some(item_id.as_str()) {
+                return;
+            }
+            *l = Some(item_id.clone());
+        }
+        let st = self.clone();
+        tokio::spawn(async move {
+            let stored = match st.library.song(&song_id) {
+                Ok(Some(s)) => s,
+                _ => return,
+            };
+            let track = st.pipeline.melody(&stored).await.unwrap_or_default();
+            tracing::debug!(item = %item_id, notes = track.notes.len(), "melodía de referencia cargada");
+            let lyrics = st.lyrics_for(&stored).await;
+            st.room().load_reference(&item_id, track, lyrics);
+        });
     }
 
     /// Prepara la canción en segundo plano e informa el avance.
     pub fn spawn_prepare(self: &Arc<Self>, item_id: String, song: taki_core::Song) {
         let st = self.clone();
+        let song_id = song.id.clone();
         tokio::spawn(async move {
             let last = Mutex::new((None, Instant::now() - Duration::from_secs(1)));
             let on = |p: taki_media::Progress| {
@@ -123,19 +331,24 @@ impl AppState {
                 }
                 *l = (Some(p.stage), Instant::now());
                 drop(l);
-                st.room().set_status(&item_id, ItemStatus::Preparing { stage: p.stage, pct: p.pct }, now_ms());
+                st.room().set_status_for_song(&song_id, ItemStatus::Preparing { stage: p.stage, pct: p.pct }, now_ms());
                 st.broadcast_room();
             };
             let res = st.pipeline.prepare(&song, on).await;
             match res {
                 Ok(stored) => {
                     let mut room = st.room();
-                    room.set_song(&item_id, stored.song);
-                    room.set_status(&item_id, ItemStatus::Ready, now_ms());
+                    room.set_song(&item_id, stored.song.clone());
+                    // Si la misma canción está dos veces en la cola, también se actualiza.
+                    room.update_song(&stored.song);
+                    room.set_status_for_song(&stored.song.id, ItemStatus::Ready, now_ms());
+                    drop(room);
+                    // Ya se puede cantar; la IA mejora la pista después, sin hacer esperar.
+                    st.spawn_separate_library();
                 }
                 Err(e) => {
                     tracing::error!(item = %item_id, song = %song.id, error = %format!("{e:#}"), "no se pudo preparar la canción");
-                    st.room().set_status(&item_id, ItemStatus::Failed { reason: friendly(&e) }, now_ms());
+                    st.room().set_status_for_song(&song.id, ItemStatus::Failed { reason: friendly(&e) }, now_ms());
                 }
             }
             st.broadcast_room();
@@ -152,6 +365,7 @@ impl AppState {
                 let now = now_ms();
                 let mut changed = st.room().tick(now);
                 changed |= st.check_host(now);
+                st.ensure_reference();
                 if changed {
                     st.broadcast_room();
                 }

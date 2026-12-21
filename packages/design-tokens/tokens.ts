@@ -71,7 +71,17 @@ export const color = {
   "genre-regional-bg": "#2A1008",
   "genre-regional-1": "#D4A017",
   "genre-regional-2": "#8C1C13",
-  "genre-regional-3": "#2F6B3A"
+  "genre-regional-3": "#2F6B3A",
+  "rain": "#9FB4FF",
+  "cloud": "#6E6A85",
+  "spark": "#FFD08A",
+  "down": "#FF8A8A",
+  "avatar-cream": "#FFF1E2",
+  "avatar-hair": "#3B2420",
+  "avatar-ink": "#140F1E",
+  "avatar-blush": "#FF8FA8",
+  "avatar-mouth": "#4A1426",
+  "avatar-mic": "#C9C5E0"
 } as const;
 
 /** Colores de jugador, en orden (player-1 … player-6). */

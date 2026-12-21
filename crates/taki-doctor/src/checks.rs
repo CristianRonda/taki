@@ -189,9 +189,73 @@ pub fn later() -> Vec<Check> {
             "Si los celulares no cargan la página, permite «Taki» en el firewall cuando el sistema lo pregunte.",
         ));
     }
-    v.push(Check::new("mic", "Celular como micrófono", Status::Info, "Próxima versión (necesita certificado HTTPS en la red local)."));
-    v.push(Check::new("ai", "Voz separada con IA y puntaje", Status::Info, "Próxima versión (Demucs y detector de tono)."));
     v
+}
+
+/// Letra con IA cuando LRCLIB no la tiene: Groq (nube) o whisper.cpp (local).
+pub fn ai_lyrics(ctx: &DoctorCtx) -> Check {
+    let title = "Letras con IA";
+    if ctx.demo {
+        return Check::new("ai-lyrics", title, Status::Info, "Modo demo: letras incluidas");
+    }
+    if taki_media::transcribe::groq_key().is_some() {
+        return Check::new("ai-lyrics", title, Status::Ok, "Groq configurado: si LRCLIB no tiene la letra, la saca la IA en segundos.");
+    }
+    if taki_media::transcribe::LocalWhisper::find(&ctx.paths.bin()).is_some() {
+        return Check::new("ai-lyrics", title, Status::Ok, "whisper.cpp en esta compu (tarda un par de minutos por canción).");
+    }
+    Check::new(
+        "ai-lyrics",
+        title,
+        Status::Info,
+        "Sin IA: las canciones que no estén en LRCLIB salen sin letra. Pon una key gratis de Groq aquí abajo o instala whisper.cpp.",
+    )
+    .with_fix("install-whisper", "Instalar whisper.cpp")
+}
+
+/// Quitar la voz con IA: la pista sin voz sale limpia y la guía de tono sigue solo a la voz.
+pub fn separator(ctx: &DoctorCtx) -> Check {
+    let title = "Quitar la voz con IA";
+    if ctx.demo {
+        return Check::new("separator", title, Status::Info, "Modo demo: pistas incluidas");
+    }
+    if let Some(s) = taki_media::separate::Separator::find(&ctx.paths.bin()) {
+        return Check::new(
+            "separator",
+            title,
+            Status::Ok,
+            format!(
+                "Listo ({}). Las canciones quedan listas al toque y la IA les quita la voz en segundo plano (~1 min cada una).",
+                s.model()
+            ),
+        );
+    }
+    Check::new(
+        "separator",
+        title,
+        Status::Info,
+        "Sin IA la voz se quita con un filtro simple: suena robótica y se oye la voz de fondo. Instálala para que salga limpia (baja ~2 GB).",
+    )
+    .with_fix("install-separator", "Instalar separación de voz")
+}
+
+pub fn mic(ctx: &DoctorCtx) -> Check {
+    let title = "Celular como micrófono";
+    match ctx.https_port {
+        Some(p) => Check::new(
+            "mic",
+            title,
+            Status::Ok,
+            format!("Por HTTPS (puerto {p}). La primera vez el celular dice «La conexión no es privada»: toca «Avanzado» y «Continuar»."),
+        ),
+        None if ctx.server_running => Check::new(
+            "mic",
+            title,
+            Status::Warn,
+            "No se pudo abrir HTTPS: se puede cantar, pero sin puntaje de voz. Mira el detalle en Debug.",
+        ),
+        None => Check::new("mic", title, Status::Info, "Se activa cuando arranca el servidor."),
+    }
 }
 
 #[cfg(test)]

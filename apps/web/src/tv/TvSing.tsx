@@ -1,26 +1,60 @@
-import type { LyricLine, RoomView, Song } from "@taki/protocol";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import type { LyricLine, Player, RefTrack, RoomView, Song, VoiceLive } from "@taki/protocol";
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { getJson } from "../lib/api";
+import { useBeat } from "../lib/beat";
+import { themeVars } from "../lib/genre";
 import { log } from "../lib/logger";
+import { fmtPoints } from "../lib/night";
 import type { Taki } from "../lib/useTaki";
+import { Avatar, GenreBackdrop } from "../ui/bits";
 import { fmtTime } from "../ui/common";
 import { REACTIONS, ReactionIcon } from "../ui/reactions";
 import { ReactionFx } from "./ReactionFx";
 
-type SongData = { song: Song; lyrics: LyricLine[]; audioUrl: string; instrumentalUrl: string | null };
+const Stage3D = lazy(() => import("./Stage3D"));
 
-/** Vista «Clásica»: letra sincronizada, colores de quien canta y reacciones. */
+/** Si el 3D falla (WebGL apagado, GPU vieja…), queda el fondo clásico y la noche sigue. */
+class StageGuard extends Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(e: Error) {
+    log("error", `El escenario 3D falló: ${e.message}`, {}, e.stack);
+  }
+  render() {
+    return this.state.failed ? <GenreBackdrop genre="neon" /> : this.props.children;
+  }
+}
+
+type SongData = { song: Song; lyrics: LyricLine[]; audioUrl: string; instrumentalUrl: string | null; vocalsUrl?: string | null };
+
+/** Quién canta cada línea: solo, dúo (A, B y juntos) o batalla (se turnan). */
+export type Part = "a" | "b" | "both";
+export function partOf(i: number, singers: number, battle: boolean): Part {
+  if (singers < 2 || i < 0) return "a";
+  if (battle) return i % 2 ? "b" : "a";
+  return (["a", "b", "both"] as const)[i % 3];
+}
+
+const EMPTY_TRACK: RefTrack = { stepMs: 100, notes: [] };
+
+const HINT: Record<string, string> = { up: "Sube un poco", down: "Baja un poco", good: "¡Bien!", perfect: "¡Perfecto!" };
+
 export function TvSing({ room, itemId, paused, taki }: { room: RoomView; itemId: string; paused: boolean; taki: Taki }) {
   const item = room.queue.find((q) => q.id === itemId);
   const [data, setData] = useState<SongData | null>(null);
+  const [track, setTrack] = useState<RefTrack | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [t, setT] = useState(0);
   const audio = useRef<HTMLAudioElement>(null);
+  const guide = useRef<HTMLAudioElement>(null);
   const ended = useRef(false);
   const singers = useMemo(
-    () => (item?.singers ?? []).map((id) => room.players.find((p) => p.id === id)).filter((p) => !!p),
+    () => (item?.singers ?? []).map((id) => room.players.find((p) => p.id === id)).filter((p): p is Player => !!p),
     [item, room.players],
   );
+  const battle = !!item?.battle;
 
   useEffect(() => {
     if (!item) return;
@@ -30,29 +64,94 @@ export function TvSing({ room, itemId, paused, taki }: { room: RoomView; itemId:
         log("info", "TV: canción cargada", { song: d.song.title, lines: d.lyrics.length, instrumental: !!d.instrumentalUrl });
       })
       .catch((e) => setLoadErr(String(e)));
+    getJson<RefTrack>(`/api/songs/${item.song.id}/melody`)
+      .then(setTrack)
+      .catch(() => log("info", "Sin melodía de referencia: la guía de tono no se muestra"));
   }, [item?.song.id]);
+
+  // Alguien movió la letra: se pide de nuevo (el audio sigue igual).
+  const shift = taki.lyricsShift?.songId === item?.song.id ? taki.lyricsShift : null;
+  const [shiftNote, setShiftNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!shift || !item) return;
+    getJson<SongData>(`/api/songs/${item.song.id}`)
+      .then((d) => setData((cur) => (cur ? { ...cur, lyrics: d.lyrics } : d)))
+      .catch(() => {});
+    const s = shift.offsetMs / 1000;
+    setShiftNote(`Letra corrida ${s > 0 ? "+" : ""}${s.toLocaleString("es", { maximumFractionDigits: 2 })} s · ← →`);
+    const id = setTimeout(() => setShiftNote(null), 2500);
+    return () => clearTimeout(id);
+  }, [shift?.at]);
 
   // Pausa / sigue según la sala (la pausa la puede pedir el celular).
   useEffect(() => {
     const a = audio.current;
     if (!a || !data) return;
-    if (paused) a.pause();
-    else
+    if (paused) {
+      a.pause();
+      guide.current?.pause();
+    } else
       a.play().catch((e) => {
         log("warn", "El navegador no dejó reproducir el audio", { error: String(e) });
         setLoadErr("Toca la pantalla para que suene la música");
       });
   }, [paused, data]);
 
+  // Voz guía: la original suena bajito (o fuerte) junto a la instrumental.
+  const guideVol = room.guide === "high" ? 0.55 : room.guide === "low" ? 0.18 : 0;
+  useEffect(() => {
+    const g = guide.current;
+    if (!g) return;
+    g.volume = guideVol;
+    if (guideVol === 0 || paused) g.pause();
+    else if (audio.current && !audio.current.paused) {
+      g.currentTime = audio.current.currentTime;
+      g.play().catch(() => {});
+    }
+  }, [guideVol, paused, data]);
+
   useEffect(() => {
     let raf = 0;
     const loop = () => {
-      if (audio.current) setT(audio.current.currentTime * 1000);
+      const a = audio.current;
+      if (a) {
+        setT(a.currentTime * 1000);
+        const g = guide.current;
+        if (g && !g.paused && Math.abs(g.currentTime - a.currentTime) > 0.15) g.currentTime = a.currentTime;
+      }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, []);
+
+  // La posición del audio para que el micrófono del celular sepa en qué parte va.
+  useEffect(() => {
+    const id = setInterval(() => {
+      const a = audio.current;
+      if (a && !a.paused) taki.client.send({ type: "position", itemId, posMs: Math.round(a.currentTime * 1000) });
+    }, 1500);
+    return () => clearInterval(id);
+  }, [itemId, taki.client]);
+
+  // Lo que cantó cada uno, para dibujar su línea en la guía.
+  const sung = useRef<Record<string, { t: number; cents: number | null }[]>>({});
+  useEffect(() => {
+    for (const s of singers) {
+      const v = taki.voice[s.id];
+      if (!v) continue;
+      const arr = (sung.current[s.id] ??= []);
+      if (arr.length && arr[arr.length - 1].t >= t - 50) continue;
+      const raw = v.cents == null || v.target == null ? v.cents : fold(v.cents, v.target);
+      // Suavizado: la voz tiembla y el micrófono oye la TV; un promedio que sigue
+      // rápido los cambios grandes (otra nota) y calma los temblores chicos.
+      const prev = arr[arr.length - 1];
+      const near = prev && prev.cents != null && raw != null && t - prev.t < 500;
+      const k = near && Math.abs(raw - prev.cents!) > 150 ? 0.75 : 0.45;
+      arr.push({ t, cents: near ? prev.cents! + k * (raw! - prev.cents!) : raw });
+      if (arr.length > 120) arr.shift();
+    }
+  }, [taki.voice]);
 
   const finish = () => {
     if (ended.current) return;
@@ -65,10 +164,22 @@ export function TvSing({ room, itemId, paused, taki }: { room: RoomView; itemId:
   const idx = synced ? lines.findLastIndex((l) => l.tMs <= t) : -1;
   const cur = lines[idx];
   const nextT = lines[idx + 1]?.tMs ?? (cur ? cur.tMs + 4000 : 0);
-  const p = cur ? Math.min(1, (t - cur.tMs) / Math.max(400, nextT - cur.tMs)) : 0;
-  const lineColor = (i: number) => singers[singers.length > 1 ? i % singers.length : 0]?.color ?? "var(--brand)";
+  // Con la voz separada, el barrido termina cuando la voz deja de cantar la línea
+  // (no al empezar la siguiente): así va al ritmo de quien canta.
+  const lineEnd = useMemo(() => {
+    if (!cur || !data?.vocalsUrl || !track?.notes.length) return nextT;
+    const step = track.stepMs;
+    for (let i = Math.floor(nextT / step) - 1; i * step > cur.tMs; i--) if (track.notes[i] != null) return (i + 1) * step;
+    return nextT;
+  }, [cur, nextT, track, data?.vocalsUrl]);
+  const p = cur ? Math.min(1, (t - cur.tMs) / Math.max(400, lineEnd - cur.tMs)) : 0;
   const dur = (audio.current?.duration || data?.song.durationS || 0) * 1000;
-  const style = { "--c1": singers[0]?.color ?? "#FF4FA3", "--c2": singers[1]?.color ?? "#3FD8FF" } as CSSProperties;
+  const colorOf = (part: Part) => (part === "b" ? singers[1]?.color : singers[0]?.color) ?? "var(--brand)";
+  const style = {
+    ...themeVars(item?.song.genre),
+    "--c1": singers[0]?.color ?? "var(--brand)",
+    "--c2": singers[1]?.color ?? singers[0]?.color ?? "var(--brand-2)",
+  } as CSSProperties;
   const [flicker, setFlicker] = useState(false);
   const flickTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const onBoo = useCallback(() => {
@@ -76,10 +187,48 @@ export function TvSing({ room, itemId, paused, taki }: { room: RoomView; itemId:
     clearTimeout(flickTimer.current);
     flickTimer.current = setTimeout(() => setFlicker(false), 1900);
   }, []);
+  const stage = room.stage === "stage3d";
+  const beat = useBeat(audio, stage && !!data);
+  const best = singers
+    .map((s) => taki.voice[s.id])
+    .filter((v): v is VoiceLive & { at: number } => !!v && Date.now() - v.at < 1500)
+    .sort((a, b) => b.at - a.at)[0];
+
+  const lyricsBlock = (
+    <section className={`lyrics ${stage ? "on-stage" : ""}`} data-testid="lyrics">
+      {!data && !loadErr && <div className="ly next">Cargando…</div>}
+      {data && lines.length === 0 && <div className="ly next">Esta canción no tiene letra todavía. ¡A improvisar!</div>}
+      {data && lines.length > 0 && !synced && <PlainLyrics lines={lines} frac={dur ? t / dur : 0} />}
+      {synced && (
+        <>
+          {!stage && <div className="ly prev">{lines[idx - 1]?.text ?? " "}</div>}
+          <LyricRow
+            text={idx < 0 ? "♪ ♪ ♪" : cur?.text || "♪"}
+            part={partOf(idx, singers.length, battle)}
+            singers={singers}
+            progress={p}
+            current
+          />
+          <LyricRow
+            text={lines[idx + 1]?.text ?? " "}
+            part={partOf(idx + 1, singers.length, battle)}
+            singers={singers}
+            progress={0}
+            countdown={lines[idx + 1] ? Math.ceil((lines[idx + 1].tMs - t) / 1000) : null}
+          />
+          {!stage && (
+            <div className="ly next" style={{ opacity: 0.5 }}>
+              {lines[idx + 2]?.text ?? " "}
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
 
   return (
     <main
-      className={`sing ${flicker ? "flicker" : ""}`}
+      className={`sing ${flicker ? "flicker" : ""} ${stage ? "stage" : ""}`}
       style={style}
       onClick={() =>
         paused ||
@@ -89,81 +238,373 @@ export function TvSing({ room, itemId, paused, taki }: { room: RoomView; itemId:
           .catch(() => {})
       }
     >
-      {data && (
-        <audio
-          ref={audio}
-          src={data.instrumentalUrl ?? data.audioUrl}
-          preload="auto"
-          onEnded={finish}
-          onError={() => {
-            const err = audio.current?.error;
-            log("error", "No se pudo reproducir el audio", { code: err?.code, message: err?.message, src: data.audioUrl });
-            setLoadErr("No se pudo reproducir esta canción. Saltando…");
-            setTimeout(finish, 3000);
-          }}
-        />
+      {!stage && <GenreBackdrop genre={item?.song.genre} paused={paused} />}
+      {stage && (
+        <StageGuard>
+          <Suspense fallback={null}>
+            <Stage3D
+              singers={singers}
+              battle={battle}
+              camera={room.camera}
+              activePart={partOf(idx, singers.length, battle)}
+              singing={!paused && idx >= 0 && !!cur?.text}
+              reactions={taki.reactions}
+              voice={taki.voice}
+              genre={item?.song.genre}
+              beat={beat}
+            />
+          </Suspense>
+        </StageGuard>
       )}
-      <header className="tv-top">
-        <div className="col" style={{ gap: 8, minWidth: 0 }}>
-          <div className="singers" data-testid="singers">
-            {singers.map((s) => (
-              <span key={s.id} className="singer" data-singer={s.id} style={{ color: s.color }}>
-                <i className="dot" style={{ color: s.color }} />
-                {s.name}
-              </span>
-            ))}
-          </div>
-          <div className="soft ellipsis" style={{ fontSize: 22 }}>
-            <b>{item?.song.title}</b> · {item?.song.artist}
-          </div>
+      {data && (
+        <>
+          <audio
+            ref={audio}
+            src={data.instrumentalUrl ?? data.audioUrl}
+            preload="auto"
+            onEnded={finish}
+            onError={() => {
+              const err = audio.current?.error;
+              log("error", "No se pudo reproducir el audio", { code: err?.code, message: err?.message, src: data.audioUrl });
+              setLoadErr("No se pudo reproducir esta canción. Saltando…");
+              setTimeout(finish, 3000);
+            }}
+            onPlay={() => {
+              const g = guide.current;
+              if (g && guideVol > 0) {
+                g.currentTime = audio.current!.currentTime;
+                g.play().catch(() => {});
+              }
+            }}
+          />
+          {data.instrumentalUrl && <audio ref={guide} src={data.vocalsUrl ?? data.audioUrl} preload="auto" />}
+        </>
+      )}
+      <header className="sing-top" data-testid="singers">
+        <SingerChip p={singers[0]} live={singers[0] && taki.voice[singers[0].id]} />
+        <div className="col sing-title">
+          <b className="ellipsis">{item?.song.title}</b>
+          <span className="muted ellipsis">
+            {item?.song.artist} · {battle ? "Batalla" : singers.length > 1 ? "Dúo" : "Solo"}
+          </span>
+          <span className="view-toggle" aria-label="Vista de la pantalla de canto">
+            <button type="button" className={stage ? "" : "on"} onClick={() => taki.client.send({ type: "setStage", view: "classic" })}>
+              Clásica
+            </button>
+            <button type="button" className={stage ? "on" : ""} onClick={() => taki.client.send({ type: "setStage", view: "stage3d" })}>
+              Escenario 3D · V
+            </button>
+          </span>
         </div>
-        <div className="counters" aria-label="Reacciones">
-          {REACTIONS.map((r) => (
-            <span key={r.kind} className="counter" style={{ color: r.color }} data-testid={`count-${r.kind}`}>
-              <ReactionIcon kind={r.kind} size={26} />
-              {room.reactions[r.kind]}
-            </span>
-          ))}
-        </div>
+        {singers[1] ? <SingerChip p={singers[1]} live={taki.voice[singers[1].id]} right /> : <div className="chip-spacer" />}
       </header>
+      {battle && stage && <div className="vs">VS</div>}
 
-      <section className="lyrics" data-testid="lyrics">
-        {!data && !loadErr && <div className="ly next">Cargando…</div>}
-        {data && lines.length === 0 && <div className="ly next">Esta canción no tiene letra todavía. ¡A improvisar!</div>}
-        {data && lines.length > 0 && !synced && <PlainLyrics lines={lines} frac={dur ? t / dur : 0} />}
-        {synced && (
-          <>
-            <div className="ly prev">{lines[idx - 1]?.text ?? " "}</div>
-            <div
-              className={`ly cur ${singers.length > 1 ? "who" : ""}`}
-              data-testid="lyric-current"
-              data-who={singers[singers.length > 1 ? Math.max(idx, 0) % singers.length : 0]?.name}
-              style={{ "--lc": lineColor(Math.max(idx, 0)), "--p": `${(p * 100).toFixed(1)}%` } as CSSProperties}
-            >
-              {idx < 0 ? "♪ ♪ ♪" : cur?.text || "♪"}
+      {(track || singers.some((p) => taki.voice[p.id])) && (
+        <section className={`pitch ${stage ? "on-stage" : ""}`} aria-label="Guía de tono">
+          <PitchLane
+            track={track ?? EMPTY_TRACK}
+            t={t}
+            lines={lines}
+            singers={singers}
+            battle={battle}
+            sung={sung.current}
+            colorOf={colorOf}
+          />
+          {best && best.hint !== "silent" && (
+            <span className={`hint-bubble ${best.hint}`}>
+              {HINT[best.hint]}
+              {best.gained > 0 && ` +${best.gained}`}
+              {best.combo > 1 && ` · Combo ×${best.combo}`}
+            </span>
+          )}
+          {singers.length > 1 && (
+            <div className="lane-legend">
+              <span>
+                <i style={{ background: singers[0].color }} />
+                {singers[0].name}
+              </span>
+              <span>
+                <i style={{ background: singers[1].color }} />
+                {singers[1].name}
+              </span>
+              {!battle && (
+                <span>
+                  <i style={{ background: `linear-gradient(90deg, ${singers[0].color}, ${singers[1].color})` }} />
+                  Juntos
+                </span>
+              )}
             </div>
-            <div className="ly next">{lines[idx + 1]?.text ?? " "}</div>
-            <div className="ly next" style={{ opacity: 0.5 }}>
-              {lines[idx + 2]?.text ?? " "}
-            </div>
-          </>
-        )}
-      </section>
+          )}
+        </section>
+      )}
+
+      {lyricsBlock}
 
       <footer className="progress">
         <span>{fmtTime(t / 1000)}</span>
         <div className="bar">
-          <i style={{ width: `${dur ? (t / dur) * 100 : 0}%`, background: singers[0]?.color }} />
+          <i style={{ width: `${dur ? (t / dur) * 100 : 0}%`, background: `linear-gradient(90deg, var(--c1), var(--c2))` }} />
         </div>
         <span>{fmtTime(dur / 1000)}</span>
         {data && !data.instrumentalUrl && <span className="chip">Con voz original</span>}
+        {guideVol > 0 && data?.instrumentalUrl && <span className="chip">Voz guía {room.guide === "high" ? "alta" : "baja"}</span>}
+        <div className="counters" aria-label="Reacciones">
+          {REACTIONS.map((r) => (
+            <span key={r.kind} className="counter" style={{ color: r.color }} data-testid={`count-${r.kind}`}>
+              <ReactionIcon kind={r.kind} size={22} />
+              {room.reactions[r.kind]}
+            </span>
+          ))}
+        </div>
       </footer>
 
-      <ReactionFx events={taki.reactions} onBoo={onBoo} />
+      {!stage && <ReactionFx events={taki.reactions} onBoo={onBoo} />}
       {paused && <div className="paused-overlay">En pausa</div>}
       {loadErr && <div className="toast err">{loadErr}</div>}
+      {shiftNote && !loadErr && <div className="toast">{shiftNote}</div>}
     </main>
   );
+}
+
+/** La nota cantada en la octava más cercana a la que toca (la voz de cada quien es distinta). */
+function fold(cents: number, target: number) {
+  return cents + Math.round((target - cents) / 1200) * 1200;
+}
+
+function SingerChip({ p, live, right }: { p?: Player; live?: VoiceLive & { at: number }; right?: boolean }) {
+  if (!p) return <div className="chip-spacer" />;
+  const on = live && Date.now() - live.at < 1500 && live.hint !== "silent";
+  const vol = on ? (live.hint === "perfect" ? 6 : live.hint === "good" ? 5 : 3) : 0;
+  return (
+    <div className={`singer-chip ${right ? "right" : ""}`} data-singer={p.id}>
+      <Avatar name={p.name} color={p.color} size={52} glow />
+      <div className="col" style={{ gap: 0 }}>
+        <span className="muted" style={{ fontSize: 14 }}>
+          {p.name}
+        </span>
+        <b className="singer-score" style={{ color: p.color }} data-testid={`voice-${p.name}`}>
+          {live ? fmtPoints(live.points) : "—"}
+        </b>
+      </div>
+      <span className="vol" aria-label={`Volumen de ${p.name}`}>
+        {[1, 2, 3, 4, 5, 6].map((i) => (
+          <i key={i} style={{ height: 6 + i * 5, background: i <= vol ? p.color : undefined }} />
+        ))}
+      </span>
+    </div>
+  );
+}
+
+function LyricRow({
+  text,
+  part,
+  singers,
+  progress,
+  current,
+  countdown,
+}: {
+  text: string;
+  part: Part;
+  singers: Player[];
+  progress: number;
+  current?: boolean;
+  countdown?: number | null;
+}) {
+  const duo = singers.length > 1;
+  const c = part === "b" ? singers[1]?.color : singers[0]?.color;
+  const label = part === "both" ? "JUNTOS" : (part === "b" ? singers[1] : singers[0])?.name.toUpperCase();
+  const bg = part === "both" ? `linear-gradient(90deg, ${singers[0]?.color}, ${singers[1]?.color})` : c;
+  return (
+    <div className={`ly-row ${current ? "cur" : "nxt"}`}>
+      {duo && (
+        <span className="part" style={{ background: bg }}>
+          {label}
+        </span>
+      )}
+      <div
+        className={`ly ${current ? "cur words" : "next"}`}
+        data-testid={current ? "lyric-current" : undefined}
+        data-who={label}
+        style={{ "--lc": part === "both" ? "var(--c1)" : c } as CSSProperties}
+      >
+        {current ? <Wipe text={text} progress={progress} /> : text}
+      </div>
+      {!current && countdown != null && countdown > 0 && countdown <= 3 && (
+        <span className="enter-dots" aria-label={`Entra en ${countdown}`}>
+          {[1, 2, 3].map((i) => (
+            <i key={i} style={{ background: c, opacity: i <= 4 - countdown ? 1 : 0.3 }} />
+          ))}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Barrido palabra por palabra en orden de lectura. Si la línea no entra y se parte
+ * en dos renglones, primero se pinta el de arriba y recién después el de abajo
+ * (un degradado sobre todo el bloque pintaría los dos a la vez).
+ */
+export function Wipe({ text, progress }: { text: string; progress: number }) {
+  const words = text.split(/(\s+)/);
+  const total = text.length || 1;
+  const filled = progress * total;
+  let at = 0;
+  return (
+    <>
+      {words.map((w, i) => {
+        const start = at;
+        at += w.length;
+        if (!w.trim()) return w;
+        const wp = Math.min(1, Math.max(0, (filled - start) / w.length));
+        return (
+          <span key={i} className="w" style={{ "--p": `${(wp * 100).toFixed(1)}%` } as CSSProperties}>
+            {w}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+/** Guía de tono: barras de la melodía que pasan por la línea de «ahora» y la voz de cada quien encima. */
+function PitchLane({
+  track,
+  t,
+  lines,
+  singers,
+  battle,
+  sung,
+  colorOf,
+}: {
+  track: RefTrack;
+  t: number;
+  lines: LyricLine[];
+  singers: Player[];
+  battle: boolean;
+  sung: Record<string, { t: number; cents: number | null }[]>;
+  colorOf: (p: Part) => string;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  // Notas agrupadas en barras (misma nota seguida = una barra).
+  const bars = useMemo(() => {
+    const out: { t: number; d: number; c: number }[] = [];
+    track.notes.forEach((n, i) => {
+      const at = i * track.stepMs;
+      const last = out[out.length - 1];
+      if (n == null) return;
+      if (last && Math.abs(last.c - n) < 60 && last.t + last.d >= at - track.stepMs) last.d = at + track.stepMs - last.t;
+      else out.push({ t: at, d: track.stepMs, c: n });
+    });
+    return out;
+  }, [track]);
+  const [lo, hi] = useMemo(() => {
+    const cs = bars.map((b) => b.c).sort((a, b) => a - b);
+    if (!cs.length) return [5500, 7500];
+    return [cs[Math.floor(cs.length * 0.03)] - 200, cs[Math.floor(cs.length * 0.97)] + 200];
+  }, [bars]);
+
+  useEffect(() => {
+    const cv = ref.current;
+    if (!cv) return;
+    const W = cv.clientWidth;
+    const H = cv.clientHeight;
+    const dpr = Math.min(devicePixelRatio, 2);
+    if (cv.width !== Math.round(W * dpr)) {
+      cv.width = Math.round(W * dpr);
+      cv.height = Math.round(H * dpr);
+    }
+    const c = cv.getContext("2d")!;
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, W, H);
+    const win = 7000;
+    const head = W * 0.25;
+    const px = W / win;
+    const y = (cents: number) => H * 0.1 + (1 - (cents - lo) / Math.max(1, hi - lo)) * H * 0.8;
+    c.strokeStyle = "rgba(255,255,255,.06)";
+    for (let i = 1; i < 5; i++) {
+      c.beginPath();
+      c.moveTo(0, (H * i) / 5);
+      c.lineTo(W, (H * i) / 5);
+      c.stroke();
+    }
+    const nh = Math.max(8, H * 0.065);
+    const lineAt = (ms: number) => lines.findLastIndex((l) => l.tMs <= ms);
+    for (const b of bars) {
+      const x = head + (b.t - t) * px;
+      const w = b.d * px;
+      if (x > W || x + w < 0) continue;
+      const part = partOf(lineAt(b.t), singers.length, battle);
+      const col =
+        part === "both" && singers.length > 1
+          ? (() => {
+              const g = c.createLinearGradient(x, 0, x + w, 0);
+              g.addColorStop(0, singers[0].color);
+              g.addColorStop(1, singers[1].color);
+              return g;
+            })()
+          : colorOf(part);
+      c.beginPath();
+      c.roundRect(x, y(b.c) - nh / 2, w, nh, nh / 2);
+      if (b.t + b.d < t) {
+        c.globalAlpha = 0.9;
+        c.fillStyle = col;
+        c.fill();
+        c.globalAlpha = 1;
+      } else {
+        c.strokeStyle = col;
+        c.lineWidth = 2;
+        c.stroke();
+      }
+    }
+    // Lo que cantó cada uno (los últimos segundos).
+    for (const s of singers) {
+      const arr = sung[s.id] ?? [];
+      // Tramos seguidos de voz, dibujados como curva (por los puntos medios).
+      c.beginPath();
+      let seg: [number, number][] = [];
+      const flush = () => {
+        if (seg.length === 1) {
+          c.moveTo(seg[0][0] - 2, seg[0][1]);
+          c.lineTo(seg[0][0], seg[0][1]);
+        } else if (seg.length > 1) {
+          c.moveTo(seg[0][0], seg[0][1]);
+          for (let i = 1; i < seg.length - 1; i++) {
+            const [mx, my] = [(seg[i][0] + seg[i + 1][0]) / 2, (seg[i][1] + seg[i + 1][1]) / 2];
+            c.quadraticCurveTo(seg[i][0], seg[i][1], mx, my);
+          }
+          const last = seg[seg.length - 1];
+          c.lineTo(last[0], last[1]);
+        }
+        seg = [];
+      };
+      let prevT = -Infinity;
+      for (const f of arr) {
+        if (f.cents == null || f.t < t - 3000 || f.t - prevT > 600) flush();
+        prevT = f.t;
+        if (f.cents == null || f.t < t - 3000) continue;
+        seg.push([head + (f.t - t) * px, y(Math.min(hi, Math.max(lo, f.cents)))]);
+      }
+      flush();
+      c.strokeStyle = s.color;
+      c.lineWidth = 4;
+      c.lineJoin = "round";
+      c.lineCap = "round";
+      c.shadowColor = s.color;
+      c.shadowBlur = 8;
+      c.stroke();
+      c.shadowBlur = 0;
+    }
+    c.strokeStyle = "rgba(255,255,255,.55)";
+    c.lineWidth = 2;
+    c.beginPath();
+    c.moveTo(head, 0);
+    c.lineTo(head, H);
+    c.stroke();
+  });
+
+  return <canvas ref={ref} className="lane" />;
 }
 
 function PlainLyrics({ lines, frac }: { lines: LyricLine[]; frac: number }) {
