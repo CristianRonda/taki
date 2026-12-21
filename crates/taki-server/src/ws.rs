@@ -187,9 +187,13 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
                 }
             }
         }
-        ClientMsg::JoinDuo { item_id } => {
+        ClientMsg::JoinDuo { item_id, role } => {
             let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
-            room_op(st, conn, |r| r.join_duo(&p, &item_id));
+            room_op(st, conn, |r| r.join_duo(&p, &item_id, role));
+        }
+        ClientMsg::SetRole { item_id, role } => {
+            let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
+            room_op(st, conn, |r| r.set_role(&p, &item_id, role));
         }
         ClientMsg::RemoveItem { item_id } => {
             let Some(a) = owned_actor(conn) else { return };

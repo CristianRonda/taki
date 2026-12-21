@@ -9,7 +9,7 @@ use taki_core::protocol::LibraryMatch;
 use taki_core::{Gender, LyricLine, Song};
 
 /// Versión del esquema. Subirla y agregar el paso en `init` al cambiarlo.
-const SCHEMA_VERSION: i64 = 5;
+const SCHEMA_VERSION: i64 = 6;
 
 #[derive(Debug, Clone)]
 pub struct StoredSong {
@@ -73,6 +73,8 @@ pub struct AdminRow {
     pub audio: PathBuf,
     /// Etiquetas de género tal como llegaron (para volver a clasificar).
     pub labels: Vec<String>,
+    /// Ya se sabe qué voz canta cada línea.
+    pub has_parts: bool,
 }
 
 /// Algo que revisar en una canción.
@@ -141,7 +143,7 @@ pub struct Library {
 
 /// Columnas para armar un `Song` con [`row_song`].
 const SONG_COLS: &str =
-    "id,title,artist,duration_s,lyrics_json!='[]',synced,instrumental_path IS NOT NULL,genre,genre_label,year,album,cover,style";
+    "id,title,artist,duration_s,lyrics_json!='[]',synced,instrumental_path IS NOT NULL,genre,genre_label,year,album,cover,style,voices_json";
 
 fn row_song(r: &rusqlite::Row) -> rusqlite::Result<Song> {
     Ok(Song {
@@ -158,6 +160,7 @@ fn row_song(r: &rusqlite::Row) -> rusqlite::Result<Song> {
         album: r.get(10)?,
         cover: r.get(11)?,
         style: r.get(12)?,
+        voices: r.get::<_, Option<String>>(13)?.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default(),
     })
 }
 
@@ -249,6 +252,11 @@ impl Library {
             )?;
             tracing::info!(target: "taki_media::library", "base de datos actualizada al esquema v5 (géneros de la biblioteca)");
         }
+        if v < 6 {
+            // Voces de la canción (nombres) y qué voz canta cada línea de la letra.
+            conn.execute_batch("ALTER TABLE songs ADD COLUMN voices_json TEXT; ALTER TABLE songs ADD COLUMN parts_json TEXT;")?;
+            tracing::info!(target: "taki_media::library", "base de datos actualizada al esquema v6 (voces de la canción)");
+        }
         // Los géneros de fábrica: los que falten se agregan (sin pisar los editados).
         for g in taki_core::genre::default_genres() {
             conn.execute(
@@ -266,11 +274,11 @@ impl Library {
 
     pub fn save_song(&self, s: &StoredSong) -> anyhow::Result<()> {
         self.c().execute(
-            "INSERT INTO songs (id,title,artist,search,duration_s,audio_path,instrumental_path,lyrics_json,synced,added_at,genre,genre_label,year,song_key,album,cover,style)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)
+            "INSERT INTO songs (id,title,artist,search,duration_s,audio_path,instrumental_path,lyrics_json,synced,added_at,genre,genre_label,year,song_key,album,cover,style,voices_json)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)
              ON CONFLICT(id) DO UPDATE SET title=?2, artist=?3, search=?4, duration_s=?5, audio_path=?6,
                instrumental_path=?7, lyrics_json=?8, synced=?9, genre=?11, genre_label=?12, year=?13, song_key=?14,
-               album=?15, cover=?16, style=?17",
+               album=?15, cover=?16, style=?17, voices_json=?18",
             params![
                 s.song.id,
                 s.song.title,
@@ -289,6 +297,7 @@ impl Library {
                 s.song.album,
                 s.song.cover,
                 s.song.style,
+                serde_json::to_string(&s.song.voices)?,
             ],
         )?;
         Ok(())
@@ -336,6 +345,21 @@ impl Library {
             c.execute("UPDATE songs SET style=NULL WHERE style=?1", [id])?;
         }
         Ok(n > 0)
+    }
+
+    /// Qué voz canta cada línea (mismo orden que la letra; -1: todos).
+    pub fn parts(&self, id: &str) -> anyhow::Result<Vec<i8>> {
+        let j: Option<String> = self.c().query_row("SELECT parts_json FROM songs WHERE id=?1", [id], |r| r.get(0)).optional()?.flatten();
+        Ok(j.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default())
+    }
+
+    /// Las voces de la canción y qué voz canta cada línea.
+    pub fn set_voices(&self, id: &str, voices: &[String], parts: &[i8]) -> anyhow::Result<()> {
+        self.c().execute(
+            "UPDATE songs SET voices_json=?2, parts_json=?3 WHERE id=?1",
+            params![id, serde_json::to_string(voices)?, serde_json::to_string(parts)?],
+        )?;
+        Ok(())
     }
 
     /// Guarda las etiquetas de género que llegaron (YouTube, iTunes, MusicBrainz).
@@ -396,21 +420,22 @@ impl Library {
     pub fn admin_list(&self) -> anyhow::Result<Vec<AdminRow>> {
         let c = self.c();
         let mut st = c.prepare(&format!(
-            "SELECT {SONG_COLS},play_count,best_score,best_by,added_at,lyrics_json,lyrics_offset_ms,audio_path,labels FROM songs ORDER BY added_at DESC"
+            "SELECT {SONG_COLS},play_count,best_score,best_by,added_at,lyrics_json,lyrics_offset_ms,audio_path,labels,parts_json FROM songs ORDER BY added_at DESC"
         ))?;
         let rows = st.query_map([], |r| {
-            let lyrics: Vec<LyricLine> = serde_json::from_str(&r.get::<_, String>(17)?).unwrap_or_default();
+            let lyrics: Vec<LyricLine> = serde_json::from_str(&r.get::<_, String>(18)?).unwrap_or_default();
             Ok(AdminRow {
                 song: row_song(r)?,
-                plays: r.get(13)?,
-                best_score: r.get(14)?,
-                best_by: r.get(15)?,
-                added_at: r.get(16)?,
+                plays: r.get(14)?,
+                best_score: r.get(15)?,
+                best_by: r.get(16)?,
+                added_at: r.get(17)?,
                 lyric_lines: lyrics.len() as u32,
                 lyrics_preview: lyrics.iter().filter(|l| !l.text.trim().is_empty()).take(4).map(|l| l.text.clone()).collect(),
-                lyrics_offset_ms: r.get(18)?,
-                audio: PathBuf::from(r.get::<_, String>(19)?),
-                labels: serde_json::from_str(&r.get::<_, Option<String>>(20)?.unwrap_or_default()).unwrap_or_default(),
+                lyrics_offset_ms: r.get(19)?,
+                audio: PathBuf::from(r.get::<_, String>(20)?),
+                labels: serde_json::from_str(&r.get::<_, Option<String>>(21)?.unwrap_or_default()).unwrap_or_default(),
+                has_parts: r.get::<_, Option<String>>(22)?.is_some_and(|p| p != "[]"),
             })
         })?;
         Ok(rows.collect::<Result<_, _>>()?)
@@ -450,7 +475,7 @@ impl Library {
         let row = self
             .c()
             .query_row(&format!("SELECT {SONG_COLS},audio_path,instrumental_path,lyrics_json FROM songs WHERE id=?1"), [id], |r| {
-                Ok((row_song(r)?, r.get::<_, String>(13)?, r.get::<_, Option<String>>(14)?, r.get::<_, String>(15)?))
+                Ok((row_song(r)?, r.get::<_, String>(14)?, r.get::<_, Option<String>>(15)?, r.get::<_, String>(16)?))
             })
             .optional()?;
         let Some((mut song, audio, instr, lyr)) = row else { return Ok(None) };
@@ -479,7 +504,7 @@ impl Library {
         let c = self.c();
         let mut st = c.prepare(&sql)?;
         let rows =
-            st.query_map(args, |r| Ok(ListedSong { song: row_song(r)?, plays: r.get(13)?, best_score: r.get(14)?, best_by: r.get(15)? }))?;
+            st.query_map(args, |r| Ok(ListedSong { song: row_song(r)?, plays: r.get(14)?, best_score: r.get(15)?, best_by: r.get(16)? }))?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
@@ -666,6 +691,7 @@ mod tests {
                 album: None,
                 cover: None,
                 style: None,
+                voices: vec![],
             },
             audio,
             instrumental: None,
@@ -760,6 +786,18 @@ mod tests {
         assert!(lib.delete("low").unwrap().is_some());
         assert!(lib.song("low").unwrap().is_none());
         assert!(!lib.update_meta("low", &edit).unwrap());
+    }
+
+    #[test]
+    fn voices_and_parts_are_saved() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::in_memory().unwrap();
+        lib.save_song(&stored(dir.path(), "e", "Ella y Yo", "Aventura")).unwrap();
+        assert!(lib.parts("e").unwrap().is_empty());
+        lib.set_voices("e", &["Romeo".into(), "Don Omar".into()], &[0, 1, -1]).unwrap();
+        assert_eq!(lib.parts("e").unwrap(), vec![0, 1, -1]);
+        assert_eq!(lib.song("e").unwrap().unwrap().song.voices, ["Romeo", "Don Omar"]);
+        assert!(lib.admin_list().unwrap()[0].has_parts);
     }
 
     #[test]

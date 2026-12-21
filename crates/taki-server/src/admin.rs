@@ -24,6 +24,8 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/songs", get(list))
         .route("/songs/{id}", get(one).patch(edit).delete(remove))
         .route("/songs/{id}/reanalyze", post(reanalyze))
+        .route("/songs/{id}/voices", get(get_voices).put(put_voices))
+        .route("/songs/{id}/voices/detect", post(detect_voices))
         .route("/groups", get(groups))
         .route("/genres", get(genres).post(create_genre))
         .route("/genres/apply", post(apply_genres))
@@ -77,6 +79,7 @@ fn row_json(r: &AdminRow, queued: &[String]) -> Value {
         "aiSeparated": ai,
         "audioMissing": !r.audio.is_file(),
         "inQueue": queued.contains(&r.song.id),
+        "hasParts": r.has_parts,
         "issues": issues(&r.song, r.lyric_lines, ai),
     });
     if let (Value::Object(a), Value::Object(b)) = (&mut v, extra) {
@@ -311,4 +314,78 @@ async fn reanalyze(State(st): St, Path(id): Path<String>) -> Response {
     }
     let song = admin_song(&st, &id).ok().flatten();
     Json(json!({ "song": song, "notes": notes })).into_response()
+}
+
+// ---------- voces (quién canta cada línea) ----------
+
+async fn get_voices(State(st): St, Path(id): Path<String>) -> Response {
+    let Ok(Some(s)) = st.library.song(&id) else { return err(StatusCode::NOT_FOUND, "Esa canción ya no está en la biblioteca") };
+    let lines = st.lyrics_for(&s).await;
+    let parts = st.library.parts(&id).unwrap_or_default();
+    Json(json!({
+        "voices": s.song.voices,
+        "parts": parts,
+        "lines": lines,
+        "canDetect": taki_media::voices::VoiceDetector::find(&st.cfg.paths.bin()).is_some() && st.pipeline.has_vocals(&s),
+    }))
+    .into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct VoicesBody {
+    voices: Vec<String>,
+    parts: Vec<i8>,
+}
+
+/// Lo que se corrigió a mano en el editor.
+async fn put_voices(State(st): St, Path(id): Path<String>, Json(b): Json<VoicesBody>) -> Response {
+    let Ok(Some(s)) = st.library.song(&id) else { return err(StatusCode::NOT_FOUND, "Esa canción ya no está en la biblioteca") };
+    let voices: Vec<String> = b.voices.iter().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).collect();
+    if voices.len() > taki_media::voices::MAX_VOICES {
+        return err(StatusCode::BAD_REQUEST, "Hasta 4 voces por canción");
+    }
+    if b.parts.iter().any(|p| *p < -1 || *p >= voices.len() as i8) {
+        return err(StatusCode::BAD_REQUEST, "Hay líneas con una voz que no existe");
+    }
+    if !b.parts.is_empty() && b.parts.len() != s.lyrics.len() {
+        return err(StatusCode::BAD_REQUEST, "La letra cambió: vuelve a abrir el editor");
+    }
+    if let Err(e) = st.library.set_voices(&id, &voices, if voices.len() >= 2 { &b.parts } else { &[] }) {
+        return fail(e, "No se pudieron guardar las voces");
+    }
+    tracing::info!(id, voices = ?voices, "voces corregidas a mano");
+    refresh_room(&st, &id);
+    get_voices(State(st), Path(id)).await
+}
+
+#[derive(serde::Deserialize, Default)]
+#[serde(default)]
+struct DetectBody {
+    /// Nombres de las voces (definen cuántas hay). Vacío: las que ya tiene.
+    voices: Vec<String>,
+}
+
+/// «Reconocer las voces»: la IA vuelve a decidir quién canta cada línea.
+async fn detect_voices(State(st): St, Path(id): Path<String>, body: Option<Json<DetectBody>>) -> Response {
+    let Ok(Some(mut s)) = st.library.song(&id) else { return err(StatusCode::NOT_FOUND, "Esa canción ya no está en la biblioteca") };
+    let names: Vec<String> =
+        body.map(|b| b.0.voices).unwrap_or_default().into_iter().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).collect();
+    if !names.is_empty() {
+        s.song.voices = names;
+    }
+    if s.song.voices.len() < 2 {
+        return err(StatusCode::BAD_REQUEST, "Pon al menos dos voces para reconocer quién canta qué");
+    }
+    let lines = st.lyrics_for(&s).await;
+    match st.pipeline.detect_voices(&s, &lines, s.song.voices.len()).await {
+        Ok(Some(_)) => {
+            refresh_room(&st, &id);
+            get_voices(State(st), Path(id)).await
+        }
+        Ok(None) => err(
+            StatusCode::BAD_REQUEST,
+            "Para reconocer voces hace falta la voz separada con IA (instálala desde el Doctor) y que la canción ya esté separada",
+        ),
+        Err(e) => fail(e, "No se pudieron reconocer las voces"),
+    }
 }

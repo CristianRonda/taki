@@ -36,4 +36,12 @@ echo "→ Descargando el modelo ${MODEL}…"
 "$CLI" --download_model_only --model_filename "$MODEL" --model_file_dir "$SEP_DIR/models"
 echo "$MODEL" > "$SEP_DIR/model.txt"
 
+# 4. Reconocer voces (quién canta cada línea en canciones con varios artistas):
+#    SpeechBrain + modelo ECAPA (~80 MB), en el mismo Python.
+echo "→ Instalando el reconocedor de voces…"
+PY="$SEP_DIR/tools/audio-separator/bin/python"
+"$UV" pip install --python "$PY" speechbrain soundfile
+HF_HOME="$SEP_DIR/hf" "$PY" -I -c "from speechbrain.inference.speaker import EncoderClassifier as E; from speechbrain.utils.fetching import LocalStrategy as L; E.from_hparams(source='speechbrain/spkrec-ecapa-voxceleb', savedir='$SEP_DIR/models/ecapa', run_opts={'device': 'cpu'}, local_strategy=L.COPY)"
+touch "$SEP_DIR/voices.ok"
+
 echo "✓ Separación de voz lista (${CLI}, modelo ${MODEL})"

@@ -25,4 +25,9 @@ cover: string | null,
  * Género de la biblioteca (`bachata`, `pasillo`…, ver `genre::GenreDef`).
  * `genre` es el tema visual que le toca en la TV.
  */
-style: string | null, };
+style: string | null, 
+/**
+ * Las voces de la canción cuando la cantan varios («Romeo Santos», «Don
+ * Omar»). Vacía: una sola voz. Qué línea canta cada una va con la letra.
+ */
+voices: Array<string>, };

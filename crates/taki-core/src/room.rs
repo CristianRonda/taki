@@ -41,8 +41,12 @@ pub enum CoreError {
     ItemNotFound,
     #[error("Ese jugador no está en la sala")]
     PlayerNotFound,
-    #[error("Ya hay dos personas cantando esa canción")]
+    #[error("Ya está completa: no caben más personas en esa canción")]
     DuoFull,
+    #[error("Esa canción no tiene esa voz")]
+    NoSuchVoice,
+    #[error("Esa voz ya la canta otra persona")]
+    VoiceTaken,
     #[error("Ya estás en esa canción")]
     AlreadySinging,
     #[error("Espera un segundo entre reacciones")]
@@ -90,6 +94,8 @@ impl CoreError {
             Self::ItemNotFound => "item_not_found",
             Self::PlayerNotFound => "player_not_found",
             Self::DuoFull => "duo_full",
+            Self::NoSuchVoice => "no_such_voice",
+            Self::VoiceTaken => "voice_taken",
             Self::AlreadySinging => "already_singing",
             Self::TooFast => "too_fast",
             Self::SelfReaction => "self_reaction",
@@ -109,6 +115,23 @@ impl CoreError {
 }
 
 pub type CoreResult<T> = Result<T, CoreError>;
+
+/// Cuántas personas pueden cantar una canción: dos en dúo o batalla; si la
+/// canción tiene más voces, una por voz (hasta 4).
+pub fn max_singers(it: &QueueItem) -> usize {
+    if it.battle {
+        2
+    } else {
+        it.song.voices.len().clamp(2, 4)
+    }
+}
+
+/// Turnos de antes de existir los papeles: cada quien con su número.
+fn fix_roles(it: &mut QueueItem) {
+    if it.roles.len() != it.singers.len() {
+        it.roles = (0..it.singers.len() as u8).collect();
+    }
+}
 
 /// Quién hace la acción: la compu de la TV o un jugador.
 #[derive(Debug, Clone, Copy)]
@@ -476,7 +499,8 @@ impl Room {
         }
         let id = new_id();
         let battle = self.settings.mode == GameMode::Battle;
-        self.queue.push(QueueItem { id: id.clone(), song, singers, added_by: by.to_string(), status, bumped: false, battle });
+        let roles = (0..singers.len() as u8).collect();
+        self.queue.push(QueueItem { id: id.clone(), song, singers, added_by: by.to_string(), status, bumped: false, battle, roles });
         Ok(id)
     }
 
@@ -487,7 +511,9 @@ impl Room {
         }
     }
 
-    pub fn join_duo(&mut self, player: &str, item_id: &str) -> CoreResult<()> {
+    /// Unirse a cantar. `role`: la voz de la canción que quiere cantar (si la
+    /// canción tiene varias); sin elegir, la primera libre.
+    pub fn join_duo(&mut self, player: &str, item_id: &str, role: Option<u8>) -> CoreResult<()> {
         if self.player(player).is_none() {
             return Err(CoreError::NotJoined);
         }
@@ -495,10 +521,35 @@ impl Room {
         if it.singers.iter().any(|s| s == player) {
             return Err(CoreError::AlreadySinging);
         }
-        if it.singers.len() >= 2 {
+        if it.singers.len() >= max_singers(it) {
             return Err(CoreError::DuoFull);
         }
+        fix_roles(it);
+        let role = match role {
+            Some(r) if (r as usize) >= max_singers(it) => return Err(CoreError::NoSuchVoice),
+            Some(r) if it.roles.contains(&r) => return Err(CoreError::VoiceTaken),
+            Some(r) => r,
+            None => (0..).find(|r| !it.roles.contains(r)).unwrap_or(0),
+        };
         it.singers.push(player.to_string());
+        it.roles.push(role);
+        Ok(())
+    }
+
+    /// Cambiar de voz en una canción donde ya canta. Si otra persona tenía esa
+    /// voz, se la cambian (cada quien queda con una).
+    pub fn set_role(&mut self, player: &str, item_id: &str, role: u8) -> CoreResult<()> {
+        let it = self.queue.iter_mut().find(|i| i.id == item_id).ok_or(CoreError::ItemNotFound)?;
+        let me = it.singers.iter().position(|s| s == player).ok_or(CoreError::NotAllowed)?;
+        if (role as usize) >= max_singers(it) {
+            return Err(CoreError::NoSuchVoice);
+        }
+        fix_roles(it);
+        let mine = it.roles[me];
+        if let Some(other) = it.roles.iter().position(|r| *r == role) {
+            it.roles[other] = mine;
+        }
+        it.roles[me] = role;
         Ok(())
     }
 

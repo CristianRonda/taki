@@ -261,7 +261,11 @@ impl AppState {
                 let s = self.library.song(&id).ok().flatten()?;
                 (!self.pipeline.has_vocals(&s)).then_some(s)
             });
-            let Some(s) = next else { return };
+            let Some(s) = next else {
+                // Ya separadas: las de varias voces que todavía no saben quién canta qué.
+                self.detect_library_voices().await;
+                return;
+            };
             let id = s.song.id.clone();
             match self.pipeline.separate_existing(&s).await {
                 Ok(Some(instr)) => {
@@ -290,6 +294,28 @@ impl AppState {
                     tracing::warn!(id, error = %format!("{e:#}"), "no se pudo separar la voz; queda con el filtro rápido");
                     failed.insert(id);
                 }
+            }
+        }
+    }
+
+    /// Reconoce las voces de las canciones con varios artistas que ya tienen la
+    /// voz separada y todavía no saben quién canta cada línea.
+    async fn detect_library_voices(self: &Arc<Self>) {
+        let rows = match self.library.admin_list() {
+            Ok(r) => r,
+            Err(e) => return tracing::warn!(error = %format!("{e:#}"), "no se pudo leer la biblioteca para reconocer voces"),
+        };
+        for r in rows.into_iter().filter(|r| r.song.voices.len() >= 2 && !r.has_parts && r.lyric_lines > 0) {
+            let Ok(Some(s)) = self.library.song(&r.song.id) else { continue };
+            if !self.pipeline.has_vocals(&s) {
+                continue;
+            }
+            let lines = self.lyrics_for(&s).await;
+            match self.pipeline.detect_voices(&s, &lines, s.song.voices.len()).await {
+                Ok(Some(_)) => {}
+                // El reconocedor no está instalado: no hay nada más que hacer.
+                Ok(None) => return,
+                Err(e) => tracing::warn!(id = %s.song.id, error = %format!("{e:#}"), "no se pudieron reconocer las voces"),
             }
         }
     }

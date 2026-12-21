@@ -87,6 +87,10 @@ pub struct Song {
     /// `genre` es el tema visual que le toca en la TV.
     #[serde(default)]
     pub style: Option<String>,
+    /// Las voces de la canción cuando la cantan varios («Romeo Santos», «Don
+    /// Omar»). Vacía: una sola voz. Qué línea canta cada una va con la letra.
+    #[serde(default)]
+    pub voices: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -134,6 +138,9 @@ pub struct QueueItem {
     /// Modo «Batalla a dúo»: los dos cantan todo y se comparan los puntajes.
     #[serde(default)]
     pub battle: bool,
+    /// Qué voz de la canción canta cada quien (mismo orden que `singers`).
+    #[serde(default)]
+    pub roles: Vec<u8>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

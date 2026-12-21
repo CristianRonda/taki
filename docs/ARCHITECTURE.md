@@ -91,6 +91,19 @@ palabras clave y un tema visual. `classify_genre` elige el de la palabra clave
 más específica entre las etiquetas (iTunes, MusicBrainz, YouTube); la canción
 guarda el género en `songs.style` y su tema en `songs.genre`.
 
+## Voces (canciones de varios cantantes)
+
+Los artistas acreditados (iTunes, el campo artista de YouTube o el «ft.» del
+título) se vuelven las voces de la canción (`Song.voices`). Con la voz ya
+separada, `taki_media::voices` saca la huella de cada línea con ECAPA-TDNN
+(SpeechBrain, ~85 MB, se instala con la separación y corre en la compu) y la
+agrupa (`assign`: aglomerativo con dos grupos de más para lo hablado y los
+coros). El resultado (`songs.parts_json`, una voz por línea o -1 = todos) se
+corrige en el editor de voces de la Biblioteca. Al cantar, cada quien elige su
+voz (`QueueItem.roles`, `joinDuo { role }`, `setRole`); caben tantas personas
+como voces (hasta 4). En la web, `lib/parts.ts::whoSings` decide quién canta
+cada línea (sin voces: el reparto A, B, juntos de siempre).
+
 ## Permisos
 
 | Acción | Quién |

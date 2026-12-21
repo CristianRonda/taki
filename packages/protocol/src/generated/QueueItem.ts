@@ -14,4 +14,8 @@ bumped: boolean,
 /**
  * Modo «Batalla a dúo»: los dos cantan todo y se comparan los puntajes.
  */
-battle: boolean, };
+battle: boolean, 
+/**
+ * Qué voz de la canción canta cada quien (mismo orden que `singers`).
+ */
+roles: Array<number>, };

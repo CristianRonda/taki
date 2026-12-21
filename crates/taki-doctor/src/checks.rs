@@ -220,12 +220,17 @@ pub fn separator(ctx: &DoctorCtx) -> Check {
         return Check::new("separator", title, Status::Info, "Modo demo: pistas incluidas");
     }
     if let Some(s) = taki_media::separate::Separator::find(&ctx.paths.bin()) {
+        let voices = if taki_media::voices::VoiceDetector::find(&ctx.paths.bin()).is_some() {
+            " También reconoce quién canta cada línea en canciones de varios artistas."
+        } else {
+            " Para reconocer quién canta cada línea en los dúos, vuelve a tocar «Instalar separación de voz»."
+        };
         return Check::new(
             "separator",
             title,
             Status::Ok,
             format!(
-                "Listo ({}). Las canciones quedan listas al toque y la IA les quita la voz en segundo plano (~1 min cada una).",
+                "Listo ({}). Las canciones quedan listas al toque y la IA les quita la voz en segundo plano (~1 min cada una).{voices}",
                 s.model()
             ),
         );

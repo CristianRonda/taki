@@ -301,6 +301,7 @@ mod tests {
             album: None,
             cover: None,
             style: None,
+            voices: vec![],
         }
     }
 

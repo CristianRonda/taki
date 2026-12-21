@@ -13,6 +13,9 @@ pub struct Details {
     pub album: Option<String>,
     /// Portada del disco (Cover Art Archive).
     pub cover_url: Option<String>,
+    /// Quiénes la cantan («Aventura», «Don Omar»): si son varios, la canción
+    /// tiene varias voces.
+    pub artists: Vec<String>,
 }
 
 impl Details {
@@ -156,7 +159,7 @@ impl MusicBrainz {
             let a: Artist = self.get(&format!("{}/ws/2/artist/{artist_id}", self.base), &[("inc", "genres+tags"), ("fmt", "json")]).await?;
             labels.extend(sorted(a.genres.iter().chain(a.tags.iter())));
         }
-        Ok(Details { labels, year, album, cover_url })
+        Ok(Details { labels, year, album, cover_url, artists: vec![] })
     }
 }
 
@@ -248,11 +251,12 @@ fn pick_itunes(results: &[ItTrack], artist: &str, title: &str) -> Option<Details
     if rank(&best).0 {
         // Solo hay recopilaciones o versiones en vivo: el género sirve, pero el
         // disco, el año y la portada serían de otra versión.
-        return Some(Details { labels, ..Default::default() });
+        return Some(Details { labels, artists: crate::voices::credited_artists(&best.artist_name), ..Default::default() });
     }
     let originals = same.iter().filter(|r| !rank(r).0);
     let year = originals.filter_map(|r| r.release_date.as_deref()).filter_map(parse_year).min();
     Some(Details {
+        artists: crate::voices::credited_artists(&best.artist_name),
         labels,
         year,
         album: best.collection_name.as_deref().map(clean_album),
@@ -323,6 +327,9 @@ impl Catalog {
                 };
                 d.album = d.album.or(m.album);
                 d.cover_url = d.cover_url.or(m.cover_url);
+                if d.artists.is_empty() {
+                    d.artists = m.artists;
+                }
                 Ok(d)
             }
             (Some(d), Err(e)) => {

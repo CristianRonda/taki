@@ -23,6 +23,7 @@ pub mod pipeline;
 pub mod separate;
 pub mod tools;
 pub mod transcribe;
+pub mod voices;
 pub mod ytdlp;
 
 pub use library::Library;

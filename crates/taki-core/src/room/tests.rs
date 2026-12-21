@@ -15,6 +15,7 @@ fn song(id: &str) -> Song {
         album: None,
         cover: None,
         style: None,
+        voices: vec![],
     }
 }
 
@@ -81,9 +82,9 @@ fn duplicate_detection_and_duo() {
     let (mut r, a, d, m) = room();
     let id = r.add_item(Actor::Player(&a), song("x1"), ItemStatus::Ready, None).unwrap();
     assert_eq!(r.find_in_queue("x1").unwrap().id, id);
-    r.join_duo(&d, &id).unwrap();
-    assert_eq!(r.join_duo(&d, &id).unwrap_err(), CoreError::AlreadySinging);
-    assert_eq!(r.join_duo(&m, &id).unwrap_err(), CoreError::DuoFull);
+    r.join_duo(&d, &id, None).unwrap();
+    assert_eq!(r.join_duo(&d, &id, None).unwrap_err(), CoreError::AlreadySinging);
+    assert_eq!(r.join_duo(&m, &id, None).unwrap_err(), CoreError::DuoFull);
     assert_eq!(r.item(&id).unwrap().singers, vec![a, d]);
 }
 
@@ -506,4 +507,25 @@ fn anyone_takes_control_when_nobody_leads() {
     assert_eq!(r.host_id(), Some(d.as_str()));
     assert_eq!(r.take_host(&m).unwrap_err(), CoreError::HostPresent);
     assert_eq!(r.take_host("nadie").unwrap_err(), CoreError::NotJoined);
+}
+
+#[test]
+fn each_singer_picks_a_voice_of_the_song() {
+    let (mut r, a, d, m) = room();
+    let mut s = song("ella");
+    s.voices = vec!["Romeo".into(), "Don Omar".into(), "Coro".into()];
+    let id = r.add_item(Actor::Player(&a), s, ItemStatus::Ready, None).unwrap();
+    // Ana tiene la voz 0; Diego pide la 1; la 1 ya no está para Majo.
+    r.join_duo(&d, &id, Some(1)).unwrap();
+    assert_eq!(r.join_duo(&m, &id, Some(1)).unwrap_err(), CoreError::VoiceTaken);
+    assert_eq!(r.join_duo(&m, &id, Some(7)).unwrap_err(), CoreError::NoSuchVoice);
+    // Tres voces: entra una tercera persona, con la libre.
+    r.join_duo(&m, &id, None).unwrap();
+    let it = r.queue().iter().find(|i| i.id == id).unwrap();
+    assert_eq!(it.roles, vec![0, 1, 2]);
+    // Ana quiere ser Don Omar: se cambia con Diego.
+    r.set_role(&a, &id, 1).unwrap();
+    let it = r.queue().iter().find(|i| i.id == id).unwrap();
+    assert_eq!(it.roles, vec![1, 0, 2]);
+    assert_eq!(r.set_role("nadie", &id, 0).unwrap_err(), CoreError::NotAllowed);
 }

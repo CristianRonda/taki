@@ -1,4 +1,4 @@
-import type { LyricLine, Player, RefTrack, RoomView, Song, VoiceLive } from "@taki/protocol";
+import type { LyricLine, Player, QueueItem, RefTrack, RoomView, Song, VoiceLive } from "@taki/protocol";
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { getJson } from "../lib/api";
 import { useBeat } from "../lib/beat";
@@ -9,6 +9,7 @@ import type { Taki } from "../lib/useTaki";
 import { Avatar, GenreBackdrop } from "../ui/bits";
 import { fmtTime } from "../ui/common";
 import { REACTIONS, ReactionIcon } from "../ui/reactions";
+import { roleName, whoSings, type Who } from "../lib/parts";
 import { ReactionFx } from "./ReactionFx";
 
 const Stage3D = lazy(() => import("./Stage3D"));
@@ -27,15 +28,19 @@ class StageGuard extends Component<{ children: React.ReactNode }, { failed: bool
   }
 }
 
-type SongData = { song: Song; lyrics: LyricLine[]; audioUrl: string; instrumentalUrl: string | null; vocalsUrl?: string | null };
+type SongData = {
+  song: Song;
+  lyrics: LyricLine[];
+  audioUrl: string;
+  instrumentalUrl: string | null;
+  vocalsUrl?: string | null;
+  /** Qué voz canta cada línea (si la canción tiene varias). */
+  parts?: number[];
+};
 
-/** Quién canta cada línea: solo, dúo (A, B y juntos) o batalla (se turnan). */
+/** Para el escenario 3D (dos avatares): A, B o los dos. */
 export type Part = "a" | "b" | "both";
-export function partOf(i: number, singers: number, battle: boolean): Part {
-  if (singers < 2 || i < 0) return "a";
-  if (battle) return i % 2 ? "b" : "a";
-  return (["a", "b", "both"] as const)[i % 3];
-}
+export const toPart = (who: Who): Part => (who.length > 1 ? "both" : who[0] === 1 ? "b" : "a");
 
 const EMPTY_TRACK: RefTrack = { stepMs: 100, notes: [] };
 
@@ -159,7 +164,8 @@ export function TvSing({ room, itemId, paused, taki }: { room: RoomView; itemId:
   const cur = lines[idx];
   const p = lineProgress(lines, idx, t, data?.vocalsUrl ? track : null);
   const dur = (audio.current?.duration || data?.song.durationS || 0) * 1000;
-  const colorOf = (part: Part) => (part === "b" ? singers[1]?.color : singers[0]?.color) ?? "var(--brand)";
+  const whoAt = (i: number): Who => (item ? whoSings(item, data?.parts, i) : [0]);
+  const colorOf = (who: Who) => singers[who[0] ?? 0]?.color ?? "var(--brand)";
   const style = {
     ...themeVars(item?.song.genre),
     "--c1": singers[0]?.color ?? "var(--brand)",
@@ -187,16 +193,11 @@ export function TvSing({ room, itemId, paused, taki }: { room: RoomView; itemId:
       {synced && (
         <>
           {!stage && <div className="ly prev">{lines[idx - 1]?.text ?? " "}</div>}
-          <LyricRow
-            text={idx < 0 ? "♪ ♪ ♪" : cur?.text || "♪"}
-            part={partOf(idx, singers.length, battle)}
-            singers={singers}
-            progress={p}
-            current
-          />
+          <LyricRow text={idx < 0 ? "♪ ♪ ♪" : cur?.text || "♪"} who={whoAt(idx)} item={item} singers={singers} progress={p} current />
           <LyricRow
             text={lines[idx + 1]?.text ?? " "}
-            part={partOf(idx + 1, singers.length, battle)}
+            who={whoAt(idx + 1)}
+            item={item}
             singers={singers}
             progress={0}
             countdown={lines[idx + 1] ? Math.ceil((lines[idx + 1].tMs - t) / 1000) : null}
@@ -231,7 +232,7 @@ export function TvSing({ room, itemId, paused, taki }: { room: RoomView; itemId:
               singers={singers}
               battle={battle}
               camera={room.camera}
-              activePart={partOf(idx, singers.length, battle)}
+              activePart={toPart(whoAt(idx))}
               singing={!paused && idx >= 0 && !!cur?.text}
               reactions={taki.reactions}
               voice={taki.voice}
@@ -292,7 +293,7 @@ export function TvSing({ room, itemId, paused, taki }: { room: RoomView; itemId:
             t={t}
             lines={lines}
             singers={singers}
-            battle={battle}
+            whoAt={whoAt}
             sung={sung.current}
             colorOf={colorOf}
           />
@@ -305,18 +306,20 @@ export function TvSing({ room, itemId, paused, taki }: { room: RoomView; itemId:
           )}
           {singers.length > 1 && (
             <div className="lane-legend">
-              <span>
-                <i style={{ background: singers[0].color }} />
-                {singers[0].name}
-              </span>
-              <span>
-                <i style={{ background: singers[1].color }} />
-                {singers[1].name}
-              </span>
+              {singers.map((p, i) => {
+                const role = item ? roleName(item, i) : null;
+                return (
+                  <span key={p.id}>
+                    <i style={{ background: p.color }} />
+                    {p.name}
+                    {role ? ` · ${role}` : ""}
+                  </span>
+                );
+              })}
               {!battle && (
                 <span>
-                  <i style={{ background: `linear-gradient(90deg, ${singers[0].color}, ${singers[1].color})` }} />
-                  Juntos
+                  <i style={{ background: `linear-gradient(90deg, ${singers.map((p) => p.color).join(", ")})` }} />
+                  {singers.length > 2 ? "Todos" : "Juntos"}
                 </span>
               )}
             </div>
@@ -425,23 +428,33 @@ function SingerChip({ p, live, right }: { p?: Player; live?: VoiceLive & { at: n
 
 function LyricRow({
   text,
-  part,
   singers,
   progress,
   current,
   countdown,
+  who,
+  item,
 }: {
   text: string;
-  part: Part;
+  who: Who;
+  item?: QueueItem;
   singers: Player[];
   progress: number;
   current?: boolean;
   countdown?: number | null;
 }) {
   const duo = singers.length > 1;
-  const c = part === "b" ? singers[1]?.color : singers[0]?.color;
-  const label = part === "both" ? "JUNTOS" : (part === "b" ? singers[1] : singers[0])?.name.toUpperCase();
-  const bg = part === "both" ? `linear-gradient(90deg, ${singers[0]?.color}, ${singers[1]?.color})` : c;
+  const all = duo && who.length === singers.length;
+  const ps = who.map((i) => singers[i]).filter(Boolean);
+  const c = ps[0]?.color;
+  // Quién canta, y con qué voz si la canción tiene voces («ANA · ROMEO»).
+  const role = !all && item && who.length === 1 ? roleName(item, who[0]) : null;
+  const label = all
+    ? singers.length > 2
+      ? "TODOS"
+      : "JUNTOS"
+    : ps.map((p) => p.name.toUpperCase()).join(" Y ") + (role ? ` · ${role.toUpperCase()}` : "");
+  const bg = ps.length > 1 ? `linear-gradient(90deg, ${ps.map((p) => p.color).join(", ")})` : c;
   return (
     <div className={`ly-row ${current ? "cur" : "nxt"}`}>
       {duo && (
@@ -453,7 +466,7 @@ function LyricRow({
         className={`ly ${current ? "cur words" : "next"}`}
         data-testid={current ? "lyric-current" : undefined}
         data-who={label}
-        style={{ "--lc": part === "both" ? "var(--c1)" : c } as CSSProperties}
+        style={{ "--lc": c } as CSSProperties}
       >
         {current ? <Wipe text={text} progress={progress} /> : text}
       </div>
@@ -501,7 +514,7 @@ export function PitchLane({
   t,
   lines,
   singers,
-  battle,
+  whoAt,
   sung,
   colorOf,
   win = 7000,
@@ -513,9 +526,10 @@ export function PitchLane({
   t: number;
   lines: LyricLine[];
   singers: Player[];
-  battle: boolean;
+  /** Quién canta la línea `i` (índices en `singers`). */
+  whoAt: (i: number) => Who;
   sung: Record<string, { t: number; cents: number | null }[]>;
-  colorOf: (p: Part) => string;
+  colorOf: (who: Who) => string;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   // Notas agrupadas en barras (misma nota seguida = una barra).
@@ -565,16 +579,16 @@ export function PitchLane({
       const x = head + (b.t - t) * px;
       const w = b.d * px;
       if (x > W || x + w < 0) continue;
-      const part = partOf(lineAt(b.t), singers.length, battle);
+      const who = whoAt(lineAt(b.t));
+      const cols = who.map((i) => singers[i]?.color).filter(Boolean);
       const col =
-        part === "both" && singers.length > 1
+        cols.length > 1
           ? (() => {
               const g = c.createLinearGradient(x, 0, x + w, 0);
-              g.addColorStop(0, singers[0].color);
-              g.addColorStop(1, singers[1].color);
+              cols.forEach((cl, k) => g.addColorStop(k / (cols.length - 1), cl));
               return g;
             })()
-          : colorOf(part);
+          : colorOf(who);
       c.beginPath();
       c.roundRect(x, y(b.c) - nh / 2, w, nh, nh / 2);
       if (b.t + b.d < t) {

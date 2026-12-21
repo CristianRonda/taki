@@ -48,6 +48,7 @@ impl Meta {
                 year: song.year,
                 album: song.album.clone(),
                 cover_url: None,
+                artists: song.voices.clone(),
             },
         }
     }
@@ -78,6 +79,10 @@ pub trait MediaSource: Send + Sync {
     /// Portada: la del disco (`from`) o, si no hay, la miniatura del video.
     /// Queda en `dir` y devuelve su dirección (`/media/<id>.cover.jpg`).
     async fn cover(&self, _id: &str, _from: Option<&str>, _dir: &Path) -> anyhow::Result<Option<String>> {
+        Ok(None)
+    }
+    /// Qué voz canta cada línea (con la voz separada). `None`: no está instalado.
+    async fn detect_voices(&self, _vocals: &Path, _lines: &[taki_core::LyricLine], _voices: usize) -> anyhow::Result<Option<Vec<i8>>> {
         Ok(None)
     }
     /// Separación con IA: `(instrumental, voz)`. `None` si no está instalada.
@@ -140,7 +145,7 @@ impl MediaSource for YoutubeSource {
         let m = self.ytdlp()?.metadata(&format!("https://www.youtube.com/watch?v={id}")).await?;
         let (artist, title) = m.artist_and_track();
         Ok(Meta {
-            details: Details { labels: m.genre_labels(), year: m.year(), ..Default::default() },
+            details: Details { labels: m.genre_labels(), year: m.year(), artists: m.credits(), ..Default::default() },
             id: m.id,
             title,
             artist,
@@ -241,6 +246,10 @@ impl MediaSource for YoutubeSource {
         tracing::info!(audio = %audio.display(), model = sep.model(), ms = t.elapsed().as_millis() as u64, "voz separada con IA");
         Ok(Some(out))
     }
+    async fn detect_voices(&self, vocals: &Path, lines: &[taki_core::LyricLine], voices: usize) -> anyhow::Result<Option<Vec<i8>>> {
+        let (Some(det), Some(ff)) = (crate::voices::VoiceDetector::find(&self.paths.bin()), self.ffmpeg()) else { return Ok(None) };
+        Ok(Some(det.detect(&ff, vocals, lines, voices).await?))
+    }
     async fn melody(&self, _id: &str, audio: &Path, src: melody::Source) -> anyhow::Result<Option<RefTrack>> {
         let Some(ff) = self.ffmpeg() else { return Ok(None) };
         Ok(Some(melody::extract(&ff, audio, src).await?))
@@ -320,6 +329,8 @@ fn to_song(m: &Meta, lyrics: Option<&Lyrics>, instrumental: bool) -> Song {
         album: m.details.album.clone(),
         cover: None,
         style: None,
+        // Varios artistas acreditados: la canción tiene varias voces.
+        voices: if m.details.artists.len() >= 2 { m.details.artists.clone() } else { vec![] },
     }
 }
 
@@ -435,6 +446,9 @@ impl Pipeline {
                 meta.details.year = meta.details.year.or(d.year);
                 meta.details.album = meta.details.album.clone().or(d.album);
                 meta.details.cover_url = d.cover_url;
+                if meta.details.artists.len() < 2 && d.artists.len() >= 2 {
+                    meta.details.artists = d.artists;
+                }
             }
             Some(Err(e)) => tracing::warn!(id = %meta.id, error = %format!("{e:#}"), "no se pudo consultar el género y el año"),
             None => {}
@@ -531,6 +545,10 @@ impl Pipeline {
                     notes.push(format!("Año: {}", d.year.unwrap_or_default()));
                     s.song.year = d.year;
                 }
+                if s.song.voices.is_empty() && d.artists.len() >= 2 {
+                    notes.push(format!("Voces: {}", d.artists.join(", ")));
+                    s.song.voices = d.artists.clone();
+                }
                 if s.song.album.is_none() && d.album.is_some() {
                     notes.push(format!("Disco: {}", d.album.as_deref().unwrap_or_default()));
                     s.song.album = d.album.clone();
@@ -599,6 +617,21 @@ impl Pipeline {
             tracing::info!(songs = n, "canciones clasificadas con los géneros de la biblioteca");
         }
         Ok(n)
+    }
+
+    /// Reconoce qué voz canta cada línea (`lines`: la letra ya alineada) y lo
+    /// guarda. `None`: falta la voz separada o el reconocedor no está instalado.
+    pub async fn detect_voices(&self, s: &StoredSong, lines: &[taki_core::LyricLine], voices: usize) -> anyhow::Result<Option<Vec<i8>>> {
+        let vocals = separate::vocals_path(&s.audio);
+        if !vocals.is_file() || voices < 2 || lines.is_empty() {
+            return Ok(None);
+        }
+        let t = Instant::now();
+        let Some(parts) = self.source.detect_voices(&vocals, lines, voices).await? else { return Ok(None) };
+        let names: Vec<String> = (0..voices).map(|i| s.song.voices.get(i).cloned().unwrap_or_else(|| format!("Voz {}", i + 1))).collect();
+        self.library.set_voices(&s.song.id, &names, &parts)?;
+        tracing::info!(id = %s.song.id, voices, ms = t.elapsed().as_millis() as u64, "voces reconocidas por línea");
+        Ok(Some(parts))
     }
 
     /// ¿Esta canción ya tiene la voz separada con IA?

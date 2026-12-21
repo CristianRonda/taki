@@ -10,6 +10,7 @@ import { Avatar, CROWN, Icon } from "../ui/bits";
 import { ConnBadge, Toast, fmtTime } from "../ui/common";
 import { REACTIONS, ReactionIcon } from "../ui/reactions";
 import { AddSong, DuplicateSheet, GenrePicker } from "./Add";
+import { freeVoices, maxSingers, roleName } from "../lib/parts";
 import { useHoldToDrag } from "./drag";
 import { HostMenu, HostSetup } from "./Host";
 import { Join } from "./Join";
@@ -504,7 +505,9 @@ function Queue({ room, meId, isHost, send }: { room: RoomView; meId: string; isH
             <div className="grow" style={{ minWidth: 0 }}>
               <div className="row" style={{ gap: 8 }}>
                 <b className="grow ellipsis">{it.song.title}</b>
-                {(it.singers.length > 1 || it.battle) && <span className="st-badge duo">{it.battle ? "BATALLA" : "DÚO"}</span>}
+                {(it.singers.length > 1 || it.battle) && (
+                  <span className="st-badge duo">{it.battle ? "BATALLA" : it.singers.length > 2 ? "GRUPO" : "DÚO"}</span>
+                )}
                 {isCurrent ? <span className="st-badge ready">Ahora</span> : statusBadge(it)}
               </div>
               <div className="muted ellipsis" style={{ fontSize: 14 }}>
@@ -512,11 +515,13 @@ function Queue({ room, meId, isHost, send }: { room: RoomView; meId: string; isH
                 {it.song.durationS > 0 && ` · ${fmtTime(it.song.durationS)}`}
               </div>
               <div className="row" style={{ gap: 10, fontSize: 14, marginTop: 4 }}>
-                {it.singers.map((s) => {
+                {it.singers.map((s, k) => {
                   const p = room.players.find((x) => x.id === s);
+                  const role = roleName(it, k);
                   return (
                     <span key={s} style={{ color: p?.color }}>
                       {s === meId ? "Tú" : p?.name}
+                      {role && <span className="muted"> ({role})</span>}
                     </span>
                   );
                 })}
@@ -539,10 +544,35 @@ function Queue({ room, meId, isHost, send }: { room: RoomView; meId: string; isH
               {editGenre === it.id && <GenrePicker song={it.song} send={send} onDone={() => setEditGenre(null)} />}
               {!isCurrent && (
                 <div className="q-actions">
-                  {!singingIt && it.singers.length < 2 && it.status.state !== "failed" && (
-                    <button className="btn btn-sm" onClick={() => send({ type: "joinDuo", itemId: it.id })}>
-                      {it.battle ? "Entrar a la batalla" : "Cantar a dúo"}
-                    </button>
+                  {!singingIt &&
+                    it.singers.length < maxSingers(it) &&
+                    it.status.state !== "failed" &&
+                    (freeVoices(it).length > 0 && !it.battle ? (
+                      // La canción tiene voces: cada quien elige cuál canta.
+                      freeVoices(it).map((v) => (
+                        <button key={v} className="btn btn-sm" onClick={() => send({ type: "joinDuo", itemId: it.id, role: v })}>
+                          Cantar como {it.song.voices[v]}
+                        </button>
+                      ))
+                    ) : (
+                      <button className="btn btn-sm" onClick={() => send({ type: "joinDuo", itemId: it.id })}>
+                        {it.battle ? "Entrar a la batalla" : it.singers.length >= 2 ? "Sumarme" : "Cantar a dúo"}
+                      </button>
+                    ))}
+                  {singingIt && it.song.voices.length >= 2 && it.singers.length > 0 && !it.battle && (
+                    <label className="role-pick">
+                      Tu voz
+                      <select
+                        value={it.roles[it.singers.indexOf(meId)] ?? 0}
+                        onChange={(e) => send({ type: "setRole", itemId: it.id, role: Number(e.target.value) })}
+                      >
+                        {it.song.voices.map((v, k) => (
+                          <option key={k} value={k}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                   )}
                   {i > first && (
                     <button className="btn btn-sm" aria-label="Subir" onClick={() => send({ type: "moveItem", itemId: it.id, to: i - 1 })}>

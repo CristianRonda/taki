@@ -198,6 +198,7 @@ mod tests {
             album: album.map(Into::into),
             cover: None,
             style: style.map(Into::into),
+            voices: vec![],
         };
         let issues = if year.is_none() { vec![Issue::NoYear] } else { vec![] };
         let r = AdminRow {
@@ -211,6 +212,7 @@ mod tests {
             lyrics_offset_ms: None,
             audio: PathBuf::new(),
             labels: vec![],
+            has_parts: false,
         };
         (r, issues)
     }

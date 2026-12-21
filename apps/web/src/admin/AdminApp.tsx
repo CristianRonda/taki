@@ -7,6 +7,7 @@ import { themeVars } from "../lib/genre";
 import { log } from "../lib/logger";
 import { fmtTime, Logo } from "../ui/common";
 import { GenresManager } from "./GenresManager";
+import { VoicesEditor } from "./VoicesEditor";
 import {
   decades,
   ISSUES,
@@ -614,6 +615,8 @@ function SongPanel({
         </button>
       </form>
       {msg && <span className={msg.err ? "err-text" : "ok-text"}>{msg.text}</span>}
+
+      {s.lyricLines > 0 && <VoicesEditor songId={s.id} onChange={() => onChange({ ...s })} />}
 
       <section className="col" style={{ gap: 4 }}>
         <span className="eyebrow">Letra</span>

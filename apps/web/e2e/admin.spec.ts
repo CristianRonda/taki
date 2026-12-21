@@ -48,6 +48,23 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await expect(card).toContainText("Título corregido");
   await expect(card).toContainText("Disco de prueba · 1999");
 
+  // Voces: la canta un dúo; se nombran las voces y se dice quién canta cada línea
+  const voicesEd = panel.getByTestId("voices-editor");
+  await voicesEd.getByRole("button", { name: "Agregar voz" }).click();
+  await voicesEd.getByRole("button", { name: "Agregar voz" }).click();
+  await voicesEd.getByLabel("Nombre de la voz 1").fill("Romeo");
+  await voicesEd.getByLabel("Nombre de la voz 2").fill("Don Omar");
+  await voicesEd.getByRole("button", { name: "Quién canta cada línea" }).click();
+  await voicesEd.getByRole("radio", { name: "Don Omar" }).first().click();
+  await voicesEd.getByTestId("save-voices").click();
+  await expect(voicesEd.getByText("Voces guardadas ✓")).toBeVisible();
+  const saved = await page.evaluate(() => fetch("/api/admin/songs/AdminSong01/voices").then((r) => r.json()));
+  expect(saved.voices).toEqual(["Romeo", "Don Omar"]);
+  expect(saved.parts[0]).toBe(1);
+  // El celular de Vale (que canta) ya puede elegir con qué voz cantar
+  await phone.getByRole("tab", { name: /Cola/ }).click();
+  await expect(phone.getByRole("combobox", { name: /Tu voz/ })).toBeVisible();
+
   // Agrupada por disco y por década; filtros por año y por nombre
   await page.getByRole("button", { name: "Discos" }).click();
   await expect(page.getByRole("button", { name: /Disco de prueba/ })).toBeVisible();
@@ -74,7 +91,7 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await page.getByRole("button", { name: "Administrar géneros" }).click();
   await expect(page.getByTestId("genres-admin")).toContainText("Bachata");
   await page.getByTestId("new-genre").click();
-  await page.getByLabel("Nombre").fill("Rock andino");
+  await page.getByLabel("Nombre", { exact: true }).fill("Rock andino");
   await page.getByLabel("Palabras clave, separadas por coma").fill("rock andino");
   await page.getByRole("button", { name: "Crear género" }).click();
   await expect(page.getByTestId("genres-admin")).toContainText("Rock andino");

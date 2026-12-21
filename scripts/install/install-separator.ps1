@@ -35,4 +35,15 @@ Write-Output "→ Descargando el modelo $Model…"
 & $Cli --download_model_only --model_filename $Model --model_file_dir (Join-Path $SepDir "models")
 if ($LASTEXITCODE -ne 0) { Write-Output "ERROR: no se pudo bajar el modelo"; exit 4 }
 Set-Content -Path (Join-Path $SepDir "model.txt") -Value $Model -Encoding ascii
+
+# Reconocer voces (quién canta cada línea): SpeechBrain + modelo ECAPA (~80 MB).
+Write-Output "→ Instalando el reconocedor de voces…"
+$Py = Join-Path $SepDir "tools\audio-separator\Scripts\python.exe"
+& $Uv pip install --python $Py speechbrain soundfile
+if ($LASTEXITCODE -ne 0) { Write-Output "ERROR: no se pudo instalar el reconocedor de voces"; exit 5 }
+$env:HF_HOME = Join-Path $SepDir "hf"
+$Ecapa = (Join-Path $SepDir "models\ecapa") -replace "\\", "/"
+& $Py -I -c "from speechbrain.inference.speaker import EncoderClassifier as E; from speechbrain.utils.fetching import LocalStrategy as L; E.from_hparams(source='speechbrain/spkrec-ecapa-voxceleb', savedir='$Ecapa', run_opts={'device': 'cpu'}, local_strategy=L.COPY)"
+if ($LASTEXITCODE -ne 0) { Write-Output "ERROR: no se pudo bajar el modelo de voces"; exit 5 }
+New-Item -ItemType File -Force -Path (Join-Path $SepDir "voices.ok") | Out-Null
 Write-Output "✓ Separación de voz lista ($Cli, modelo $Model)"

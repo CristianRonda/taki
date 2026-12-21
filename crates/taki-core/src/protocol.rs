@@ -54,6 +54,15 @@ pub enum ClientMsg {
     },
     JoinDuo {
         item_id: Id,
+        /// La voz de la canción que quiere cantar (si tiene varias).
+        #[serde(default)]
+        #[ts(optional)]
+        role: Option<u8>,
+    },
+    /// Cambiar de voz en una canción donde ya canta.
+    SetRole {
+        item_id: Id,
+        role: u8,
     },
     RemoveItem {
         item_id: Id,

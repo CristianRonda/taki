@@ -259,6 +259,8 @@ async fn song(State(st): St, Path(id): Path<String>) -> ApiResult<Response> {
         Some(s) => Json(json!({
             "song": s.song,
             "lyrics": st.lyrics_for(&s).await,
+            // Qué voz canta cada línea (si la canción tiene varias): -1 = todos.
+            "parts": st.library.parts(&s.song.id).unwrap_or_default(),
             "audioUrl": format!("/media/{}", file_name(&s.audio)),
             "instrumentalUrl": s.instrumental.as_ref().map(|p| format!("/media/{}", file_name(p))),
             // Voz sola (separada con IA): voz guía y barrido de la letra al ritmo de la voz.

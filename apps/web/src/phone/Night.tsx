@@ -8,7 +8,8 @@ import { AWARD_LABEL, fmtPoints, fmtStars, nameOf, namesOf, playerOf } from "../
 import { useMic } from "../lib/pitch";
 import { useNow, type Taki } from "../lib/useTaki";
 import { Avatar, Star, Stars } from "../ui/bits";
-import { PitchLane, Wipe, lineProgress, partOf, useSungTrail } from "../tv/TvSing";
+import { PitchLane, Wipe, lineProgress, useSungTrail } from "../tv/TvSing";
+import { roleName, whoSings, type Who } from "../lib/parts";
 import type { Send } from "./PhoneApp";
 
 const CAPTIONS = ["", "Uy… ¿seguro?", "Le faltó", "Ahí vamos", "¡Bien cantado!", "¡Estrella total!"];
@@ -222,13 +223,15 @@ export function MicScreen({ t, room, item, meId, paused }: { t: Taki; room: Room
   const send = t.client.send.bind(t.client);
   const [lines, setLines] = useState<LyricLine[]>([]);
   const [vocals, setVocals] = useState(false);
+  const [parts, setParts] = useState<number[]>([]);
   const [track, setTrack] = useState<RefTrack | null>(null);
   useNow(50);
   useEffect(() => {
-    getJson<{ lyrics: LyricLine[]; vocalsUrl?: string | null }>(`/api/songs/${item.song.id}`)
+    getJson<{ lyrics: LyricLine[]; vocalsUrl?: string | null; parts?: number[] }>(`/api/songs/${item.song.id}`)
       .then((d) => {
         setLines(d.lyrics);
         setVocals(!!d.vocalsUrl);
+        setParts(d.parts ?? []);
       })
       .catch(() => {});
   }, [item.song.id, t.lyricsShift?.songId === item.song.id && t.lyricsShift.at]);
@@ -249,23 +252,24 @@ export function MicScreen({ t, room, item, meId, paused }: { t: Taki; room: Room
   const synced = lines.length > 0 && lines.some((l) => l.tMs > 0);
   const idx = synced ? lines.findLastIndex((l) => l.tMs <= ms) : -1;
   const n = item.singers.length;
-  const myPart = item.singers.indexOf(meId) === 1 ? "b" : "a";
-  const part = partOf(idx, n, item.battle);
-  const next = partOf(idx + 1, n, item.battle);
-  const other = item.singers.find((s) => s !== meId);
-  const mineNow = n < 2 || part === "both" || part === myPart;
+  const myIdx = item.singers.indexOf(meId);
+  const who = whoSings(item, parts, idx);
+  const nextWho = whoSings(item, parts, idx + 1);
+  const mineNow = n < 2 || who.includes(myIdx);
+  const myRole = roleName(item, myIdx);
   const guideLabel = { off: "sin voz", low: "baja", high: "alta" }[room.guide];
   const nextGuide = room.guide === "off" ? "low" : room.guide === "low" ? "high" : "off";
   const secure = t.info?.secureJoinUrl && t.me ? `${t.info.secureJoinUrl}&t=${encodeURIComponent(t.me.token)}` : null;
   const lineFor = useMemo(() => {
     if (n < 2) return null;
-    const who = (p: string) => (p === "both" ? "juntos" : p === myPart ? "tú" : nameOf(room, other ?? ""));
-    return `Ahora: ${who(part)} · después ${who(next)}`;
-  }, [n, part, next, myPart, other, room]);
+    const names = (w: Who) =>
+      w.length === n ? (n > 2 ? "todos" : "juntos") : w.map((i) => (i === myIdx ? "tú" : nameOf(room, item.singers[i]))).join(" y ");
+    return `Ahora: ${names(who)} · después ${names(nextWho)}`;
+  }, [n, who.join(), nextWho.join(), myIdx, room, item.singers]);
   const hearing = mic.state === "on" && mic.level > 0.08;
   // La línea se pinta del color de quien la canta (en dúo puede ser la otra persona).
-  const singerColor = (who: "a" | "b") => room.players.find((p) => p.id === item.singers[who === "b" ? 1 : 0])?.color;
-  const partColor = mineNow ? "var(--me)" : (singerColor(part === "b" ? "b" : "a") ?? "var(--ink-soft)");
+  const colorOfIdx = (i: number) => room.players.find((p) => p.id === item.singers[i])?.color;
+  const partColor = mineNow ? "var(--me)" : (colorOfIdx(who[0] ?? 0) ?? "var(--ink-soft)");
   const hint = live && Date.now() - live.at < 1500 ? live.hint : "silent";
   return (
     <div className="col mic" data-testid="mic">
@@ -273,6 +277,7 @@ export function MicScreen({ t, room, item, meId, paused }: { t: Taki; room: Room
         <div className="col grow" style={{ gap: 0 }}>
           <span className="muted" style={{ fontSize: 13 }}>
             Estás cantando · {item.song.title}
+            {myRole ? ` · tu voz: ${myRole}` : ""}
             {paused ? " · en pausa" : ""}
           </span>
           {scoring && (
@@ -329,9 +334,9 @@ export function MicScreen({ t, room, item, meId, paused }: { t: Taki; room: Room
               t={ms}
               lines={lines}
               singers={meList}
-              battle={item.battle}
+              whoAt={(i) => (whoSings(item, parts, i).includes(myIdx) ? [0] : [])}
               sung={sung.current}
-              colorOf={() => me?.color ?? ""}
+              colorOf={(w) => (w.length ? (me?.color ?? "") : (colorOfIdx(who.find((i) => i !== myIdx) ?? 0) ?? ""))}
               win={4000}
               className="mic-lane"
             />

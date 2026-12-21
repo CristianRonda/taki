@@ -55,6 +55,28 @@ impl VideoMeta {
 }
 
 impl VideoMeta {
+    /// Quiénes la cantan: el campo de artistas de YouTube Music o el «ft.» del título.
+    pub fn credits(&self) -> Vec<String> {
+        if let Some(a) = &self.artist {
+            let v = crate::voices::credited_artists(a);
+            if v.len() >= 2 {
+                return v;
+            }
+        }
+        let lower = self.title.to_lowercase();
+        for m in [" ft. ", " feat. ", " ft ", " feat ", "(ft. ", "(feat. "] {
+            if let Some(i) = lower.find(m) {
+                let guest: String = self.title[i + m.len()..].chars().take_while(|c| !matches!(c, ')' | ']' | '|' | '/' | '-')).collect();
+                let (main, _) = self.artist_and_track();
+                let mut v = crate::voices::credited_artists(&main);
+                v.extend(crate::voices::credited_artists(guest.trim()));
+                v.dedup();
+                return v;
+            }
+        }
+        vec![]
+    }
+
     /// Etiquetas que pueden decir el género, en orden de confianza.
     pub fn genre_labels(&self) -> Vec<String> {
         self.genre.iter().cloned().chain(self.tags.iter().take(15).cloned()).collect()
@@ -240,6 +262,15 @@ mod tests {
         m.artist = Some("Bad Bunny, Rauw".into());
         m.track = Some("Party".into());
         assert_eq!(m.artist_and_track(), ("Bad Bunny".into(), "Party".into()));
+    }
+
+    #[test]
+    fn credits_from_the_title_or_the_artist_field() {
+        assert_eq!(meta("Aventura - Ella y Yo (ft. Don Omar)").credits(), ["Aventura", "Don Omar"]);
+        let mut m = meta("Ella y Yo");
+        m.artist = Some("Aventura, Don Omar".into());
+        assert_eq!(m.credits(), ["Aventura", "Don Omar"]);
+        assert!(meta("Juanes - La Camisa Negra").credits().is_empty());
     }
 
     #[test]
