@@ -131,6 +131,14 @@ pub enum ClientMsg {
     TransferHost {
         to: Id,
     },
+    /// Tomar el control cuando nadie manda la noche.
+    TakeHost,
+    /// Pedirle el control al anfitrión.
+    AskHost,
+    /// El anfitrión dice que no (si dice que sí, manda `transferHost`).
+    DeclineHost {
+        to: Id,
+    },
     Ping,
 }
 
@@ -221,6 +229,16 @@ pub enum ServerMsg {
     Voice {
         player: Id,
         live: VoiceLive,
+    },
+    /// Alguien le pide el control al anfitrión (`to`). Solo ese celular lo muestra.
+    HostRequest {
+        from: Id,
+        to: Id,
+    },
+    /// El anfitrión no pasó el control: solo lo muestra el celular `to`.
+    HostDeclined {
+        to: Id,
+        host_name: String,
     },
     /// La canción volvió a empezar: la TV la pone en 0:00.
     Restarted {

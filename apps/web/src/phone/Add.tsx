@@ -3,6 +3,7 @@
 import type { RoomView, ServerInfo, Song } from "@taki/protocol";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { getJson } from "../lib/api";
+import { togglePreview, usePreview } from "../lib/preview";
 import { THEMES, themeOf } from "../lib/genre";
 import { fmtPoints } from "../lib/night";
 import type { Duplicate } from "../lib/useTaki";
@@ -25,18 +26,33 @@ export function AddSong({ room, meId, send, info }: { room: RoomView; meId: stri
   const others = room.players.filter((p) => p.id !== meId && p.connected);
   const partnerName = others.find((p) => p.id === partner)?.name;
 
+  // De a 30: «Ver más» pide la página siguiente.
+  const [page, setPage] = useState(1);
+  const [more, setMore] = useState(false);
+  const listUrl = (p: number) =>
+    genre !== undefined
+      ? `/api/library/genre?g=${encodeURIComponent(genre ?? "")}&page=${p}`
+      : `/api/library/search?q=${encodeURIComponent(artist ?? q)}&page=${p}`;
   useEffect(() => {
     const t = setTimeout(() => {
-      const u =
-        genre !== undefined
-          ? `/api/library/genre?g=${encodeURIComponent(genre ?? "")}`
-          : `/api/library/search?q=${encodeURIComponent(artist ?? q)}`;
-      getJson<{ songs: Listed[] }>(u)
-        .then((r) => setSongs(r.songs))
+      getJson<{ songs: Listed[]; more: boolean }>(listUrl(1))
+        .then((r) => {
+          setSongs(r.songs);
+          setMore(r.more);
+          setPage(1);
+        })
         .catch(() => {});
     }, 200);
     return () => clearTimeout(t);
   }, [q, artist, genre]);
+  const loadMore = () =>
+    getJson<{ songs: Listed[]; more: boolean }>(listUrl(page + 1))
+      .then((r) => {
+        setSongs((s) => [...s, ...r.songs]);
+        setMore(r.more);
+        setPage(page + 1);
+      })
+      .catch(() => {});
   useEffect(() => {
     if (filter === "genres")
       getJson<{ genres: GenreCount[] }>("/api/library/genres")
@@ -213,7 +229,7 @@ export function AddSong({ room, meId, send, info }: { room: RoomView; meId: stri
             {songs.length === 0 && <li className="muted">{q ? "No hay resultados." : "Todavía no hay canciones bajadas."}</li>}
             {songs.map((s) => (
               <li className="row" key={s.id}>
-                <span className="g-dot" style={{ background: `var(--genre-${themeOf(s.genre).token}-1)` }} aria-hidden="true" />
+                <PreviewButton s={s} />
                 <div className="grow" style={{ minWidth: 0 }}>
                   <div className="ellipsis">
                     <b>{s.title}</b>
@@ -238,6 +254,13 @@ export function AddSong({ room, meId, send, info }: { room: RoomView; meId: stri
                 </button>
               </li>
             ))}
+            {more && (
+              <li>
+                <button type="button" className="btn btn-ghost btn-sm grow" onClick={loadMore}>
+                  Ver más canciones
+                </button>
+              </li>
+            )}
           </ul>
         )}
       </div>
@@ -347,6 +370,28 @@ export function DuplicateSheet({
         </button>
       </section>
     </div>
+  );
+}
+
+/** Botón del color del género: escucha 15 s de la canción (y se vuelve a tocar para parar). */
+function PreviewButton({ s }: { s: Song }) {
+  const p = usePreview();
+  const on = p.id === s.id;
+  const C = 2 * Math.PI * 16;
+  return (
+    <button
+      type="button"
+      className={`preview-btn ${on ? "on" : ""}`}
+      style={{ "--g": `var(--genre-${themeOf(s.genre).token}-1)` } as CSSProperties}
+      onClick={() => togglePreview(s.id, s.durationS)}
+      aria-label={on ? `Parar la muestra de ${s.title}` : `Escuchar 15 segundos de ${s.title}`}
+      aria-pressed={on}
+    >
+      <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+        <circle cx="18" cy="18" r="16" className="ring" strokeDasharray={C} strokeDashoffset={C * (1 - (on ? p.progress : 0))} />
+        {on ? <rect x="13" y="13" width="10" height="10" rx="2" /> : <path d="M14.5 11.5v13l10.5-6.5z" />}
+      </svg>
+    </button>
   );
 }
 

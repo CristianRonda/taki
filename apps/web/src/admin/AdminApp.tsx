@@ -1,0 +1,647 @@
+// /admin — La biblioteca: revisar, corregir, volver a analizar y borrar canciones,
+// agrupadas como en una app de música, y los géneros que se reconocen solos.
+// Solo funciona en la compu donde corre Taki (el servidor rechaza a los celulares).
+import { useEffect, useState, type CSSProperties } from "react";
+import { getJson } from "../lib/api";
+import { themeVars } from "../lib/genre";
+import { log } from "../lib/logger";
+import { fmtTime, Logo } from "../ui/common";
+import { GenresManager } from "./GenresManager";
+import {
+  decades,
+  ISSUES,
+  NO_FILTERS,
+  songsUrl,
+  type AdminSong,
+  type Filters,
+  type Group,
+  type LibraryGenre,
+  type PageInfo,
+} from "./library";
+import "./admin.css";
+
+type View = "songs" | "issues" | "artist" | "album" | "decade" | "genre" | "genres";
+
+const VIEWS: { id: View; label: string; hint?: string }[] = [
+  { id: "songs", label: "Canciones" },
+  { id: "issues", label: "Con problemas" },
+  { id: "artist", label: "Artistas" },
+  { id: "album", label: "Discos" },
+  { id: "decade", label: "Décadas" },
+  { id: "genre", label: "Por género" },
+  { id: "genres", label: "Administrar géneros" },
+];
+
+const SORTS: { id: Filters["sort"]; label: string }[] = [
+  { id: "recent", label: "Recién agregadas" },
+  { id: "title", label: "Nombre (A–Z)" },
+  { id: "artist", label: "Artista (A–Z)" },
+  { id: "year", label: "Año (nuevas primero)" },
+  { id: "plays", label: "Más cantadas" },
+  { id: "issues", label: "Con problemas primero" },
+];
+
+/** Qué filtro abre cada grupo al tocarlo. */
+const GROUP_FILTER: Partial<Record<View, keyof Filters>> = { artist: "artist", album: "album", decade: "decade", genre: "genre" };
+
+export function AdminApp() {
+  const [view, setView] = useState<View>("songs");
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [page, setPage] = useState(1);
+  const [songs, setSongs] = useState<AdminSong[] | null>(null);
+  const [info, setInfo] = useState<PageInfo | null>(null);
+  const [counts, setCounts] = useState({ all: 0, serious: 0 });
+  const [groups, setGroups] = useState<Group[] | null>(null);
+  const [groupLabel, setGroupLabel] = useState<string | null>(null);
+  const [genres, setGenres] = useState<LibraryGenre[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<AdminSong | null>(null);
+  const [tick, setTick] = useState(0);
+  const reload = () => setTick((t) => t + 1);
+
+  const isGroupView = !!GROUP_FILTER[view] && !groupLabel;
+  const onError = (e: Error) =>
+    setError(
+      e.message.includes("403") ? "La biblioteca solo se maneja desde la compu donde corre Taki." : "No se pudo leer la biblioteca.",
+    );
+
+  // Géneros: para el filtro, el formulario y los nombres.
+  const loadGenres = () =>
+    getJson<{ genres: LibraryGenre[] }>("/api/admin/genres")
+      .then((r) => setGenres(r.genres))
+      .catch(onError);
+  useEffect(() => {
+    loadGenres();
+  }, [tick]);
+
+  // Canciones o grupos de la página actual (con una pausa corta al escribir).
+  useEffect(() => {
+    if (view === "genres") return;
+    const t = setTimeout(() => {
+      if (isGroupView) {
+        const p = new URLSearchParams({ by: view, page: String(page), size: "24" });
+        if (filters.q) p.set("q", filters.q);
+        getJson<{ groups: Group[]; page: PageInfo }>(`/api/admin/groups?${p}`)
+          .then((r) => {
+            setGroups(r.groups);
+            setInfo(r.page);
+            setError(null);
+          })
+          .catch(onError);
+      } else {
+        const f =
+          view === "issues"
+            ? {
+                ...filters,
+                issues: filters.issues || ("any" as const),
+                sort: filters.sort === "recent" ? ("issues" as const) : filters.sort,
+              }
+            : filters;
+        getJson<{ songs: AdminSong[]; page: PageInfo; counts: { all: number; serious: number } }>(songsUrl(f, page))
+          .then((r) => {
+            setSongs(r.songs);
+            setInfo(r.page);
+            setCounts(r.counts);
+            setError(null);
+          })
+          .catch(onError);
+      }
+    }, 150);
+    return () => clearTimeout(t);
+  }, [view, filters, page, isGroupView, tick]);
+
+  // La IA separa voces en segundo plano: refrescar de vez en cuando.
+  useEffect(() => {
+    const id = setInterval(reload, 20_000);
+    return () => clearInterval(id);
+  }, []);
+
+  const go = (v: View) => {
+    setView(v);
+    setFilters((f) => ({ ...NO_FILTERS, q: f.q }));
+    setGroupLabel(null);
+    setPage(1);
+  };
+  const setFilter = <K extends keyof Filters>(k: K, v: Filters[K]) => {
+    setFilters((f) => ({ ...f, [k]: v }));
+    setPage(1);
+  };
+  const openGroup = (g: Group) => {
+    const k = GROUP_FILTER[view];
+    if (!k) return;
+    setFilters((f) => ({ ...f, [k]: g.key }));
+    setGroupLabel(g.label);
+    setPage(1);
+  };
+  const replace = (s: AdminSong) => {
+    setSongs((all) => all?.map((x) => (x.id === s.id ? s : x)) ?? null);
+    setOpen(s);
+  };
+
+  // «Volver a analizar todas»: de a una, para no saturar los catálogos.
+  const [bulk, setBulk] = useState<{ done: number; total: number } | null>(null);
+  const analyzeAll = async () => {
+    const all = await getJson<{ songs: AdminSong[] }>(songsUrl({ ...NO_FILTERS, issues: "any" }, 1, 100));
+    const todo = all.songs.filter((s) => s.issues.some((i) => i !== "noAiSeparation"));
+    setBulk({ done: 0, total: todo.length });
+    for (const [i, s] of todo.entries()) {
+      try {
+        await getJson(`/api/admin/songs/${s.id}/reanalyze`, { method: "POST" });
+      } catch {
+        // Ya quedó en el log; sigue con la próxima.
+      }
+      setBulk({ done: i + 1, total: todo.length });
+    }
+    log("info", "Biblioteca: todas analizadas de nuevo", { songs: todo.length });
+    reload();
+    setTimeout(() => setBulk(null), 2500);
+  };
+
+  const title = groupLabel ?? VIEWS.find((v) => v.id === view)?.label;
+  const genreName = (id: string | null) => genres.find((g) => g.id === id)?.name;
+
+  return (
+    <div className="admin">
+      <aside className="admin-nav">
+        <a href="/" aria-label="Inicio">
+          <Logo size={30} />
+        </a>
+        <span className="eyebrow">Biblioteca</span>
+        {VIEWS.map((v) => (
+          <button key={v.id} type="button" className={view === v.id ? "on" : ""} onClick={() => go(v.id)}>
+            {v.label}
+            {v.id === "issues" && counts.serious > 0 && <span className="count">{counts.serious}</span>}
+            {v.id === "songs" && <span className="count soft">{counts.all}</span>}
+            {v.id === "genres" && <span className="count soft">{genres.length}</span>}
+          </button>
+        ))}
+        <a className="btn btn-ghost btn-sm" href="/tv" style={{ marginTop: "auto" }}>
+          Volver a la TV
+        </a>
+      </aside>
+
+      <main className="admin-main">
+        <header className="admin-top">
+          <h1>
+            {groupLabel && (
+              <button type="button" className="back" onClick={() => go(view)}>
+                ← {VIEWS.find((v) => v.id === view)?.label}
+              </button>
+            )}
+            {title}
+          </h1>
+          {view !== "genres" && (
+            <input
+              className="field"
+              type="search"
+              placeholder="Busca por canción, artista o disco"
+              value={filters.q}
+              onChange={(e) => setFilter("q", e.target.value)}
+              aria-label="Buscar en la biblioteca"
+            />
+          )}
+        </header>
+
+        {view !== "genres" && !isGroupView && (
+          <div className="filters" role="group" aria-label="Filtros">
+            <label>
+              Ordenar
+              <select className="field" value={filters.sort} onChange={(e) => setFilter("sort", e.target.value as Filters["sort"])}>
+                {SORTS.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {view !== "genre" && (
+              <label>
+                Género
+                <select className="field" value={filters.genre} onChange={(e) => setFilter("genre", e.target.value)}>
+                  <option value="">Todos</option>
+                  <option value="none">Sin género</option>
+                  {genres
+                    .filter((g) => g.songs > 0 || g.id === filters.genre)
+                    .map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name} ({g.songs})
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
+            {view !== "decade" && (
+              <label>
+                Década
+                <select className="field" value={filters.decade} onChange={(e) => setFilter("decade", e.target.value)}>
+                  <option value="">Todas</option>
+                  {decades().map((d) => (
+                    <option key={d.value} value={d.value}>
+                      {d.label}
+                    </option>
+                  ))}
+                  <option value="0">Sin año</option>
+                </select>
+              </label>
+            )}
+            <label>
+              Año
+              <input
+                className="field"
+                inputMode="numeric"
+                placeholder="Ej. 1994"
+                value={filters.year}
+                onChange={(e) => setFilter("year", e.target.value.replace(/\D/g, "").slice(0, 4))}
+                style={{ width: 110 }}
+              />
+            </label>
+            {view !== "issues" && (
+              <label>
+                Estado
+                <select className="field" value={filters.issues} onChange={(e) => setFilter("issues", e.target.value as Filters["issues"])}>
+                  <option value="">Todas</option>
+                  <option value="serious">Con problemas graves</option>
+                  <option value="any">Con algo por completar</option>
+                </select>
+              </label>
+            )}
+            {(Object.keys(NO_FILTERS) as (keyof Filters)[]).some(
+              (k) => k !== "q" && filters[k] !== NO_FILTERS[k] && !(groupLabel && k === GROUP_FILTER[view]),
+            ) && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  const k = GROUP_FILTER[view];
+                  setFilters((f) => ({ ...NO_FILTERS, q: f.q, ...(groupLabel && k ? { [k]: f[k] } : {}) }));
+                  setPage(1);
+                }}
+              >
+                Quitar filtros
+              </button>
+            )}
+          </div>
+        )}
+
+        {view === "issues" && (
+          <div className="row bulk">
+            <button type="button" className="btn btn-primary btn-sm" onClick={analyzeAll} disabled={!!bulk} data-testid="reanalyze-all">
+              {bulk ? `Analizando ${bulk.done} de ${bulk.total}…` : "Volver a analizar todas"}
+            </button>
+            <span className="muted" style={{ fontSize: 14 }}>
+              Busca letra, disco, año, género y portada de las que les falta algo.
+            </span>
+          </div>
+        )}
+
+        {error && <div className="card err-card">{error}</div>}
+
+        {view === "genres" && <GenresManager genres={genres} onChange={reload} />}
+
+        {view !== "genres" && !isGroupView && (
+          <div className="song-grid" data-testid="admin-songs">
+            {songs?.map((s) => (
+              <SongCard key={s.id} s={s} genre={genreName(s.style)} onOpen={() => setOpen(s)} />
+            ))}
+            {songs && songs.length === 0 && (
+              <div className="muted">
+                {counts.all === 0
+                  ? "Todavía no hay canciones. Agrega una desde el celular y aparece aquí."
+                  : view === "issues"
+                    ? "Todo en orden: ninguna canción tiene problemas."
+                    : "Nada con esos filtros."}
+              </div>
+            )}
+          </div>
+        )}
+
+        {isGroupView && (
+          <div className="group-grid">
+            {groups?.map((g) => (
+              <button
+                key={g.key || g.label}
+                type="button"
+                className="group-tile"
+                onClick={() => openGroup(g)}
+                style={view === "genre" ? themeVars(g.theme === "neon" ? null : g.theme) : undefined}
+              >
+                <Cover src={g.cover} label={g.label} round={view === "artist"} genre={view === "genre" || view === "decade"} />
+                <b className="ellipsis">{g.label}</b>
+                <span className="muted ellipsis">
+                  {g.sub ? `${g.sub} · ` : ""}
+                  {g.songs} {g.songs === 1 ? "canción" : "canciones"}
+                </span>
+              </button>
+            ))}
+            {groups && groups.length === 0 && <div className="muted">Nada con esa búsqueda.</div>}
+          </div>
+        )}
+
+        {view !== "genres" && info && info.pages > 1 && <Pager info={info} onPage={setPage} />}
+      </main>
+
+      {open && (
+        <SongPanel
+          key={open.id}
+          s={open}
+          genres={genres}
+          onClose={() => setOpen(null)}
+          onChange={replace}
+          onDeleted={() => {
+            setOpen(null);
+            reload();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/** «‹ Anterior · Página 2 de 5 · Siguiente ›». */
+function Pager({ info, onPage }: { info: PageInfo; onPage: (p: number) => void }) {
+  const from = (info.page - 1) * info.size + 1;
+  const to = Math.min(info.total, info.page * info.size);
+  return (
+    <nav className="pager" aria-label="Páginas" data-testid="pager">
+      <button type="button" className="btn btn-sm" disabled={info.page <= 1} onClick={() => onPage(info.page - 1)}>
+        ‹ Anterior
+      </button>
+      <span className="muted">
+        {from}–{to} de {info.total} · página {info.page} de {info.pages}
+      </span>
+      <button type="button" className="btn btn-sm" disabled={info.page >= info.pages} onClick={() => onPage(info.page + 1)}>
+        Siguiente ›
+      </button>
+    </nav>
+  );
+}
+
+function Cover({ src, label, round, genre, size }: { src: string | null; label: string; round?: boolean; genre?: boolean; size?: number }) {
+  const style = size ? ({ width: size, height: size } as CSSProperties) : undefined;
+  const [broken, setBroken] = useState(false);
+  if (src && !genre && !broken)
+    return (
+      <img className={`cover ${round ? "round" : ""}`} src={src} alt="" style={style} loading="lazy" onError={() => setBroken(true)} />
+    );
+  return (
+    <span className={`cover blank ${round ? "round" : ""} ${genre ? "genre" : ""}`} style={style} aria-hidden="true">
+      {label.trim().charAt(0).toUpperCase() || "♪"}
+    </span>
+  );
+}
+
+function SongCard({ s, genre, onOpen }: { s: AdminSong; genre?: string; onOpen: () => void }) {
+  const serious = s.issues.filter((i) => ISSUES[i].serious);
+  return (
+    <button type="button" className={`song-card ${serious.length ? "bad" : ""}`} onClick={onOpen} data-song={s.id}>
+      <Cover src={s.cover} label={s.title} />
+      <b className="ellipsis">{s.title}</b>
+      <span className="muted ellipsis">{s.artist}</span>
+      <span className="faint ellipsis">{[s.album, s.year, genre].filter(Boolean).join(" · ") || " "}</span>
+      <span className="tags">
+        {serious.map((i) => (
+          <span key={i} className="tag bad">
+            {ISSUES[i].label}
+          </span>
+        ))}
+        {!serious.length && s.issues.length > 0 && <span className="tag">{s.issues.length} datos por completar</span>}
+        {s.inQueue && <span className="tag queue">En la cola</span>}
+      </span>
+    </button>
+  );
+}
+
+function SongPanel({
+  s,
+  genres,
+  onClose,
+  onChange,
+  onDeleted,
+}: {
+  s: AdminSong;
+  genres: LibraryGenre[];
+  onClose: () => void;
+  onChange: (s: AdminSong) => void;
+  onDeleted: () => void;
+}) {
+  const [form, setForm] = useState({
+    title: s.title,
+    artist: s.artist,
+    album: s.album ?? "",
+    year: s.year ? String(s.year) : "",
+    style: s.style ?? "",
+  });
+  const [busy, setBusy] = useState<null | "save" | "analyze" | "delete">(null);
+  const [notes, setNotes] = useState<string[] | null>(null);
+  const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const dirty =
+    form.title !== s.title ||
+    form.artist !== s.artist ||
+    form.album !== (s.album ?? "") ||
+    form.year !== (s.year ? String(s.year) : "") ||
+    form.style !== (s.style ?? "");
+
+  useEffect(() => {
+    getJson<{ audioUrl: string }>(`/api/songs/${s.id}`)
+      .then((d) => setAudioUrl(d.audioUrl))
+      .catch(() => setAudioUrl(null));
+  }, [s.id]);
+
+  const call = async <T,>(url: string, method: string, body?: unknown) => {
+    const r = await fetch(url, {
+      method,
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((data as { error?: string }).error ?? `HTTP ${r.status}`);
+    return data as T;
+  };
+
+  const save = async () => {
+    const year = form.year.trim() ? Number(form.year) : null;
+    if (year != null && (!Number.isInteger(year) || year < 1900 || year > 2100))
+      return setMsg({ text: "El año tiene que ser como 1994", err: true });
+    setBusy("save");
+    try {
+      const updated = await call<AdminSong>(`/api/admin/songs/${s.id}`, "PATCH", {
+        title: form.title,
+        artist: form.artist,
+        album: form.album || null,
+        year,
+        style: form.style || null,
+        genre: form.style ? null : s.genre,
+      });
+      onChange(updated);
+      setMsg({ text: "Guardado ✓" });
+      log("info", "Biblioteca: canción corregida", { id: s.id });
+    } catch (e) {
+      setMsg({ text: (e as Error).message, err: true });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const analyze = async () => {
+    setBusy("analyze");
+    setNotes(null);
+    setMsg(null);
+    try {
+      const r = await call<{ song: AdminSong | null; notes: string[] }>(`/api/admin/songs/${s.id}/reanalyze`, "POST");
+      if (r.song) {
+        onChange(r.song);
+        setForm({
+          title: r.song.title,
+          artist: r.song.artist,
+          album: r.song.album ?? "",
+          year: r.song.year ? String(r.song.year) : "",
+          style: r.song.style ?? "",
+        });
+      }
+      setNotes(r.notes);
+    } catch (e) {
+      setMsg({ text: (e as Error).message, err: true });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const remove = async () => {
+    if (!confirm(`¿Borrar «${s.title}» de la biblioteca? Se borran también sus archivos.`)) return;
+    setBusy("delete");
+    try {
+      await call(`/api/admin/songs/${s.id}`, "DELETE");
+      log("info", "Biblioteca: canción borrada", { id: s.id });
+      onDeleted();
+    } catch (e) {
+      setMsg({ text: (e as Error).message, err: true });
+      setBusy(null);
+    }
+  };
+
+  return (
+    <aside className="song-panel" aria-label={`Detalle de ${s.title}`} data-testid="song-panel">
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <span className="eyebrow">Canción</span>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Cerrar">
+          ✕
+        </button>
+      </div>
+      <div className="row" style={{ gap: 16, alignItems: "flex-start" }}>
+        <Cover src={s.cover} label={s.title} size={112} />
+        <div className="col" style={{ gap: 2, minWidth: 0 }}>
+          <b style={{ fontSize: 20 }}>{s.title}</b>
+          <span className="muted">{s.artist}</span>
+          <span className="faint" style={{ fontSize: 13 }}>
+            {fmtTime(s.durationS)} · cantada {s.plays} {s.plays === 1 ? "vez" : "veces"}
+            {s.bestScore != null && ` · récord ${s.bestScore.toLocaleString("es")}${s.bestBy ? ` (${s.bestBy})` : ""}`}
+          </span>
+        </div>
+      </div>
+      {audioUrl && <audio controls preload="none" src={audioUrl} style={{ width: "100%" }} />}
+
+      {s.issues.length > 0 && (
+        <ul className="issues" aria-label="Por revisar">
+          {s.issues.map((i) => (
+            <li key={i} className={ISSUES[i].serious ? "bad" : ""}>
+              <b>{ISSUES[i].label}</b> <span className="muted">{ISSUES[i].hint}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="col" style={{ gap: 6 }}>
+        <button type="button" className="btn btn-primary" onClick={analyze} disabled={!!busy} data-testid="reanalyze">
+          {busy === "analyze" ? "Analizando… (puede tardar un poco)" : "Volver a analizar"}
+        </button>
+        <span className="faint" style={{ fontSize: 13 }}>
+          Limpia el título y vuelve a buscar la letra, el género, el año, el disco y la portada. No borra lo que ya está bien.
+        </span>
+        {notes && (
+          <ul className="notes" data-testid="reanalyze-notes">
+            {notes.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <form
+        className="col edit"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label>
+          Título
+          <input className="field" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} required />
+        </label>
+        <label>
+          Artista
+          <input className="field" value={form.artist} onChange={(e) => setForm({ ...form, artist: e.target.value })} required />
+        </label>
+        <div className="row" style={{ gap: 10 }}>
+          <label className="grow">
+            Disco
+            <input className="field" value={form.album} onChange={(e) => setForm({ ...form, album: e.target.value })} placeholder="—" />
+          </label>
+          <label style={{ width: 110 }}>
+            Año
+            <input
+              className="field"
+              value={form.year}
+              onChange={(e) => setForm({ ...form, year: e.target.value })}
+              inputMode="numeric"
+              placeholder="—"
+            />
+          </label>
+        </div>
+        <label>
+          Género
+          <select className="field" value={form.style} onChange={(e) => setForm({ ...form, style: e.target.value })}>
+            <option value="">Sin género</option>
+            {genres.map((g) => (
+              <option key={g.id} value={g.id}>
+                {g.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="submit" className="btn" disabled={!dirty || !!busy}>
+          {busy === "save" ? "Guardando…" : "Guardar cambios"}
+        </button>
+      </form>
+      {msg && <span className={msg.err ? "err-text" : "ok-text"}>{msg.text}</span>}
+
+      <section className="col" style={{ gap: 4 }}>
+        <span className="eyebrow">Letra</span>
+        <span className="muted" style={{ fontSize: 14 }}>
+          {s.lyricLines === 0 ? "Sin letra" : `${s.lyricLines} líneas ${s.syncedLyrics ? "con tiempos" : "sin tiempos"}`}
+          {s.lyricsOffsetMs ? ` · corrida ${(s.lyricsOffsetMs / 1000).toLocaleString("es")} s` : ""}
+        </span>
+        {s.lyricsPreview.map((l, i) => (
+          <span key={i} className="faint" style={{ fontSize: 14 }}>
+            {l}
+          </span>
+        ))}
+      </section>
+
+      <section className="col" style={{ gap: 4 }}>
+        <span className="eyebrow">Archivos</span>
+        <span className="muted" style={{ fontSize: 14 }}>
+          {s.audioMissing ? "Falta el audio: se bajará de nuevo la próxima vez" : "Audio guardado"} ·{" "}
+          {s.aiSeparated ? "voz quitada con IA" : s.hasInstrumental ? "voz quitada con el filtro rápido" : "sin pista sin voz"}
+        </span>
+        <span className="faint" style={{ fontSize: 13 }}>
+          YouTube: {s.id}
+        </span>
+      </section>
+
+      <button type="button" className="btn btn-ghost danger" onClick={remove} disabled={!!busy || s.inQueue} data-testid="delete-song">
+        {s.inQueue ? "Está en la cola: quítala primero para borrarla" : busy === "delete" ? "Borrando…" : "Borrar de la biblioteca"}
+      </button>
+    </aside>
+  );
+}

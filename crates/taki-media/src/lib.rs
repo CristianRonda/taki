@@ -12,6 +12,7 @@
 //! - [`melody`]: melodía de referencia para el puntaje de voz.
 //! - [`pipeline`]: junta todo: link → canción lista para cantar.
 
+pub mod browse;
 pub mod catalog;
 pub mod demo;
 pub mod instrumental;

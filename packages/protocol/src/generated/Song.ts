@@ -12,4 +12,17 @@ genre: string | null,
 /**
  * Género tal como vino de YouTube o del catálogo (para revisar los que no tienen tema).
  */
-genreLabel: string | null, year: number | null, };
+genreLabel: string | null, year: number | null, 
+/**
+ * Disco de donde sale (MusicBrainz).
+ */
+album: string | null, 
+/**
+ * Portada (`/media/<id>.cover.jpg`).
+ */
+cover: string | null, 
+/**
+ * Género de la biblioteca (`bachata`, `pasillo`…, ver `genre::GenreDef`).
+ * `genre` es el tema visual que le toca en la TV.
+ */
+style: string | null, };

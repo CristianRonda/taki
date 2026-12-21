@@ -10,6 +10,7 @@
 //! Además escucha por HTTPS (puerto 7443 o `TAKI_HTTPS_PORT`) para que los
 //! celulares puedan usar el micrófono.
 
+mod admin;
 mod api;
 mod state;
 mod tls;

@@ -438,6 +438,40 @@
   border-radius: 50%;
   flex: none;
 }
+/* Escuchar 15 s: del color del género; el anillo avanza mientras suena. */
+.preview-btn {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--g) 22%, transparent);
+  color: var(--g);
+  cursor: pointer;
+}
+.preview-btn svg {
+  fill: currentColor;
+}
+.preview-btn .ring {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: 50% 50%;
+  opacity: 0;
+  transition: stroke-dashoffset 0.1s linear;
+}
+.preview-btn.on {
+  background: color-mix(in srgb, var(--g) 30%, transparent);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--g) 55%, transparent);
+}
+.preview-btn.on .ring {
+  opacity: 1;
+}
 
 /* duplicado */
 .dup-pair {

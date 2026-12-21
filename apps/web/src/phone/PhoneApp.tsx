@@ -75,6 +75,15 @@ function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
   }, [t.lastAdded]);
 
   const host = room.hostId ? room.players.find((x) => x.id === room.hostId) : null;
+  // Nadie manda: no hay anfitrión o se desconectó. Cualquiera puede tomar el control.
+  const leaderless = !host || !host.connected;
+
+  // El anfitrión no quiso pasar el control.
+  useEffect(() => {
+    if (t.hostDeclined?.to === meId)
+      setToast({ message: `${t.hostDeclined.hostName} prefiere seguir mandando por ahora`, at: t.hostDeclined.at });
+  }, [t.hostDeclined?.at]);
+  const [asked, setAsked] = useState(0);
   const turns = turnsUntilMine(room, meId);
   const genre = current?.song.genre ?? room.queue[0]?.song.genre;
 
@@ -140,6 +149,19 @@ function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
             </div>
           )}
 
+          {leaderless && !isHost && (
+            <div className="card col take-host" data-testid="take-host">
+              <b>
+                <Icon d={CROWN} size={16} color="var(--gold)" width={2.4} />{" "}
+                {host ? `${host.name} se desconectó` : "Nadie está mandando la noche"}
+              </b>
+              <span className="soft">Toma el control: arma la noche, ordena la cola y maneja la música.</span>
+              <button className="btn btn-primary" onClick={() => send({ type: "takeHost" })}>
+                Ser el anfitrión
+              </button>
+            </div>
+          )}
+
           {isHost && room.open && !room.started && (
             <div className="card col">
               <b>Eres el anfitrión</b>
@@ -166,6 +188,21 @@ function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
 
           {tab === "add" && <AddSong room={room} meId={meId} send={send} info={t.info} />}
           {tab === "queue" && <Queue room={room} meId={meId} isHost={isHost} send={send} />}
+          {tab === "queue" && host && !leaderless && !isHost && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              disabled={Date.now() - asked < 30_000}
+              onClick={() => {
+                send({ type: "askHost" });
+                setAsked(Date.now());
+                setToast({ message: `Le pediste el control a ${host.name}`, at: Date.now() });
+              }}
+              data-testid="ask-host"
+            >
+              ¿Quieres mandar tú? Pedirle el control a {host.name}
+            </button>
+          )}
           {tab === "host" && isHost && <HostMenu t={t} room={room} meId={meId} send={send} onSetup={() => setSetup(true)} />}
         </>
       )}
@@ -173,8 +210,55 @@ function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
       {t.duplicate && (
         <DuplicateSheet dup={t.duplicate} room={room} send={send} onClose={t.clearDuplicate} onDone={() => setTab("queue")} />
       )}
+      {isHost && t.hostRequest?.to === meId && (
+        <HostRequestSheet room={room} from={t.hostRequest.from} send={send} onClose={t.clearHostRequest} />
+      )}
       <Toast msg={toast} />
       <Toast msg={t.lastError && t.lastError.code !== "too_fast" ? t.lastError : null} kind="err" />
+    </div>
+  );
+}
+
+/** Al anfitrión: «Diego quiere mandar la noche». */
+function HostRequestSheet({ room, from, send, onClose }: { room: RoomView; from: string; send: Send; onClose: () => void }) {
+  const who = room.players.find((p) => p.id === from);
+  useEffect(() => void navigator.vibrate?.(120), []);
+  if (!who) return null;
+  return (
+    <div className="sheet-bg" onClick={onClose}>
+      <section
+        className="sheet"
+        role="dialog"
+        aria-label="Te piden el control"
+        onClick={(e) => e.stopPropagation()}
+        data-testid="host-request"
+      >
+        <div className="row" style={{ gap: 12 }}>
+          <Avatar name={who.name} color={who.color} size={48} />
+          <div className="col" style={{ gap: 2 }}>
+            <b style={{ fontSize: 20 }}>{who.name} quiere mandar la noche</b>
+            <span className="soft">Si se lo das, deja de ser tuyo el menú del anfitrión.</span>
+          </div>
+        </div>
+        <button
+          className="btn btn-primary"
+          onClick={() => {
+            send({ type: "transferHost", to: from });
+            onClose();
+          }}
+        >
+          Dárselo
+        </button>
+        <button
+          className="btn btn-ghost"
+          onClick={() => {
+            send({ type: "declineHost", to: from });
+            onClose();
+          }}
+        >
+          Ahora no
+        </button>
+      </section>
     </div>
   );
 }

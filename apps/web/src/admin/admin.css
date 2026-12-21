@@ -1,0 +1,323 @@
+/* /admin: la biblioteca, en la compu. Colores y tipos solo desde design-tokens. */
+.admin {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr) auto;
+  min-height: 100vh;
+  background: var(--surface-0);
+  color: var(--ink);
+}
+.admin-nav {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 24px 16px;
+  background: var(--surface-1);
+  border-right: 1px solid var(--line);
+}
+.admin-nav .eyebrow {
+  margin: 18px 10px 6px;
+}
+.admin-nav button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink-soft);
+  font: 600 15px var(--font-sans);
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.admin-nav button:hover {
+  background: var(--surface-2);
+}
+.admin-nav button.on {
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+  color: var(--ink);
+}
+.admin-nav .count {
+  min-width: 22px;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 12px;
+  text-align: center;
+  background: var(--danger);
+  color: var(--on-brand);
+}
+.admin-nav .count.soft {
+  background: var(--surface-2);
+  color: var(--ink-muted);
+}
+
+.admin-main {
+  padding: 28px 32px 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+.admin-top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.admin-top h1 {
+  margin: 0;
+  flex: 1;
+  font: 700 30px var(--font-display);
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 240px;
+}
+.admin-top .back {
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font: 600 15px var(--font-sans);
+  cursor: pointer;
+  padding: 0;
+}
+.admin-top input {
+  width: 340px;
+  max-width: 100%;
+}
+
+.song-grid,
+.group-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 18px;
+}
+.song-card,
+.group-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 10px;
+  border-radius: var(--radius-lg);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.song-card:hover,
+.group-tile:hover {
+  background: var(--surface-1);
+  border-color: var(--line);
+}
+.song-card.bad .cover {
+  outline: 2px solid color-mix(in srgb, var(--danger) 70%, transparent);
+  outline-offset: 2px;
+}
+.song-card .faint {
+  font-size: 13px;
+}
+
+.cover {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--radius-md);
+  object-fit: cover;
+  background: var(--surface-2);
+  margin-bottom: 6px;
+}
+.cover.round {
+  border-radius: 50%;
+}
+.cover.blank {
+  display: grid;
+  place-items: center;
+  font: 700 48px var(--font-display);
+  color: var(--ink-faint);
+  background: linear-gradient(135deg, var(--surface-2), var(--surface-1));
+}
+.cover.blank.genre {
+  color: var(--g-1, var(--ink));
+  background: radial-gradient(circle at 30% 20%, var(--g-1, var(--brand)), var(--g-bg, var(--surface-2)) 75%);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.tag {
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 2px 8px;
+  background: var(--surface-2);
+  color: var(--ink-muted);
+}
+.tag.bad {
+  background: color-mix(in srgb, var(--danger) 22%, transparent);
+  color: var(--ink);
+}
+.tag.queue {
+  background: color-mix(in srgb, var(--brand-2) 20%, transparent);
+  color: var(--ink);
+}
+
+.song-panel {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  width: 400px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  background: var(--surface-1);
+  border-left: 1px solid var(--line);
+}
+.song-panel .cover {
+  margin: 0;
+  flex: 0 0 auto;
+}
+.song-panel .edit label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.song-panel .issues,
+.song-panel .notes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+}
+.song-panel .issues li {
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+}
+.song-panel .issues li.bad {
+  background: color-mix(in srgb, var(--danger) 16%, var(--surface-2));
+}
+.song-panel .notes li {
+  padding-left: 18px;
+  position: relative;
+}
+.song-panel .notes li::before {
+  content: "✓";
+  position: absolute;
+  left: 0;
+  color: var(--lime);
+}
+.song-panel .danger {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 50%, transparent);
+}
+.err-text {
+  color: var(--danger);
+  font-size: 14px;
+}
+.ok-text {
+  color: var(--lime);
+  font-size: 14px;
+}
+.err-card {
+  border-color: var(--danger);
+}
+.faint {
+  color: var(--ink-faint);
+}
+
+@media (max-width: 1100px) {
+  .admin {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+  .song-panel {
+    position: fixed;
+    right: 0;
+    top: 0;
+    z-index: 10;
+    box-shadow: -20px 0 40px rgba(0, 0, 0, 0.5);
+  }
+}
+
+.admin a {
+  text-decoration: none;
+}
+.bulk {
+  gap: 14px;
+  align-items: center;
+}
+
+/* filtros y páginas */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.filters label,
+.genre-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.filters .field {
+  min-height: 40px;
+  font-size: 15px;
+}
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding-top: 8px;
+}
+
+/* géneros */
+.genre-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.genre-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+}
+.swatch {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  background: linear-gradient(135deg, var(--g-1, var(--brand)), var(--g-2, var(--brand-2)));
+  box-shadow: 0 0 14px color-mix(in srgb, var(--g-1, var(--brand)) 45%, transparent);
+}
+.genre-form {
+  gap: 14px;
+  max-width: 760px;
+}
+.genres-admin .danger,
+.danger {
+  color: var(--danger);
+}

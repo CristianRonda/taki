@@ -33,6 +33,10 @@ pub enum CoreError {
     NotAllowed,
     #[error("Ese código de anfitrión ya no sirve")]
     BadHostToken,
+    #[error("Ya hay anfitrión: pídele el control")]
+    HostPresent,
+    #[error("Ya eres el anfitrión")]
+    AlreadyHost,
     #[error("Esa canción ya no está en la cola")]
     ItemNotFound,
     #[error("Ese jugador no está en la sala")]
@@ -81,6 +85,8 @@ impl CoreError {
             Self::NotHost => "not_host",
             Self::NotAllowed => "not_allowed",
             Self::BadHostToken => "bad_host_token",
+            Self::HostPresent => "host_present",
+            Self::AlreadyHost => "already_host",
             Self::ItemNotFound => "item_not_found",
             Self::PlayerNotFound => "player_not_found",
             Self::DuoFull => "duo_full",
@@ -356,6 +362,40 @@ impl Room {
         self.host_id = Some(player_id.to_string());
         self.host_token = token();
         Ok(())
+    }
+
+    /// ¿Hay alguien mandando la noche ahora mismo (anfitrión conectado)?
+    pub fn host_present(&self) -> bool {
+        self.host_id.as_deref().and_then(|h| self.player(h)).is_some_and(|p| p.connected)
+    }
+
+    /// Tomar el control desde el celular, sin QR: solo si nadie manda (no hay
+    /// anfitrión o el que había se desconectó).
+    pub fn take_host(&mut self, player_id: &str) -> CoreResult<()> {
+        if self.player(player_id).is_none() {
+            return Err(CoreError::NotJoined);
+        }
+        if self.host_id.as_deref() == Some(player_id) {
+            return Err(CoreError::AlreadyHost);
+        }
+        if self.host_present() {
+            return Err(CoreError::HostPresent);
+        }
+        self.host_id = Some(player_id.to_string());
+        Ok(())
+    }
+
+    /// Pedirle el control al anfitrión. Devuelve a quién se le pide (él decide
+    /// con `transfer_host`). Si nadie manda, mejor `take_host`.
+    pub fn ask_host(&self, player_id: &str) -> CoreResult<Id> {
+        if self.player(player_id).is_none() {
+            return Err(CoreError::NotJoined);
+        }
+        match self.host_id.as_deref() {
+            Some(h) if h == player_id => Err(CoreError::AlreadyHost),
+            Some(h) if self.host_present() => Ok(h.to_string()),
+            _ => Err(CoreError::WrongPhase),
+        }
     }
 
     pub fn transfer_host(&mut self, actor: Actor, to: &str) -> CoreResult<()> {

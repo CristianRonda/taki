@@ -6,7 +6,7 @@ use axum::extract::{ConnectInfo, Path, Query, Request, State, WebSocketUpgrade};
 use axum::http::{header, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
@@ -37,18 +37,16 @@ pub fn router(st: Arc<AppState>) -> Router {
         .route("/players", get(players))
         .route("/songs/{id}", get(song))
         .route("/songs/{id}/melody", get(song_melody))
+        .route("/songs/{id}/audio", get(song_audio))
         .route("/library/suggest", get(library_suggest))
         .route("/library/genres", get(library_genres))
         .route("/library/genre", get(library_by_genre))
         .route("/settings/groq", get(groq_get).post(groq_set))
         .route("/awards", get(awards))
-        .route("/qr", get(qr));
+        .route("/qr", get(qr))
+        .nest("/admin", crate::admin::routes());
 
-    let mut app = Router::new()
-        .route("/ws", get(ws_upgrade))
-        .route("/media/{file}", get(media))
-        .nest("/api", api)
-        .route("/", get(|| async { Redirect::temporary("/tv") }));
+    let mut app = Router::new().route("/ws", get(ws_upgrade)).route("/media/{file}", get(media)).nest("/api", api);
 
     if let Some(dir) = st.cfg.web_dir.clone() {
         let index = dir.join("index.html");
@@ -230,10 +228,24 @@ async fn debug_system() -> Json<Value> {
 struct SearchQ {
     #[serde(default)]
     q: String,
+    /// Página (desde 1).
+    #[serde(default)]
+    page: Option<usize>,
+}
+
+/// Canciones por página en el celular.
+const PHONE_PAGE: usize = 30;
+
+/// `more`: hay otra página. Se pide una de más para saberlo.
+fn phone_page(mut songs: Vec<taki_media::library::ListedSong>) -> Value {
+    let more = songs.len() > PHONE_PAGE;
+    songs.truncate(PHONE_PAGE);
+    json!({ "songs": songs, "more": more })
 }
 
 async fn library_search(State(st): St, Query(q): Query<SearchQ>) -> ApiResult<Json<Value>> {
-    Ok(Json(json!({ "songs": st.library.search(&q.q, 30)? })))
+    let page = q.page.unwrap_or(1).max(1);
+    Ok(Json(phone_page(st.library.search_page(&q.q, PHONE_PAGE + 1, (page - 1) * PHONE_PAGE)?)))
 }
 
 async fn players(State(st): St, Query(q): Query<SearchQ>) -> ApiResult<Json<Value>> {
@@ -253,6 +265,14 @@ async fn song(State(st): St, Path(id): Path<String>) -> ApiResult<Response> {
             "vocalsUrl": Some(taki_media::separate::vocals_path(&s.audio)).filter(|p| p.is_file()).map(|p| format!("/media/{}", file_name(&p))),
         }))
         .into_response(),
+    })
+}
+
+/// El audio original de una canción (para escuchar un pedazo antes de pedirla).
+async fn song_audio(State(st): St, Path(id): Path<String>) -> ApiResult<Response> {
+    Ok(match st.library.song(&id)? {
+        Some(s) => axum::response::Redirect::temporary(&format!("/media/{}", file_name(&s.audio))).into_response(),
+        None => (StatusCode::NOT_FOUND, Json(json!({ "error": "La canción no está lista" }))).into_response(),
     })
 }
 
@@ -292,11 +312,14 @@ struct GenreQ {
     /// Vacío: las que no tienen tema.
     #[serde(default)]
     g: String,
+    #[serde(default)]
+    page: Option<usize>,
 }
 
 async fn library_by_genre(State(st): St, Query(q): Query<GenreQ>) -> ApiResult<Json<Value>> {
     let g = Some(q.g.as_str()).filter(|g| !g.is_empty());
-    Ok(Json(json!({ "songs": st.library.by_genre(g, 60)? })))
+    let page = q.page.unwrap_or(1).max(1);
+    Ok(Json(phone_page(st.library.by_genre_page(g, PHONE_PAGE + 1, (page - 1) * PHONE_PAGE)?)))
 }
 
 async fn groq_get() -> Json<Value> {

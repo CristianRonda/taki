@@ -11,7 +11,7 @@ import { join } from "node:path";
 const basePort = Number(process.env.TAKI_E2E_PORT ?? 7788);
 const external = process.env.TAKI_E2E_URL;
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1600, height: 900 } };
-const specs = external ? ["night"] : ["night", "host"];
+const specs = external ? ["night"] : ["night", "host", "admin"];
 
 const server = (port: number) => ({
   command: `cargo run -q -p taki-server -- serve --port ${port} --no-auto-update`,

@@ -6,6 +6,7 @@ export type { RoomView } from "./generated/RoomView";
 export type { Player } from "./generated/Player";
 export type { QueueItem } from "./generated/QueueItem";
 export type { Song } from "./generated/Song";
+export type { GenreDef } from "./generated/GenreDef";
 export type { LyricLine } from "./generated/LyricLine";
 export type { Phase } from "./generated/Phase";
 export type { ItemStatus } from "./generated/ItemStatus";

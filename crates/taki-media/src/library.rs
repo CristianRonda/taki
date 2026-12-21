@@ -9,7 +9,7 @@ use taki_core::protocol::LibraryMatch;
 use taki_core::{Gender, LyricLine, Song};
 
 /// Versión del esquema. Subirla y agregar el paso en `init` al cambiarlo.
-const SCHEMA_VERSION: i64 = 3;
+const SCHEMA_VERSION: i64 = 5;
 
 #[derive(Debug, Clone)]
 pub struct StoredSong {
@@ -43,6 +43,89 @@ pub struct ListedSong {
     pub best_by: Option<String>,
 }
 
+/// Lo que se puede corregir a mano de una canción.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SongEdit {
+    pub title: String,
+    pub artist: String,
+    pub album: Option<String>,
+    pub year: Option<u16>,
+    /// Tema visual (`rock`, `balada`…); `None`: Neón Taki. Si hay `style`, sale de él.
+    #[serde(default)]
+    pub genre: Option<String>,
+    /// Género de la biblioteca (`bachata`…).
+    #[serde(default)]
+    pub style: Option<String>,
+}
+
+/// Una fila de la pantalla de la biblioteca.
+#[derive(Debug, Clone)]
+pub struct AdminRow {
+    pub song: Song,
+    pub plays: u32,
+    pub best_score: Option<u32>,
+    pub best_by: Option<String>,
+    pub added_at: String,
+    pub lyric_lines: u32,
+    pub lyrics_preview: Vec<String>,
+    pub lyrics_offset_ms: Option<i64>,
+    pub audio: PathBuf,
+    /// Etiquetas de género tal como llegaron (para volver a clasificar).
+    pub labels: Vec<String>,
+}
+
+/// Algo que revisar en una canción.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Issue {
+    /// Sin letra: no se puede cantar bien.
+    NoLyrics,
+    /// Letra sin tiempos: avanza aproximado.
+    UnsyncedLyrics,
+    /// La voz se quitó con el filtro rápido (suena robótica).
+    NoAiSeparation,
+    /// El título trae ruido del video («Sub. Español», «Letra»…).
+    NoisyTitle,
+    NoGenre,
+    NoYear,
+    NoAlbum,
+    NoCover,
+}
+
+/// Qué le falta o qué tiene mal una canción (lo más grave primero).
+pub fn issues(s: &Song, lyric_lines: u32, ai_separated: bool) -> Vec<Issue> {
+    let mut v = vec![];
+    if lyric_lines == 0 {
+        v.push(Issue::NoLyrics);
+    } else if !s.synced_lyrics {
+        v.push(Issue::UnsyncedLyrics);
+    }
+    if !ai_separated {
+        v.push(Issue::NoAiSeparation);
+    }
+    if crate::ytdlp::strip_noise(&s.title) != s.title.trim() {
+        v.push(Issue::NoisyTitle);
+    }
+    if s.genre.is_none() {
+        v.push(Issue::NoGenre);
+    }
+    if s.year.is_none() {
+        v.push(Issue::NoYear);
+    }
+    if s.album.is_none() {
+        v.push(Issue::NoAlbum);
+    }
+    if s.cover.is_none() {
+        v.push(Issue::NoCover);
+    }
+    v
+}
+
+fn search_text(s: &Song) -> String {
+    fold(&format!("{} {} {}", s.title, s.artist, s.album.as_deref().unwrap_or("")))
+}
+
 /// Cuántas canciones hay de cada tema de género.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -57,7 +140,8 @@ pub struct Library {
 }
 
 /// Columnas para armar un `Song` con [`row_song`].
-const SONG_COLS: &str = "id,title,artist,duration_s,lyrics_json!='[]',synced,instrumental_path IS NOT NULL,genre,genre_label,year";
+const SONG_COLS: &str =
+    "id,title,artist,duration_s,lyrics_json!='[]',synced,instrumental_path IS NOT NULL,genre,genre_label,year,album,cover,style";
 
 fn row_song(r: &rusqlite::Row) -> rusqlite::Result<Song> {
     Ok(Song {
@@ -71,6 +155,9 @@ fn row_song(r: &rusqlite::Row) -> rusqlite::Result<Song> {
         genre: r.get(7)?,
         genre_label: r.get(8)?,
         year: r.get(9)?,
+        album: r.get(10)?,
+        cover: r.get(11)?,
+        style: r.get(12)?,
     })
 }
 
@@ -142,6 +229,33 @@ impl Library {
             conn.execute_batch("ALTER TABLE songs ADD COLUMN lyrics_offset_ms INTEGER;")?;
             tracing::info!(target: "taki_media::library", "base de datos actualizada al esquema v3 (desfase de la letra)");
         }
+        if v < 4 {
+            // Disco y portada (`/media/<id>.cover.jpg`), para agrupar como una app de música.
+            conn.execute_batch("ALTER TABLE songs ADD COLUMN album TEXT; ALTER TABLE songs ADD COLUMN cover TEXT;")?;
+            tracing::info!(target: "taki_media::library", "base de datos actualizada al esquema v4 (disco y portada)");
+        }
+        if v < 5 {
+            // Géneros de la biblioteca (los de fábrica y los que crea el usuario).
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS genres (
+                    id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    theme TEXT NOT NULL,
+                    keywords_json TEXT NOT NULL,
+                    builtin INTEGER NOT NULL DEFAULT 0
+                 );
+                 ALTER TABLE songs ADD COLUMN style TEXT;
+                 ALTER TABLE songs ADD COLUMN labels TEXT;",
+            )?;
+            tracing::info!(target: "taki_media::library", "base de datos actualizada al esquema v5 (géneros de la biblioteca)");
+        }
+        // Los géneros de fábrica: los que falten se agregan (sin pisar los editados).
+        for g in taki_core::genre::default_genres() {
+            conn.execute(
+                "INSERT OR IGNORE INTO genres (id,name,theme,keywords_json,builtin) VALUES (?1,?2,?3,?4,1)",
+                params![g.id, g.name, g.theme, serde_json::to_string(&g.keywords)?],
+            )?;
+        }
         conn.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         Ok(Self { conn: Mutex::new(conn) })
     }
@@ -152,15 +266,16 @@ impl Library {
 
     pub fn save_song(&self, s: &StoredSong) -> anyhow::Result<()> {
         self.c().execute(
-            "INSERT INTO songs (id,title,artist,search,duration_s,audio_path,instrumental_path,lyrics_json,synced,added_at,genre,genre_label,year,song_key)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)
+            "INSERT INTO songs (id,title,artist,search,duration_s,audio_path,instrumental_path,lyrics_json,synced,added_at,genre,genre_label,year,song_key,album,cover,style)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)
              ON CONFLICT(id) DO UPDATE SET title=?2, artist=?3, search=?4, duration_s=?5, audio_path=?6,
-               instrumental_path=?7, lyrics_json=?8, synced=?9, genre=?11, genre_label=?12, year=?13, song_key=?14",
+               instrumental_path=?7, lyrics_json=?8, synced=?9, genre=?11, genre_label=?12, year=?13, song_key=?14,
+               album=?15, cover=?16, style=?17",
             params![
                 s.song.id,
                 s.song.title,
                 s.song.artist,
-                fold(&format!("{} {}", s.song.title, s.song.artist)),
+                search_text(&s.song),
                 s.song.duration_s,
                 s.audio.to_string_lossy(),
                 s.instrumental.as_ref().map(|p| p.to_string_lossy().to_string()),
@@ -171,9 +286,134 @@ impl Library {
                 s.song.genre_label,
                 s.song.year,
                 taki_core::genre::song_key(&s.song.artist, &s.song.title),
+                s.song.album,
+                s.song.cover,
+                s.song.style,
             ],
         )?;
         Ok(())
+    }
+
+    /// Todos los géneros de la biblioteca, por nombre.
+    pub fn genre_defs(&self) -> anyhow::Result<Vec<taki_core::genre::GenreDef>> {
+        let c = self.c();
+        let mut st = c.prepare("SELECT id,name,theme,keywords_json,builtin FROM genres ORDER BY name COLLATE NOCASE")?;
+        let r = st.query_map([], |r| {
+            Ok(taki_core::genre::GenreDef {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                theme: r.get(2)?,
+                keywords: serde_json::from_str(&r.get::<_, String>(3)?).unwrap_or_default(),
+                builtin: r.get(4)?,
+            })
+        })?;
+        Ok(r.collect::<Result<_, _>>()?)
+    }
+
+    pub fn genre(&self, id: &str) -> anyhow::Result<Option<taki_core::genre::GenreDef>> {
+        Ok(self.genre_defs()?.into_iter().find(|g| g.id == id))
+    }
+
+    /// Crea o edita un género. Si se cambia el tema, las canciones de ese género lo siguen.
+    pub fn save_genre(&self, g: &taki_core::genre::GenreDef) -> anyhow::Result<()> {
+        let builtin = self.genre(&g.id)?.is_some_and(|old| old.builtin);
+        let c = self.c();
+        c.execute(
+            "INSERT INTO genres (id,name,theme,keywords_json,builtin) VALUES (?1,?2,?3,?4,?5)
+             ON CONFLICT(id) DO UPDATE SET name=?2, theme=?3, keywords_json=?4",
+            params![g.id, g.name, g.theme, serde_json::to_string(&g.keywords)?, builtin],
+        )?;
+        let theme = Some(g.theme.as_str()).filter(|t| *t != "neon");
+        c.execute("UPDATE songs SET genre=?2 WHERE style=?1", params![g.id, theme])?;
+        Ok(())
+    }
+
+    /// Borra un género creado por el usuario; sus canciones quedan sin género.
+    pub fn delete_genre(&self, id: &str) -> anyhow::Result<bool> {
+        let c = self.c();
+        let n = c.execute("DELETE FROM genres WHERE id=?1 AND builtin=0", [id])?;
+        if n > 0 {
+            c.execute("UPDATE songs SET style=NULL WHERE style=?1", [id])?;
+        }
+        Ok(n > 0)
+    }
+
+    /// Guarda las etiquetas de género que llegaron (YouTube, iTunes, MusicBrainz).
+    pub fn set_labels(&self, id: &str, labels: &[String]) -> anyhow::Result<()> {
+        self.c().execute("UPDATE songs SET labels=?2 WHERE id=?1", params![id, serde_json::to_string(labels)?])?;
+        Ok(())
+    }
+
+    /// Género y tema de una canción, sin tocar lo demás.
+    pub fn set_style(&self, id: &str, style: Option<&str>, theme: Option<&str>) -> anyhow::Result<()> {
+        self.c().execute("UPDATE songs SET style=?2, genre=?3 WHERE id=?1", params![id, style, theme])?;
+        Ok(())
+    }
+
+    /// Corrección a mano desde la pantalla de la biblioteca.
+    pub fn update_meta(&self, id: &str, e: &SongEdit) -> anyhow::Result<bool> {
+        let Some(mut s) = self.song_row(id)? else { return Ok(false) };
+        s.title = e.title.trim().to_string();
+        s.artist = e.artist.trim().to_string();
+        s.album = e.album.as_deref().map(str::trim).filter(|a| !a.is_empty()).map(String::from);
+        s.year = e.year;
+        // El género manda; el tema visual sale de él (o el que se eligió a mano).
+        s.style = e.style.clone();
+        s.genre = match e.style.as_deref().and_then(|id| self.genre(id).ok().flatten()) {
+            Some(g) => Some(g.theme).filter(|t| t != "neon"),
+            None => e.genre.clone(),
+        };
+        self.c().execute(
+            "UPDATE songs SET title=?2, artist=?3, album=?4, year=?5, genre=?6, search=?7, song_key=?8, style=?9 WHERE id=?1",
+            params![
+                id,
+                s.title,
+                s.artist,
+                s.album,
+                s.year,
+                s.genre,
+                search_text(&s),
+                taki_core::genre::song_key(&s.artist, &s.title),
+                s.style
+            ],
+        )?;
+        Ok(true)
+    }
+
+    /// La fila tal cual (aunque falte el archivo de audio).
+    fn song_row(&self, id: &str) -> anyhow::Result<Option<Song>> {
+        Ok(self.c().query_row(&format!("SELECT {SONG_COLS} FROM songs WHERE id=?1"), [id], row_song).optional()?)
+    }
+
+    /// Borra la canción de la biblioteca. Devuelve la carpeta y el id para borrar sus archivos.
+    pub fn delete(&self, id: &str) -> anyhow::Result<Option<PathBuf>> {
+        let audio: Option<String> = self.c().query_row("SELECT audio_path FROM songs WHERE id=?1", [id], |r| r.get(0)).optional()?;
+        self.c().execute("DELETE FROM songs WHERE id=?1", [id])?;
+        Ok(audio.map(PathBuf::from))
+    }
+
+    /// Todo lo que muestra la pantalla de la biblioteca, las más nuevas primero.
+    pub fn admin_list(&self) -> anyhow::Result<Vec<AdminRow>> {
+        let c = self.c();
+        let mut st = c.prepare(&format!(
+            "SELECT {SONG_COLS},play_count,best_score,best_by,added_at,lyrics_json,lyrics_offset_ms,audio_path,labels FROM songs ORDER BY added_at DESC"
+        ))?;
+        let rows = st.query_map([], |r| {
+            let lyrics: Vec<LyricLine> = serde_json::from_str(&r.get::<_, String>(17)?).unwrap_or_default();
+            Ok(AdminRow {
+                song: row_song(r)?,
+                plays: r.get(13)?,
+                best_score: r.get(14)?,
+                best_by: r.get(15)?,
+                added_at: r.get(16)?,
+                lyric_lines: lyrics.len() as u32,
+                lyrics_preview: lyrics.iter().filter(|l| !l.text.trim().is_empty()).take(4).map(|l| l.text.clone()).collect(),
+                lyrics_offset_ms: r.get(18)?,
+                audio: PathBuf::from(r.get::<_, String>(19)?),
+                labels: serde_json::from_str(&r.get::<_, Option<String>>(20)?.unwrap_or_default()).unwrap_or_default(),
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     /// Cuánto se mueve la letra de esa canción (ms). `None`: todavía no se calculó.
@@ -210,7 +450,7 @@ impl Library {
         let row = self
             .c()
             .query_row(&format!("SELECT {SONG_COLS},audio_path,instrumental_path,lyrics_json FROM songs WHERE id=?1"), [id], |r| {
-                Ok((row_song(r)?, r.get::<_, String>(10)?, r.get::<_, Option<String>>(11)?, r.get::<_, String>(12)?))
+                Ok((row_song(r)?, r.get::<_, String>(13)?, r.get::<_, Option<String>>(14)?, r.get::<_, String>(15)?))
             })
             .optional()?;
         let Some((mut song, audio, instr, lyr)) = row else { return Ok(None) };
@@ -226,17 +466,30 @@ impl Library {
         Ok(Some(StoredSong { song, audio, instrumental, lyrics }))
     }
 
-    fn songs_where(&self, filter: &str, args: &[&dyn rusqlite::ToSql], order: &str, limit: usize) -> anyhow::Result<Vec<ListedSong>> {
-        let sql = format!("SELECT {SONG_COLS},play_count,best_score,best_by FROM songs {filter} ORDER BY {order} LIMIT {limit}");
+    fn songs_where(
+        &self,
+        filter: &str,
+        args: &[&dyn rusqlite::ToSql],
+        order: &str,
+        limit: usize,
+        offset: usize,
+    ) -> anyhow::Result<Vec<ListedSong>> {
+        let sql =
+            format!("SELECT {SONG_COLS},play_count,best_score,best_by FROM songs {filter} ORDER BY {order} LIMIT {limit} OFFSET {offset}");
         let c = self.c();
         let mut st = c.prepare(&sql)?;
         let rows =
-            st.query_map(args, |r| Ok(ListedSong { song: row_song(r)?, plays: r.get(10)?, best_score: r.get(11)?, best_by: r.get(12)? }))?;
+            st.query_map(args, |r| Ok(ListedSong { song: row_song(r)?, plays: r.get(13)?, best_score: r.get(14)?, best_by: r.get(15)? }))?;
         Ok(rows.collect::<Result<_, _>>()?)
     }
 
     /// Busca por nombre o artista (sin tildes ni mayúsculas). Vacío = las más cantadas.
     pub fn search(&self, q: &str, limit: usize) -> anyhow::Result<Vec<ListedSong>> {
+        self.search_page(q, limit, 0)
+    }
+
+    /// Una página de la búsqueda (`offset` canciones saltadas).
+    pub fn search_page(&self, q: &str, limit: usize, offset: usize) -> anyhow::Result<Vec<ListedSong>> {
         let words: Vec<String> = fold(q).split_whitespace().map(|w| format!("%{w}%")).collect();
         let filter = if words.is_empty() {
             String::new()
@@ -244,20 +497,24 @@ impl Library {
             format!("WHERE {}", (1..=words.len()).map(|i| format!("search LIKE ?{i}")).collect::<Vec<_>>().join(" AND "))
         };
         let args: Vec<&dyn rusqlite::ToSql> = words.iter().map(|w| w as &dyn rusqlite::ToSql).collect();
-        self.songs_where(&filter, &args, "play_count DESC, added_at DESC", limit)
+        self.songs_where(&filter, &args, "play_count DESC, added_at DESC", limit, offset)
     }
 
     /// Canciones de un tema de género (`None`: las que no tienen tema).
     pub fn by_genre(&self, genre: Option<&str>, limit: usize) -> anyhow::Result<Vec<ListedSong>> {
+        self.by_genre_page(genre, limit, 0)
+    }
+
+    pub fn by_genre_page(&self, genre: Option<&str>, limit: usize, offset: usize) -> anyhow::Result<Vec<ListedSong>> {
         match genre {
-            Some(g) => self.songs_where("WHERE genre=?1", &[&g], "play_count DESC, title", limit),
-            None => self.songs_where("WHERE genre IS NULL", &[], "added_at DESC", limit),
+            Some(g) => self.songs_where("WHERE genre=?1", &[&g], "play_count DESC, title", limit, offset),
+            None => self.songs_where("WHERE genre IS NULL", &[], "added_at DESC", limit, offset),
         }
     }
 
     /// Todas, para filtrar por categorías de la noche (décadas, géneros).
     pub fn all_songs(&self) -> anyhow::Result<Vec<ListedSong>> {
-        self.songs_where("", &[], "play_count DESC, added_at DESC", 10_000)
+        self.songs_where("", &[], "play_count DESC, added_at DESC", 10_000, 0)
     }
 
     pub fn genres(&self) -> anyhow::Result<Vec<GenreCount>> {
@@ -406,6 +663,9 @@ mod tests {
                 genre: Some("pop".into()),
                 genre_label: Some("pop".into()),
                 year: Some(2005),
+                album: None,
+                cover: None,
+                style: None,
             },
             audio,
             instrumental: None,
@@ -422,6 +682,10 @@ mod tests {
         assert_eq!(lib.search("cancion", 10).unwrap()[0].song.id, "b2");
         assert_eq!(lib.search("juanes camisa", 10).unwrap().len(), 1);
         assert!(lib.search("nada", 10).unwrap().is_empty());
+        // De a una por página: la segunda página trae la otra.
+        let (p1, p2) = (lib.search_page("", 1, 0).unwrap(), lib.search_page("", 1, 1).unwrap());
+        assert_eq!(p1.len() + p2.len(), 2);
+        assert_ne!(p1[0].song.id, p2[0].song.id);
         lib.mark_played("a1").unwrap();
         let top = &lib.search("", 10).unwrap()[0];
         assert_eq!((top.song.id.as_str(), top.plays), ("a1", 1));
@@ -468,6 +732,58 @@ mod tests {
         lib.set_setting("last_host", "Ana").unwrap();
         lib.set_setting("last_host", "Leo").unwrap();
         assert_eq!(lib.setting("last_host").unwrap().as_deref(), Some("Leo"));
+    }
+
+    #[test]
+    fn edit_delete_and_admin_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::in_memory().unwrap();
+        lib.save_song(&stored(dir.path(), "low", "Lowlife Sub. Español +", "YUNGBLUD")).unwrap();
+        let row = &lib.admin_list().unwrap()[0];
+        assert_eq!(row.lyric_lines, 1);
+        let found = issues(&row.song, row.lyric_lines, false);
+        assert!(found.contains(&Issue::NoisyTitle) && found.contains(&Issue::NoAiSeparation) && found.contains(&Issue::NoCover));
+        let edit = SongEdit {
+            title: "Lowlife".into(),
+            artist: "YUNGBLUD".into(),
+            album: Some("weird!".into()),
+            year: Some(2020),
+            genre: None,
+            style: Some("rap-rock".into()),
+        };
+        assert!(lib.update_meta("low", &edit).unwrap());
+        let s = lib.song("low").unwrap().unwrap().song;
+        assert_eq!((s.title.as_str(), s.album.as_deref(), s.year), ("Lowlife", Some("weird!"), Some(2020)));
+        assert_eq!((s.style.as_deref(), s.genre.as_deref()), (Some("rap-rock"), Some("rock")), "el tema sale del género");
+        assert_eq!(lib.search("weird", 5).unwrap().len(), 1, "se busca también por disco");
+        assert!(!issues(&s, 1, true).contains(&Issue::NoisyTitle));
+        assert!(lib.delete("low").unwrap().is_some());
+        assert!(lib.song("low").unwrap().is_none());
+        assert!(!lib.update_meta("low", &edit).unwrap());
+    }
+
+    #[test]
+    fn genres_come_by_default_and_can_be_added() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::in_memory().unwrap();
+        assert!(lib.genre_defs().unwrap().len() >= 50, "de fábrica");
+        let mut g = taki_core::genre::GenreDef {
+            id: "rock-andino".into(),
+            name: "Rock andino".into(),
+            theme: "andina".into(),
+            keywords: vec!["rock andino".into()],
+            builtin: false,
+        };
+        lib.save_genre(&g).unwrap();
+        lib.save_song(&stored(dir.path(), "s1", "Canción", "Banda")).unwrap();
+        lib.set_style("s1", Some("rock-andino"), Some("andina")).unwrap();
+        // Cambiar el tema del género cambia el de sus canciones.
+        g.theme = "rock".into();
+        lib.save_genre(&g).unwrap();
+        assert_eq!(lib.song("s1").unwrap().unwrap().song.genre.as_deref(), Some("rock"));
+        assert!(!lib.delete_genre("pop").unwrap(), "los de fábrica no se borran");
+        assert!(lib.delete_genre("rock-andino").unwrap());
+        assert_eq!(lib.song("s1").unwrap().unwrap().song.style, None);
     }
 
     #[test]

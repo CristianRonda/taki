@@ -1,0 +1,100 @@
+import { devices, expect, test } from "@playwright/test";
+
+// La biblioteca (/admin): revisar, corregir, volver a analizar y borrar.
+// Tiene su propio servidor en modo demo (ver playwright.config.ts).
+
+test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser, baseURL }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("dialog", (d) => d.accept()); // «¿Borrar?»
+
+  // La página de inicio lleva a la TV y a la biblioteca
+  await page.goto("/");
+  await expect(page.getByTestId("home-status")).toContainText("Listo en tu WiFi");
+  await expect(page.getByTestId("home-admin")).toContainText("Todavía vacía");
+
+  // Una canción en la biblioteca: alguien la agrega desde el celular
+  await page.goto("/tv");
+  await page.getByTestId("open-room").click();
+  const hostUrl = new URL((await page.getByTestId("host-qr").getAttribute("data-url"))!);
+  const phone = await (await browser.newContext({ ...devices["Pixel 7"], baseURL })).newPage();
+  await phone.goto(hostUrl.pathname + hostUrl.search);
+  await phone.getByPlaceholder("Ej. Ana").fill("Vale");
+  await phone.getByRole("button", { name: "Entrar" }).click();
+  await phone.getByTestId("open-for-all").click();
+  await phone.getByRole("tab", { name: "Agregar" }).click();
+  await phone.getByPlaceholder("https://youtu.be/…").fill("https://youtu.be/AdminSong01");
+  await phone.getByRole("button", { name: "Agregar a la cola" }).click();
+  await expect(page.getByTestId("queue")).toContainText("Lista", { timeout: 15_000 });
+
+  // La biblioteca la muestra; mientras está en la cola no se puede borrar
+  await page.goto("/admin");
+  const card = page.locator("[data-song='AdminSong01']");
+  await expect(card).toBeVisible();
+  await card.click();
+  const panel = page.getByTestId("song-panel");
+  await expect(panel.getByTestId("delete-song")).toBeDisabled();
+
+  // Volver a analizar dice qué hizo
+  await panel.getByTestId("reanalyze").click();
+  await expect(panel.getByTestId("reanalyze-notes")).toBeVisible({ timeout: 15_000 });
+
+  // Corregir a mano: título, disco y año
+  await panel.getByRole("textbox", { name: "Título" }).fill("Título corregido");
+  await panel.getByRole("textbox", { name: "Disco" }).fill("Disco de prueba");
+  await panel.getByRole("textbox", { name: "Año" }).fill("1999");
+  await panel.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(panel.getByText("Guardado ✓")).toBeVisible();
+  await expect(card).toContainText("Título corregido");
+  await expect(card).toContainText("Disco de prueba · 1999");
+
+  // Agrupada por disco y por década; filtros por año y por nombre
+  await page.getByRole("button", { name: "Discos" }).click();
+  await expect(page.getByRole("button", { name: /Disco de prueba/ })).toBeVisible();
+  await page.getByRole("button", { name: "Décadas" }).click();
+  await page.getByRole("button", { name: /Los 90/ }).click();
+  await expect(page.getByTestId("admin-songs")).toContainText("Título corregido");
+  await page.getByRole("button", { name: /^Canciones/ }).click();
+  await page.getByRole("main").getByRole("textbox", { name: "Año" }).fill("2001");
+  await expect(page.getByTestId("admin-songs")).toContainText("Nada con esos filtros");
+  await page.getByRole("main").getByRole("textbox", { name: "Año" }).fill("1999");
+  await expect(page.getByTestId("admin-songs")).toContainText("Título corregido");
+  await page
+    .getByRole("main")
+    .getByRole("combobox", { name: /Ordenar/ })
+    .selectOption("title");
+  await page.screenshot({ path: "test-results/admin.png" });
+  await page.goto("/");
+  await expect(page.getByTestId("home-admin")).toContainText("1 canción lista");
+  await page.screenshot({ path: "test-results/home.png" });
+  await page.goto("/admin");
+  await page.locator("[data-song='AdminSong01']").click();
+
+  // Un género nuevo: la canción lo toma al elegirlo, y aparece en «Por género»
+  await page.getByRole("button", { name: "Administrar géneros" }).click();
+  await expect(page.getByTestId("genres-admin")).toContainText("Bachata");
+  await page.getByTestId("new-genre").click();
+  await page.getByLabel("Nombre").fill("Rock andino");
+  await page.getByLabel("Palabras clave, separadas por coma").fill("rock andino");
+  await page.getByRole("button", { name: "Crear género" }).click();
+  await expect(page.getByTestId("genres-admin")).toContainText("Rock andino");
+  await page.getByRole("button", { name: /^Canciones/ }).click();
+  await page.locator("[data-song='AdminSong01']").click();
+  await page
+    .getByTestId("song-panel")
+    .getByRole("combobox", { name: /Género/ })
+    .selectOption({ label: "Rock andino" });
+  await page.getByTestId("song-panel").getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page.getByTestId("song-panel").getByText("Guardado ✓")).toBeVisible();
+  await page.getByRole("button", { name: "Por género" }).click();
+  await expect(page.getByRole("button", { name: /Rock andino/ })).toBeVisible();
+
+  // Sale de la cola y ya se puede borrar
+  await phone.getByRole("tab", { name: /Cola/ }).click();
+  await phone.getByRole("button", { name: "Quitar" }).click();
+  await page.goto("/admin");
+  await page.locator("[data-song='AdminSong01']").click();
+  await page.getByTestId("delete-song").click();
+  await expect(page.locator("[data-song='AdminSong01']")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

@@ -65,6 +65,32 @@
 9. `Los Premios` (5 categorías votadas) y `Tribune` (Los premios de la tribuna)
    los empieza y cierra el anfitrión.
 
+## Biblioteca (`/admin`)
+
+Pantalla de la compu (los celulares reciben 403: `admin.rs` solo acepta
+loopback) para revisar y corregir canciones: lista con portada, agrupada por
+artista, disco, año (década) y género; «Con problemas» usa
+`taki_media::library::issues` (sin letra, letra sin tiempos, título con ruido,
+voz sin IA, sin género/año/disco/portada). «Volver a analizar»
+(`Pipeline::reanalyze`) limpia el título y busca de nuevo lo que falte sin
+volver a bajar el audio. Disco y portada salen de MusicBrainz (el disco
+original más antiguo, `pick_release`) y Cover Art Archive; si no hay, la
+miniatura del video. Se guardan en `songs.album` y `songs.cover`
+(`/media/<id>.cover.jpg?v=…`, con versión para que el navegador no muestre
+una vieja). El catálogo es iTunes primero (disco, año, género y portada en una
+consulta) y MusicBrainz para completar.
+
+Filtros, orden, grupos y páginas los hace el servidor (`taki_media::browse`):
+`/api/admin/songs?q&sort&genre&decade&year&artist&album&issues&page&size` y
+`/api/admin/groups?by=artist|album|decade|genre`. En el celular, la búsqueda y
+la lista por género van de a 30 con «Ver más».
+
+**Géneros** (`/api/admin/genres`): tabla `genres` con ~60 de fábrica
+(`taki_core::genre::default_genres`) y los que crea el usuario. Cada uno tiene
+palabras clave y un tema visual. `classify_genre` elige el de la palabra clave
+más específica entre las etiquetas (iTunes, MusicBrainz, YouTube); la canción
+guarda el género en `songs.style` y su tema en `songs.genre`.
+
 ## Permisos
 
 | Acción | Quién |

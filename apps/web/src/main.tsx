@@ -6,11 +6,13 @@ import "./styles.css";
 import "./ui/night.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { AdminApp } from "./admin/AdminApp";
+import { Home } from "./home/Home";
 import { DebugScreen } from "./debug/DebugScreen";
 import { initLogger } from "./lib/logger";
 import { PhoneApp } from "./phone/PhoneApp";
 import { TvApp } from "./tv/TvApp";
-import { ErrorBoundary, Logo } from "./ui/common";
+import { ErrorBoundary } from "./ui/common";
 
 const path = location.pathname.replace(/\/+$/, "") || "/";
 const screen = path.startsWith("/tv")
@@ -19,30 +21,25 @@ const screen = path.startsWith("/tv")
     ? "phone"
     : path.startsWith("/debug")
       ? "debug"
-      : "home";
+      : path.startsWith("/admin")
+        ? "admin"
+        : "home";
 initLogger(screen === "phone" ? "phone" : screen === "tv" ? "tv" : "web");
-
-function Home() {
-  return (
-    <main className="col" style={{ padding: 32, maxWidth: 480, margin: "0 auto", minHeight: "100%", justifyContent: "center" }}>
-      <Logo size={56} />
-      <a className="btn btn-primary" href="/tv">
-        Abrir la pantalla de la TV
-      </a>
-      <a className="btn" href="/join">
-        Entrar desde el celular
-      </a>
-      <a className="btn btn-ghost" href="/debug">
-        Debug y logs
-      </a>
-    </main>
-  );
-}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ErrorBoundary>
-      {screen === "tv" ? <TvApp /> : screen === "phone" ? <PhoneApp /> : screen === "debug" ? <DebugScreen /> : <Home />}
+      {screen === "tv" ? (
+        <TvApp />
+      ) : screen === "phone" ? (
+        <PhoneApp />
+      ) : screen === "debug" ? (
+        <DebugScreen />
+      ) : screen === "admin" ? (
+        <AdminApp />
+      ) : (
+        <Home />
+      )}
     </ErrorBoundary>
   </StrictMode>,
 );

@@ -135,18 +135,7 @@ export function TvResults({
             {best && <span className="chip">Mejor momento: {best.bestMoment}</span>}
             <span className="chip">El público mandó {reactions} reacciones</span>
           </div>
-          {next && (
-            <div className="row next-up">
-              <Avatar name={nameOf(room, next.singers[0])} color={playerOf(room, next.singers[0])?.color} size={44} />
-              <div className="col grow" style={{ gap: 0 }}>
-                <b>Sigue {next.singers.map((s) => nameOf(room, s)).join(" y ")}</b>
-                <span className="muted">
-                  {next.song.title} · {next.song.artist}
-                </span>
-              </div>
-              <span className="muted">en {Math.max(0, Math.ceil((deadline - now) / 1000))} s</span>
-            </div>
-          )}
+          {next && <NextUp room={room} next={next} secondsLeft={Math.max(0, Math.ceil((deadline - now) / 1000))} />}
         </section>
         <section className="tv-panel rank">
           <h2 style={{ margin: 0, fontSize: 28 }}>Ranking de la noche</h2>
@@ -235,6 +224,49 @@ const REVEAL_LINES = [
   [4, "¡Cuatro estrellas! Bien cantado."],
   [5, "¡Cinco estrellas! Estrella total."],
 ] as const;
+
+/**
+ * «Sigue Cris»: quién canta ahora (lo importante, grande y con brillitos de su
+ * color), la canción con su portada y la cuenta regresiva en un anillo.
+ */
+function NextUp({ room, next, secondsLeft }: { room: RoomView; next: RoomView["queue"][number]; secondsLeft: number }) {
+  const who = next.singers.map((id) => playerOf(room, id)).filter((p): p is NonNullable<typeof p> => !!p);
+  const color = who[0]?.color ?? "var(--brand)";
+  // El anillo se vacía desde los segundos que quedaban al aparecer.
+  const [total] = useState(() => Math.max(1, secondsLeft));
+  const frac = Math.min(1, secondsLeft / total);
+  const R = 26;
+  const C = 2 * Math.PI * R;
+  return (
+    <div key={next.id} className="next-up" style={{ "--who": color } as CSSProperties} data-testid="next-up">
+      <span className="sparkles" aria-hidden="true">
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <i key={i} style={{ "--i": i } as CSSProperties} />
+        ))}
+      </span>
+      <div className="avatars">
+        {who.map((p) => (
+          <Avatar key={p.id} name={p.name} color={p.color} size={56} glow />
+        ))}
+      </div>
+      <div className="col grow" style={{ gap: 2, minWidth: 0 }}>
+        <span className="eyebrow">Le toca a</span>
+        <b className="who ellipsis">{who.map((p) => p.name).join(" y ") || "—"}</b>
+        <span className="song ellipsis">
+          {next.song.cover && <img src={next.song.cover} alt="" />}
+          {next.song.title} · {next.song.artist}
+        </span>
+      </div>
+      <span className="countdown" role="timer" aria-label={`Empieza en ${secondsLeft} segundos`}>
+        <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
+          <circle cx="32" cy="32" r={R} className="track" />
+          <circle cx="32" cy="32" r={R} className="left" strokeDasharray={C} strokeDashoffset={C * (1 - frac)} />
+        </svg>
+        <b>{secondsLeft}</b>
+      </span>
+    </div>
+  );
+}
 
 export function TvReveal({ room, reveal, nextAt, offset }: { room: RoomView; reveal: RevealView; nextAt: number; offset: number }) {
   const now = useNow(250) + offset;

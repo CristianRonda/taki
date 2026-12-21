@@ -53,6 +53,11 @@ export interface Taki {
   lyricsShift: { songId: string; offsetMs: number; at: number } | null;
   /** La última vez que alguien reinició la canción. */
   restart: { itemId: string; at: number } | null;
+  /** Alguien le pide el control al anfitrión (`to`). */
+  hostRequest: { from: string; to: string; at: number } | null;
+  clearHostRequest: () => void;
+  /** El anfitrión no pasó el control a `to`. */
+  hostDeclined: { to: string; hostName: string; at: number } | null;
 }
 
 export type Duplicate = {
@@ -92,6 +97,8 @@ export function useTaki(role: ClientRole): Taki {
   const [myVotes, setMyVotes] = useState<Taki["myVotes"]>(null);
   const [lyricsShift, setLyricsShift] = useState<Taki["lyricsShift"]>(null);
   const [restart, setRestart] = useState<Taki["restart"]>(null);
+  const [hostRequest, setHostRequest] = useState<Taki["hostRequest"]>(null);
+  const [hostDeclined, setHostDeclined] = useState<Taki["hostDeclined"]>(null);
   const roomRef = useRef<RoomView | null>(null);
 
   useEffect(() => {
@@ -125,6 +132,12 @@ export function useTaki(role: ClientRole): Taki {
           break;
         case "voice":
           setVoice((v) => ({ ...v, [m.player]: { ...m.live, at: Date.now() } }));
+          break;
+        case "hostRequest":
+          setHostRequest({ from: m.from, to: m.to, at: Date.now() });
+          break;
+        case "hostDeclined":
+          setHostDeclined({ to: m.to, hostName: m.hostName, at: Date.now() });
           break;
         case "restarted":
           setVoice({});
@@ -186,6 +199,9 @@ export function useTaki(role: ClientRole): Taki {
     clearMyVotes: () => setMyVotes(null),
     lyricsShift,
     restart,
+    hostRequest,
+    clearHostRequest: () => setHostRequest(null),
+    hostDeclined,
   };
 }
 

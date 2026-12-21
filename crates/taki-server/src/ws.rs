@@ -267,6 +267,40 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
                 Err(e) => conn.core_err(e),
             }
         }
+        ClientMsg::TakeHost => {
+            let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
+            let res = st.room().take_host(&p);
+            match res {
+                Ok(()) => {
+                    tracing::info!(player = %p, "tomó el control (no había anfitrión)");
+                    st.broadcast_room();
+                }
+                Err(e) => conn.core_err(e),
+            }
+        }
+        ClientMsg::AskHost => {
+            let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
+            let res = st.room().ask_host(&p);
+            match res {
+                Ok(host) => {
+                    tracing::info!(player = %p, host = %host, "pide el control");
+                    st.send(Audience::All, &ServerMsg::HostRequest { from: p, to: host });
+                }
+                Err(e) => conn.core_err(e),
+            }
+        }
+        ClientMsg::DeclineHost { to } => {
+            let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
+            let name = {
+                let room = st.room();
+                if room.host_id() != Some(p.as_str()) {
+                    return conn.core_err(CoreError::NotHost);
+                }
+                room.players().iter().find(|x| x.id == p).map(|x| x.name.clone()).unwrap_or_default()
+            };
+            tracing::info!(host = %p, to = %to, "no pasó el control");
+            st.send(Audience::All, &ServerMsg::HostDeclined { to, host_name: name });
+        }
         ClientMsg::TransferHost { to } => {
             let Some(a) = owned_actor(conn) else { return };
             room_op(st, conn, |r| r.transfer_host(a.as_actor(), &to));

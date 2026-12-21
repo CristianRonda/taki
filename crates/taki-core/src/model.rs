@@ -77,6 +77,16 @@ pub struct Song {
     pub genre_label: Option<String>,
     #[serde(default)]
     pub year: Option<u16>,
+    /// Disco de donde sale (MusicBrainz).
+    #[serde(default)]
+    pub album: Option<String>,
+    /// Portada (`/media/<id>.cover.jpg`).
+    #[serde(default)]
+    pub cover: Option<String>,
+    /// Género de la biblioteca (`bachata`, `pasillo`…, ver `genre::GenreDef`).
+    /// `genre` es el tema visual que le toca en la TV.
+    #[serde(default)]
+    pub style: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

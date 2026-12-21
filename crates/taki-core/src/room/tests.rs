@@ -12,6 +12,9 @@ fn song(id: &str) -> Song {
         genre: None,
         genre_label: None,
         year: None,
+        album: None,
+        cover: None,
+        style: None,
     }
 }
 
@@ -487,4 +490,20 @@ fn restarting_goes_back_to_zero_and_resets_the_voice() {
     assert_eq!(r.restart(Actor::Player(&a), 3).unwrap(), i1);
     assert!(matches!(r.phase(), Phase::Playing { paused: false, .. }), "vuelve a sonar");
     assert_eq!(r.view(3).position.map(|p| p.pos_ms), Some(0));
+}
+
+#[test]
+fn anyone_takes_control_when_nobody_leads() {
+    let (mut r, a, d, m) = room();
+    // Ana es anfitriona y está conectada: hay que pedírselo.
+    assert_eq!(r.take_host(&d).unwrap_err(), CoreError::HostPresent);
+    assert_eq!(r.ask_host(&d).unwrap(), a);
+    assert_eq!(r.ask_host(&a).unwrap_err(), CoreError::AlreadyHost);
+    // Ana se desconecta: cualquiera puede tomar el control sin QR.
+    r.set_connected(&a, false);
+    assert_eq!(r.ask_host(&d).unwrap_err(), CoreError::WrongPhase, "no hay a quién pedirle");
+    r.take_host(&d).unwrap();
+    assert_eq!(r.host_id(), Some(d.as_str()));
+    assert_eq!(r.take_host(&m).unwrap_err(), CoreError::HostPresent);
+    assert_eq!(r.take_host("nadie").unwrap_err(), CoreError::NotJoined);
 }
