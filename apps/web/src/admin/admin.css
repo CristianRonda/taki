@@ -543,6 +543,13 @@
 .tl {
   position: relative;
 }
+/* La onda vertical: un lienzo del alto de lo visible, pegado arriba del scroll. */
+.tl-wave {
+  position: sticky;
+  top: 0;
+  display: block;
+  pointer-events: none;
+}
 .tl-ruler {
   position: absolute;
   left: 0;
@@ -552,7 +559,9 @@
 .tl-ruler line {
   stroke: var(--line);
 }
-.tl-ruler line.big,
+.tl-ruler line.big {
+  stroke: var(--line);
+}
 .tl-ruler line.axis {
   stroke: var(--ink-faint);
 }
@@ -613,7 +622,6 @@
   margin: 0;
   padding: 0;
   position: absolute;
-  left: 100px;
   right: 8px;
   top: 0;
   /* Encima de la línea de lo que suena: que no tache el texto. */
@@ -633,7 +641,8 @@
   border-radius: var(--radius-sm);
   border-left: 3px solid transparent;
   cursor: grab;
-  background: var(--surface-1);
+  /* Opaco: la línea de lo que suena pasa por detrás sin tachar el texto. */
+  background: linear-gradient(var(--surface-1), var(--surface-1)), var(--surface-0);
   touch-action: none;
 }
 body.dragging-line,
@@ -647,7 +656,9 @@ body.dragging-line * {
   text-align: center;
 }
 .editor-lines li.sel {
-  background: color-mix(in srgb, var(--gold) 14%, var(--surface-2));
+  background:
+    linear-gradient(color-mix(in srgb, var(--gold) 16%, transparent), color-mix(in srgb, var(--gold) 16%, transparent)),
+    var(--surface-0);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 55%, transparent);
 }
 .editor-lines li.focus {
@@ -660,8 +671,11 @@ body.dragging-line * {
   border-color: var(--danger);
   color: var(--danger);
 }
+/* Los campos caben en la línea (44 px): el .field general mide 52 px y se salía. */
 .editor-lines .field {
-  padding: 6px 8px;
+  min-height: 0;
+  height: 34px;
+  padding: 0 10px;
   font-size: 15px;
 }
 .editor-lines .time {

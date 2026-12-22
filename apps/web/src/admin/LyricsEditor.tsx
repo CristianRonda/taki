@@ -13,6 +13,7 @@ import { log } from "../lib/logger";
 import { useModalOpen } from "../ui/modalOpen";
 import { layoutRows, movingKeys, moveRows, pickRows, ROW_H, type Row } from "./editorModel";
 import { useHistory } from "./history";
+import { VerticalWave } from "./VerticalWave";
 import { PickLyricsDialog } from "./LyricsTools";
 import { Waveform } from "./Waveform";
 
@@ -38,9 +39,12 @@ const snapshot = (rows: Row[]) => JSON.stringify([...rows].sort((a, b) => a.tMs 
 
 /** Píxeles por segundo de la línea de tiempo vertical. */
 const SCALES = [12, 24, 40, 64, 100];
-/** Ancho de la regla y de la zona de las guías. */
-const RULER_W = 64;
+/** La columna de la izquierda: los minutos, la onda vertical y las guías hasta cada línea. */
+const LABEL_W = 44;
+const WAVE_W = 120;
+const RULER_W = LABEL_W + WAVE_W;
 const LINK_W = 36;
+const LINES_LEFT = RULER_W + LINK_W + 4;
 const PAD = 24;
 
 type SongData = { lyrics: LyricLine[]; audioUrl: string; vocalsUrl: string | null };
@@ -121,12 +125,21 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
   const dirty = rows != null && snapshot(rows) !== original;
   const outOfOrder = list.some((r, i) => i > 0 && r.tMs < list[i - 1].tMs);
 
-  // La línea de tiempo sigue a la canción mientras suena.
-  useEffect(() => {
+  /** Que se vea el instante `ms` en la línea de tiempo vertical. */
+  const reveal = (ms: number, at = 0.3) => {
     const s = scroller.current;
-    if (!s || !follow || !playing) return;
-    const y = PAD + now * pxPerMs;
-    if (y < s.scrollTop + s.clientHeight * 0.15 || y > s.scrollTop + s.clientHeight * 0.75) s.scrollTop = y - s.clientHeight * 0.3;
+    if (!s) return;
+    const y = PAD + ms * pxPerMs;
+    if (y < s.scrollTop + s.clientHeight * 0.12 || y > s.scrollTop + s.clientHeight * 0.85) s.scrollTop = y - s.clientHeight * at;
+  };
+  // La vertical va adonde va la canción: mientras suena (si «Seguir» está
+  // activado) y al saltar desde la onda de arriba, las flechas o «▶». Mientras se
+  // arrastra una línea en la vertical no: se movería debajo del mouse.
+  useEffect(() => {
+    if (drag.current?.moved) return;
+    if (playing && !follow) return;
+    reveal(now, playing ? 0.3 : 0.45);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [now, follow, playing, pxPerMs]);
 
   // ---- acciones (siempre con lo último: las usan las líneas, el teclado y la onda) ----
@@ -409,9 +422,13 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
       });
       if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${r.status}`);
       log("info", "Biblioteca: letra editada a mano", { id: songId, lines: lines.length });
-      onClose(true);
+      // Se queda abierto: se sigue afinando. Al cerrar, la biblioteca se entera.
+      serverChanged.current = true;
+      setOriginal(snapshot(rows));
+      setMsg({ text: "Letra guardada ✓" });
     } catch (e) {
       setMsg({ text: (e as Error).message, err: true });
+    } finally {
       setSaving(false);
     }
   };
@@ -564,6 +581,10 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
               if (!r) return;
               const keys = movingKeys(rows, sel.has(key) ? sel : new Set([key]), following);
               hist.commit(moveRows(rows, keys, tMs - r.tMs), `wave:${key}`);
+              // La línea se ve moverse también en la vertical, justo en ese instante.
+              if (!sel.has(key)) setSel(new Set([key]));
+              setFocus(key);
+              reveal(tMs, 0.45);
             }}
           />
         )}
@@ -572,8 +593,19 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
       <div className="editor-body">
         <div className="tl-scroll" ref={scroller} aria-label="Líneas de la letra en el tiempo">
           <div className="tl" style={{ height }}>
+            {audioUrl && (
+              <VerticalWave
+                url={waveOf === "vocals" && vocalsUrl ? vocalsUrl : audioUrl}
+                scroller={scroller}
+                pxPerMs={pxPerMs}
+                pad={PAD}
+                left={LABEL_W}
+                width={WAVE_W}
+                nowMs={now}
+              />
+            )}
             <Ruler height={height} pxPerMs={pxPerMs} rows={list} ys={ys} sel={sel} current={current} onSeek={(ms) => seekTo(ms)} />
-            <ol className="editor-lines" aria-label="Líneas de la letra">
+            <ol className="editor-lines" style={{ left: LINES_LEFT }} aria-label="Líneas de la letra">
               {list.map((r, i) => (
                 <LineRow
                   key={r.key}
@@ -758,10 +790,19 @@ const Ruler = memo(function Ruler({
     const y = PAD + s * pxPerS;
     const big = s % every === 0;
     if (!big && pxPerS < 10) continue;
-    ticks.push(<line key={`t${s}`} x1={big ? RULER_W - 14 : RULER_W - 6} x2={RULER_W} y1={y} y2={y} className={big ? "big" : ""} />);
+    ticks.push(
+      <line
+        key={`t${s}`}
+        x1={big ? LABEL_W - 6 : LABEL_W - 3}
+        x2={big ? RULER_W : LABEL_W + 3}
+        y1={y}
+        y2={y}
+        className={big ? "big" : ""}
+      />,
+    );
     if (big)
       ticks.push(
-        <text key={`l${s}`} x={RULER_W - 18} y={y + 4}>
+        <text key={`l${s}`} x={LABEL_W - 8} y={y + 4}>
           {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}
         </text>,
       );

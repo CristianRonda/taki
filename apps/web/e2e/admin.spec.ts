@@ -95,6 +95,13 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await expect.poll(at).toBeGreaterThanOrEqual(5.9);
   await page.keyboard.press("ArrowLeft");
   await expect.poll(at).toBeLessThan(5.5);
+  // La onda también va en vertical, y la vertical va adonde se salta en la de arriba.
+  await expect(editor.locator(".tl-wave")).toBeVisible();
+  const scrolled = () => editor.locator(".tl-scroll").evaluate((e) => e.scrollTop);
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Shift+ArrowRight");
+  await expect.poll(at).toBeGreaterThan(20);
+  await expect.poll(scrolled).toBeGreaterThan(300);
+  await expect(editor.locator(".tl-now")).toBeInViewport();
   await page.keyboard.press(" ");
   await expect(editor.getByRole("button", { name: "Pausa", exact: true })).toBeVisible();
   await page.keyboard.press(" ");
@@ -136,7 +143,11 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await page.screenshot({ path: "test-results/shots/lyrics-timeline.png" });
   await page.keyboard.press("ControlOrMeta+z");
   await expect(time(4)).toHaveValue("0:06.3");
+  // Guardar no cierra el editor; al cerrarlo, la biblioteca se entera.
   await editor.getByTestId("save-lyrics").click();
+  await expect(editor.getByText("Letra guardada ✓")).toBeVisible();
+  await expect(editor.getByTestId("save-lyrics")).toBeDisabled();
+  await editor.getByRole("button", { name: "Cerrar", exact: true }).click();
   await expect(editor).toHaveCount(0);
   await expect(tools.getByText("Letra guardada ✓")).toBeVisible();
   await expect(panel.getByText("10 líneas con tiempos")).toBeVisible();

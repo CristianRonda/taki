@@ -28,7 +28,7 @@ const OVERVIEW_H = 34;
 /** Picos ya calculados por archivo (abrir el editor otra vez es instantáneo). */
 const cache = new Map<string, Float32Array>();
 
-async function loadPeaks(url: string): Promise<Float32Array> {
+export async function loadPeaks(url: string): Promise<Float32Array> {
   const hit = cache.get(url);
   if (hit) return hit;
   const t = performance.now();
