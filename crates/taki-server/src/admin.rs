@@ -34,7 +34,7 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/songs/{id}/lyrics/ok", post(lyrics_ok).delete(lyrics_review_again))
         .route("/songs/{id}/lyrics/shift", post(lyrics_shift))
         .route("/activity", get(activity))
-        .route("/lyrics-review", get(review_status).post(review_start).delete(review_stop))
+        .route("/lyrics-review", get(review_status).post(review_start).delete(review_stop).patch(review_control))
         .route("/import", get(import_status).post(import_add).delete(import_clear))
         .route("/import/stop", post(import_stop))
         .route("/import/resume", post(import_resume))
@@ -776,6 +776,26 @@ async fn review_start(State(st): St) -> Response {
         Ok(()) => review_status(State(st)).await,
         Err(msg) => err(StatusCode::BAD_REQUEST, msg),
     }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReviewControl {
+    paused: Option<bool>,
+    ignore_busy: Option<bool>,
+}
+
+/// Pausar / seguir la revisión, o «Seguir ya» sin esperar a que la compu se desocupe.
+async fn review_control(State(st): St, Json(b): Json<ReviewControl>) -> Response {
+    if let Some(p) = b.paused {
+        st.reviews.set_paused(p);
+        tracing::info!(paused = p, "revisión de letras: pausa desde el admin");
+    }
+    if let Some(i) = b.ignore_busy {
+        st.reviews.set_ignore_busy(i);
+        tracing::info!(ignore_busy = i, "revisión de letras: esperar a que la compu se desocupe");
+    }
+    review_status(State(st)).await
 }
 
 async fn review_stop(State(st): St) -> Response {

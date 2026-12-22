@@ -26,14 +26,19 @@ type Status = {
     done: number;
     found: number;
     current: { id: string; title: string; artist: string; sinceMs: number } | null;
-    waitingFor: "singing" | "busy" | "importing" | null;
+    waitingFor: "paused" | "singing" | "busy" | "importing" | null;
+    /** La pausó alguien desde aquí. */
+    paused: boolean;
+    /** «Seguir ya»: no espera a que la compu se desocupe. */
+    ignoreBusy: boolean;
     error: string | null;
   };
 };
 
 const WAITING: Record<NonNullable<Status["progress"]["waitingFor"]>, string> = {
+  paused: "En pausa: la pausaste tú. Toca «Seguir» para continuar.",
   singing: "En pausa: alguien está cantando. Sigue cuando termine.",
-  busy: "En pausa: la compu está ocupada. Sigue en un ratito.",
+  busy: "Esperando a que la compu se desocupe (sigue sola en máximo 3 minutos).",
   importing: "En pausa: primero termina la carga de canciones.",
 };
 
@@ -83,6 +88,16 @@ export function ReviewStatus({ onProgress }: { onProgress: () => void }) {
     }
   };
   const stop = async () => setSt(await call<Status>("/api/admin/lyrics-review", "DELETE"));
+  /** Pausar / seguir, o «Seguir ya» sin esperar a que la compu se desocupe. */
+  const control = async (body: { paused?: boolean; ignoreBusy?: boolean }) => {
+    setError(null);
+    try {
+      setSt(await call<Status>("/api/admin/lyrics-review", "PATCH", body));
+      log("info", "Biblioteca: revisión de letras", body);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
 
   if (!st) return null;
   const p = st.progress;
@@ -98,9 +113,25 @@ export function ReviewStatus({ onProgress }: { onProgress: () => void }) {
           </p>
         </div>
         {st.running ? (
-          <button type="button" className="btn btn-sm" onClick={stop}>
-            Detener
-          </button>
+          <div className="row" style={{ gap: 8, flexWrap: "nowrap" }}>
+            {st.progress.paused ? (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => control({ paused: false })}
+                data-testid="review-resume"
+              >
+                ▶ Seguir
+              </button>
+            ) : (
+              <button type="button" className="btn btn-sm" onClick={() => control({ paused: true })} data-testid="review-pause">
+                ❚❚ Pausar
+              </button>
+            )}
+            <button type="button" className="btn btn-ghost btn-sm" onClick={stop}>
+              Detener
+            </button>
+          </div>
         ) : (
           <button
             type="button"
@@ -122,9 +153,20 @@ export function ReviewStatus({ onProgress }: { onProgress: () => void }) {
           <div className="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
             <span style={{ width: `${pct}%` }} />
           </div>
-          <span>
+          <span className="row" style={{ gap: 10, flexWrap: "wrap" }}>
             {p.waitingFor ? WAITING[p.waitingFor] : p.current ? `Escuchando «${p.current.title}» de ${p.current.artist}` : "Preparando…"}
+            {p.waitingFor === "busy" && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => control({ ignoreBusy: true })}>
+                Seguir ya
+              </button>
+            )}
           </span>
+          {p.ignoreBusy && (
+            <label className="row faint" style={{ gap: 6, fontSize: 13 }}>
+              <input type="checkbox" checked onChange={() => control({ ignoreBusy: false })} />
+              No espera a que la compu se desocupe (desmárcalo si la compu se pone lenta)
+            </label>
+          )}
           <span className="muted">
             {p.done} de {p.total} · {p.found} con algo por revisar
           </span>

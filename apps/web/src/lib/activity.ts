@@ -2,7 +2,7 @@
 // Taki en segundo plano, según /api/admin/activity (taki-server/src/activity.rs).
 
 type Stage = "metadata" | "download" | "lyrics" | "instrumental" | "melody";
-type Wait = "singing" | "busy" | "importing";
+type Wait = "paused" | "singing" | "busy" | "importing";
 type Fix = "fromAudio" | "resync" | "reanalyze" | "voices";
 export type Task = {
   kind: "queue" | "import" | "separate" | "review" | "export" | "package" | "fix";
@@ -50,8 +50,9 @@ export const STAGE: Record<Stage, string> = {
 };
 
 export const WAIT: Record<Wait, string> = {
+  paused: "En pausa: la pausaste tú (Con problemas → Letras → Seguir)",
   singing: "En pausa: alguien está cantando",
-  busy: "En pausa: la compu está ocupada",
+  busy: "Esperando a que la compu se desocupe",
   importing: "En pausa: primero termina la carga",
 };
 
@@ -66,6 +67,7 @@ export function progressOf(t: Task): number | null {
 export function shortLine(t: Task): string {
   if (t.kind === "fix") return t.what ? FIX[t.what].short : KIND.fix.short;
   const k = KIND[t.kind].short;
+  if (t.waiting === "busy") return `${k} · esperando`;
   if (t.waiting) return `${k} · en pausa`;
   if (t.kind === "separate" && t.total) return `${k} · quedan ${t.total}`;
   if (t.total && t.done != null) return `${k} · ${t.done} de ${t.total}`;

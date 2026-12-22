@@ -27,8 +27,12 @@ pub struct Progress {
     pub found: usize,
     /// La que está escuchando Whisper ahora.
     pub current: Option<Current>,
-    /// Por qué está en pausa (`singing`, `busy`, `importing`).
+    /// Por qué está en pausa (`paused`: la pausó alguien; `singing`, `busy`, `importing`).
     pub waiting_for: Option<&'static str>,
+    /// La pausó alguien desde el admin (sigue cuando le dan «Seguir»).
+    pub paused: bool,
+    /// «Seguir ya»: no espera a que la compu se desocupe (sí a que dejen de cantar).
+    pub ignore_busy: bool,
     /// Si se detuvo por un error (por ejemplo, falta Whisper).
     pub error: Option<String>,
 }
@@ -47,6 +51,8 @@ pub struct Current {
 pub struct Reviews {
     running: AtomicBool,
     stop: AtomicBool,
+    paused: AtomicBool,
+    ignore_busy: AtomicBool,
     pub progress: Mutex<Progress>,
 }
 
@@ -56,6 +62,16 @@ impl Reviews {
     }
     pub fn stop(&self) {
         self.stop.store(true, Ordering::SeqCst);
+    }
+    /// Pausar o seguir. La canción que Whisper está escuchando termina; la pausa es antes de la siguiente.
+    pub fn set_paused(&self, on: bool) {
+        self.paused.store(on, Ordering::SeqCst);
+        self.set(|p| p.paused = on);
+    }
+    /// «Seguir ya» (o volver a esperar a que la compu se desocupe).
+    pub fn set_ignore_busy(&self, on: bool) {
+        self.ignore_busy.store(on, Ordering::SeqCst);
+        self.set(|p| p.ignore_busy = on);
     }
     fn set(&self, f: impl FnOnce(&mut Progress)) {
         f(&mut self.progress.lock().unwrap());
@@ -177,7 +193,14 @@ async fn run(st: &Arc<AppState>) {
         Ok(q) => q.len(),
         Err(e) => return tracing::warn!(error = %format!("{e:#}"), "no se pudo leer la biblioteca para revisar letras"),
     };
-    st.reviews.set(|p| *p = Progress { total, ..Default::default() });
+    st.reviews.set(|p| {
+        *p = Progress {
+            total,
+            paused: st.reviews.paused.load(Ordering::SeqCst),
+            ignore_busy: st.reviews.ignore_busy.load(Ordering::SeqCst),
+            ..Default::default()
+        }
+    });
     tracing::info!(songs = total, "revisión de letras: empieza");
     let mut failed = std::collections::HashSet::new();
     loop {
@@ -195,9 +218,10 @@ async fn run(st: &Arc<AppState>) {
             tracing::info!(done = p.done, found = p.found, "revisión de letras: terminada");
             return;
         };
-        // Comparar con lo que ya se escuchó no cuesta nada; Whisper sí: solo él espera.
+        // Comparar con lo que ya se escuchó no cuesta nada; Whisper sí: solo él
+        // espera a la compu. La pausa a mano vale para todas.
         let heard = rv::heard_current(&separate::vocals_path(&row.audio));
-        if !heard && !wait_for_room(st).await {
+        if !wait_while_paused(st).await || (!heard && !wait_for_room(st).await) {
             return;
         }
         let id = row.song.id.clone();
@@ -247,6 +271,27 @@ async fn resync_again(st: &AppState, id: &str) {
     }
 }
 
+/// Espera mientras esté pausada a mano. `false` si la detuvieron mientras tanto.
+async fn wait_while_paused(st: &Arc<AppState>) -> bool {
+    let mut logged = false;
+    while st.reviews.paused.load(Ordering::SeqCst) {
+        if st.reviews.stop.load(Ordering::SeqCst) {
+            return false;
+        }
+        if !logged {
+            tracing::info!("revisión de letras: en pausa (la pausaron desde el admin)");
+            logged = true;
+        }
+        st.reviews.set(|p| p.waiting_for = Some("paused"));
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    }
+    if logged {
+        tracing::info!("revisión de letras: sigue");
+        st.reviews.set(|p| p.waiting_for = None);
+    }
+    true
+}
+
 /// Espera a que la compu esté libre. `false` si la detuvieron mientras tanto.
 async fn wait_for_room(st: &Arc<AppState>) -> bool {
     let started = std::time::Instant::now();
@@ -259,7 +304,9 @@ async fn wait_for_room(st: &Arc<AppState>) -> bool {
         } else if st.imports.running() {
             // La carga también usa Whisper y la IA: primero que termine.
             Some("importing")
-        } else if started.elapsed() < census::BUSY_MAX {
+        } else if st.reviews.paused.load(Ordering::SeqCst) {
+            Some("paused")
+        } else if started.elapsed() < census::BUSY_MAX && !st.reviews.ignore_busy.load(Ordering::SeqCst) {
             census::heavy(&census::now(), false).map(Wait::as_str)
         } else {
             None

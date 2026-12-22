@@ -21,6 +21,8 @@ describe("burbuja de actividad", () => {
     expect(shortLine(task({ kind: "separate", total: 5 }))).toBe("IA · quedan 5");
     expect(shortLine(task({ kind: "queue", stage: "download", pct: 40 }))).toBe("Cola · bajando 40 %");
     expect(shortLine(task({ kind: "import", done: 1, total: 3, waiting: "singing" }))).toBe("Cargando · en pausa");
+    expect(shortLine(task({ kind: "review", done: 1, total: 3, waiting: "paused" }))).toBe("Letras · en pausa");
+    expect(shortLine(task({ kind: "review", done: 1, total: 3, waiting: "busy" }))).toBe("Letras · esperando");
   });
 
   test("el avance sale de cuántas van o del porcentaje", () => {
