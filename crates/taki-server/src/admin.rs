@@ -32,7 +32,12 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/songs/{id}/lyrics/from-audio", post(lyrics_from_audio))
         .route("/songs/{id}/lyrics/pick", post(pick_lyrics))
         .route("/import", get(import_status).post(import_add).delete(import_clear))
-        .route("/export", get(export_package))
+        .route("/import/stop", post(import_stop))
+        .route("/import/resume", post(import_resume))
+        .route("/export", post(export_start).delete(export_cancel))
+        .route("/export/status", get(export_status))
+        .route("/export/download", get(export_download))
+        .route("/package/status", get(import_package_status).delete(import_package_cancel))
         .route("/export/estimate", get(export_estimate))
         .route("/package", post(import_package).layer(axum::extract::DefaultBodyLimit::disable()))
         .route("/groups", get(groups))
@@ -484,8 +489,10 @@ struct ExportName {
     name: Option<String>,
 }
 
-/// Descarga un paquete `.taki` con las canciones de estos filtros.
-async fn export_package(State(st): St, Query(q): Query<BrowseQuery>, Query(n): Query<ExportName>) -> Response {
+/// Empieza a armar un paquete `.taki` con las canciones de estos filtros. Se
+/// arma en segundo plano: la pantalla mira `/export/status` y, cuando está
+/// listo, lo baja de `/export/download`.
+async fn export_start(State(st): St, Query(q): Query<BrowseQuery>, Query(n): Query<ExportName>) -> Response {
     let ids = match ids_for(&st, &q) {
         Ok(ids) if !ids.is_empty() => ids,
         Ok(_) => return err(StatusCode::BAD_REQUEST, "No hay canciones para exportar"),
@@ -495,39 +502,69 @@ async fn export_package(State(st): St, Query(q): Query<BrowseQuery>, Query(n): Q
         Ok(t) => t.into_temp_path(),
         Err(e) => return fail(e.into(), "No se pudo armar el paquete"),
     };
-    let (lib, dir, path) = (st.library.clone(), st.cfg.songs_dir(), tmp.to_path_buf());
-    let t0 = std::time::Instant::now();
-    let sum = match tokio::task::spawn_blocking(move || taki_media::package::export(&lib, &dir, &ids, &path)).await {
-        Ok(Ok(s)) => s,
-        Ok(Err(e)) => return fail(e, "No se pudo armar el paquete"),
-        Err(e) => return fail(e.into(), "No se pudo armar el paquete"),
+    let label: String = n.name.as_deref().unwrap_or("biblioteca").chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
+    let fname = format!("taki-{}-{}.taki", label.trim_matches('-').to_lowercase(), chrono::Local::now().format("%Y-%m-%d"));
+    let fname: String = taki_core::genre::fold(&fname).chars().filter(|c| c.is_ascii_alphanumeric() || "-._".contains(*c)).collect();
+    let Some(job) = st.jobs.start_export(ids.len(), fname) else {
+        return err(StatusCode::CONFLICT, "Ya se está armando otro paquete: espera a que termine o cancélalo");
     };
-    tracing::info!(songs = sum.songs, mb = sum.bytes / 1_048_576, ms = t0.elapsed().as_millis() as u64, "paquete .taki exportado");
+    let (lib, dir, path, st2) = (st.library.clone(), st.cfg.songs_dir(), tmp.to_path_buf(), st.clone());
+    tokio::task::spawn_blocking(move || {
+        let t0 = std::time::Instant::now();
+        let res = taki_media::package::export(&lib, &dir, &ids, &path, &mut |done, total| st2.jobs.export_progress(&job, done, total));
+        match res {
+            Ok(sum) => {
+                tracing::info!(songs = sum.songs, mb = sum.bytes / 1_048_576, ms = t0.elapsed().as_millis() as u64, "paquete .taki armado");
+                st2.jobs.export_ready(&job, tmp, sum.bytes);
+            }
+            Err(e) if e.is::<taki_media::package::Cancelled>() => tracing::info!("paquete .taki cancelado"),
+            Err(e) => {
+                tracing::error!(error = %format!("{e:#}"), "no se pudo armar el paquete .taki");
+                st2.jobs.export_failed(&job, "No se pudo armar el paquete (¿hay espacio en el disco?)");
+            }
+        }
+    });
+    Json(json!({ "ok": true })).into_response()
+}
+
+async fn export_status(State(st): St) -> Response {
+    Json(json!({ "job": st.jobs.export_view() })).into_response()
+}
+
+/// Cancela el paquete que se está armando (o descarta uno listo).
+async fn export_cancel(State(st): St) -> Response {
+    st.jobs.cancel_export();
+    Json(json!({ "ok": true })).into_response()
+}
+
+/// Baja el paquete ya armado. Después de bajarlo, se borra de la compu.
+async fn export_download(State(st): St) -> Response {
+    let Some((tmp, name, bytes)) = st.jobs.take_export() else {
+        return err(StatusCode::NOT_FOUND, "No hay ningún paquete listo para bajar");
+    };
     let file = match tokio::fs::File::open(&tmp).await {
         Ok(f) => f,
         Err(e) => return fail(e.into(), "No se pudo leer el paquete"),
     };
-    // Ya abierto: el archivo temporal se borra cuando termina la descarga.
+    // El archivo temporal se borra cuando termina la descarga.
     let stream = tokio_util::io::ReaderStream::new(file);
     let body = axum::body::Body::from_stream(futures_util::StreamExt::map(stream, move |c| {
         let _keep = &tmp;
         c
     }));
-    let label: String = n.name.as_deref().unwrap_or("biblioteca").chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
-    let fname = format!("taki-{}-{}.taki", label.trim_matches('-').to_lowercase(), chrono::Local::now().format("%Y-%m-%d"));
-    let ascii: String = taki_core::genre::fold(&fname).chars().filter(|c| c.is_ascii_alphanumeric() || "-._".contains(*c)).collect();
     (
         [
             (axum::http::header::CONTENT_TYPE, "application/zip".to_string()),
-            (axum::http::header::CONTENT_LENGTH, sum.bytes.to_string()),
-            (axum::http::header::CONTENT_DISPOSITION, format!("attachment; filename=\"{ascii}\"")),
+            (axum::http::header::CONTENT_LENGTH, bytes.to_string()),
+            (axum::http::header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}\"")),
         ],
         body,
     )
         .into_response()
 }
 
-/// Sube un paquete `.taki` y agrega sus canciones (sin duplicados).
+/// Sube un paquete `.taki` y agrega sus canciones (sin duplicados). Mientras
+/// agrega, `/package/status` dice cuánto va.
 async fn import_package(State(st): St, body: axum::body::Body) -> Response {
     use futures_util::StreamExt;
     use tokio::io::AsyncWriteExt;
@@ -550,8 +587,13 @@ async fn import_package(State(st): St, body: axum::body::Body) -> Response {
     }
     let _ = out.flush().await;
     drop(out);
-    let (lib, dir, path) = (st.library.clone(), st.cfg.songs_dir(), tmp.to_path_buf());
-    let res = tokio::task::spawn_blocking(move || taki_media::package::import(&lib, &dir, &path)).await;
+    let job = st.jobs.start_import();
+    let (lib, dir, path, st2) = (st.library.clone(), st.cfg.songs_dir(), tmp.to_path_buf(), st.clone());
+    let res = tokio::task::spawn_blocking(move || {
+        taki_media::package::import(&lib, &dir, &path, &mut |done, total| st2.jobs.import_progress(&job, done, total))
+    })
+    .await;
+    st.jobs.end_import();
     drop(tmp);
     match res {
         Ok(Ok(results)) => {
@@ -572,6 +614,10 @@ async fn import_package(State(st): St, body: axum::body::Body) -> Response {
             st.spawn_separate_library();
             Json(json!({ "results": results })).into_response()
         }
+        Ok(Err(e)) if e.is::<taki_media::package::Cancelled>() => {
+            tracing::info!("importación del paquete cancelada");
+            err(StatusCode::CONFLICT, "Importación cancelada: las canciones que ya entraron se quedan")
+        }
         Ok(Err(e)) => {
             let msg = format!("{e:#}");
             tracing::warn!(error = %msg, "paquete .taki rechazado");
@@ -584,6 +630,32 @@ async fn import_package(State(st): St, body: axum::body::Body) -> Response {
         }
         Err(e) => fail(e.into(), "No se pudo importar el paquete"),
     }
+}
+
+async fn import_package_status(State(st): St) -> Response {
+    Json(json!({ "job": st.jobs.import_view() })).into_response()
+}
+
+async fn import_package_cancel(State(st): St) -> Response {
+    st.jobs.cancel_import();
+    Json(json!({ "ok": true })).into_response()
+}
+
+/// Detiene la carga de canciones: las que esperan quedan «detenidas» y la que
+/// se está preparando se corta (no queda a medias en la biblioteca).
+async fn import_stop(State(st): St) -> Response {
+    let n = crate::import::stop(&st);
+    tracing::info!(stopped = n, "carga de canciones detenida");
+    Json(json!({ "stopped": n })).into_response()
+}
+
+/// Sigue con las detenidas.
+async fn import_resume(State(st): St) -> Response {
+    let n = st.imports.resume();
+    if n > 0 {
+        crate::import::spawn(&st);
+    }
+    Json(json!({ "resumed": n })).into_response()
 }
 
 /// «Sacar la letra del audio»: la letra sale de lo que se canta en la grabación.

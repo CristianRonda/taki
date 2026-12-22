@@ -4,11 +4,12 @@
 //! pausa entre cada una para no saturar YouTube.
 
 use crate::state::AppState;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use taki_core::PrepStage;
+use taki_media::Library;
 
 /// Pausa entre canciones (YouTube corta a los que piden demasiado seguido).
 const PAUSE: Duration = Duration::from_secs(3);
@@ -20,17 +21,52 @@ pub struct ImportItem {
     pub id: Option<String>,
     pub title: Option<String>,
     pub artist: Option<String>,
-    /// waiting · working · ready · exists · failed
+    /// waiting · working · ready · exists · failed · stopped
     pub state: &'static str,
     pub stage: Option<PrepStage>,
     pub pct: u8,
     pub error: Option<String>,
+    /// Cuándo empezó y terminó de prepararse (para calcular cuánto falta).
+    pub started_ms: Option<u64>,
+    pub finished_ms: Option<u64>,
 }
 
 #[derive(Default)]
 pub struct Imports {
     pub items: Mutex<Vec<ImportItem>>,
     running: AtomicBool,
+    /// La que se está preparando, para cortarla al detener.
+    current: Mutex<Option<tokio::task::AbortHandle>>,
+    /// Donde se guarda la lista: si Taki se cierra a mitad de una carga, al
+    /// volver sigue desde donde iba. `None` en las pruebas.
+    library: Option<Arc<Library>>,
+}
+
+/// Clave de la lista guardada en `settings`.
+const SAVED: &str = "import_queue";
+
+/// Cómo se guarda cada canción de la lista.
+#[derive(Serialize, Deserialize)]
+struct Saved {
+    url: String,
+    id: Option<String>,
+    title: Option<String>,
+    artist: Option<String>,
+    state: String,
+    error: Option<String>,
+    started_ms: Option<u64>,
+    finished_ms: Option<u64>,
+}
+
+fn state_of(s: &str) -> &'static str {
+    match s {
+        "ready" => "ready",
+        "exists" => "exists",
+        "failed" => "failed",
+        "stopped" => "stopped",
+        // La que se estaba preparando cuando se cerró Taki vuelve a la fila.
+        _ => "waiting",
+    }
 }
 
 /// Los links de un texto pegado: uno por línea (o separados por espacios o
@@ -49,6 +85,66 @@ pub fn parse(text: &str) -> Vec<(String, Option<String>)> {
 }
 
 impl Imports {
+    /// La lista guardada (la de antes de cerrar Taki).
+    pub fn load(library: Arc<Library>) -> Self {
+        let saved: Vec<Saved> = library
+            .setting(SAVED)
+            .ok()
+            .flatten()
+            .and_then(|j| serde_json::from_str(&j).map_err(|e| tracing::warn!(error = %e, "no se pudo leer la carga guardada")).ok())
+            .unwrap_or_default();
+        let items: Vec<ImportItem> = saved
+            .into_iter()
+            .map(|x| {
+                let state = state_of(&x.state);
+                ImportItem {
+                    url: x.url,
+                    id: x.id,
+                    title: x.title,
+                    artist: x.artist,
+                    state,
+                    stage: None,
+                    pct: 0,
+                    error: x.error,
+                    started_ms: if state == "waiting" { None } else { x.started_ms },
+                    finished_ms: x.finished_ms,
+                }
+            })
+            .collect();
+        let pending = items.iter().filter(|i| i.state == "waiting").count();
+        if !items.is_empty() {
+            tracing::info!(songs = items.len(), pending, "carga de canciones recuperada");
+        }
+        Self { items: Mutex::new(items), library: Some(library), ..Default::default() }
+    }
+
+    /// ¿Quedó algo por preparar? (para seguir solo al abrir Taki).
+    pub fn pending(&self) -> bool {
+        self.items.lock().unwrap().iter().any(|i| i.state == "waiting")
+    }
+
+    /// Guarda la lista (se llama con el candado ya tomado).
+    fn save(&self, items: &[ImportItem]) {
+        let Some(lib) = &self.library else { return };
+        let saved: Vec<Saved> = items
+            .iter()
+            .map(|i| Saved {
+                url: i.url.clone(),
+                id: i.id.clone(),
+                title: i.title.clone(),
+                artist: i.artist.clone(),
+                state: i.state.to_string(),
+                error: i.error.clone(),
+                started_ms: i.started_ms,
+                finished_ms: i.finished_ms,
+            })
+            .collect();
+        let res = serde_json::to_string(&saved).map_err(anyhow::Error::from).and_then(|j| lib.set_setting(SAVED, &j));
+        if let Err(e) = res {
+            tracing::warn!(error = %format!("{e:#}"), "no se pudo guardar la carga de canciones");
+        }
+    }
+
     /// Agrega los links a la lista. Devuelve cuántos entraron y cuántos no eran de YouTube.
     pub fn add(&self, text: &str) -> (usize, usize) {
         let mut items = self.items.lock().unwrap();
@@ -68,6 +164,8 @@ impl Imports {
                 stage: None,
                 pct: 0,
                 error: (!ok).then(|| "No parece un link de YouTube".to_string()),
+                started_ms: None,
+                finished_ms: None,
             });
             if ok {
                 added += 1;
@@ -75,12 +173,30 @@ impl Imports {
                 bad += 1;
             }
         }
+        self.save(&items);
         (added, bad)
     }
 
-    /// Quita de la lista las que ya terminaron (listas, ya estaban o fallaron).
+    /// Las detenidas vuelven a la fila. Devuelve cuántas.
+    pub fn resume(&self) -> usize {
+        let mut items = self.items.lock().unwrap();
+        let mut n = 0;
+        for i in items.iter_mut().filter(|i| i.state == "stopped") {
+            i.state = "waiting";
+            i.error = None;
+            i.stage = None;
+            i.pct = 0;
+            n += 1;
+        }
+        self.save(&items);
+        n
+    }
+
+    /// Quita de la lista las que ya terminaron (listas, ya estaban, fallaron o se detuvieron).
     pub fn clear_done(&self) {
-        self.items.lock().unwrap().retain(|i| matches!(i.state, "waiting" | "working"));
+        let mut items = self.items.lock().unwrap();
+        items.retain(|i| matches!(i.state, "waiting" | "working"));
+        self.save(&items);
     }
 
     pub fn running(&self) -> bool {
@@ -88,10 +204,41 @@ impl Imports {
     }
 
     fn update(&self, id: &str, f: impl FnOnce(&mut ImportItem)) {
-        if let Some(i) = self.items.lock().unwrap().iter_mut().find(|i| i.id.as_deref() == Some(id) && i.state == "working") {
-            f(i);
+        let mut items = self.items.lock().unwrap();
+        let Some(i) = items.iter_mut().find(|i| i.id.as_deref() == Some(id) && i.state == "working") else { return };
+        let title = i.title.clone();
+        f(i);
+        let changed = i.state != "working" || i.title != title;
+        if i.state != "working" {
+            i.finished_ms = Some(crate::state::now_ms());
+        }
+        // El avance (porcentaje) no se guarda: solo cuando cambia algo que importa.
+        if changed {
+            self.save(&items);
         }
     }
+}
+
+/// Detiene la carga: las que esperan quedan «detenidas» y la que se está
+/// preparando se corta (sus programas se cierran y no queda en la
+/// biblioteca). Devuelve cuántas se detuvieron.
+pub fn stop(st: &Arc<AppState>) -> usize {
+    let mut n = 0;
+    {
+        let mut items = st.imports.items.lock().unwrap();
+        for i in items.iter_mut().filter(|i| matches!(i.state, "waiting" | "working")) {
+            i.state = "stopped";
+            i.stage = None;
+            i.pct = 0;
+            i.started_ms = None;
+            n += 1;
+        }
+        st.imports.save(&items);
+    }
+    if let Some(h) = st.imports.current.lock().unwrap().take() {
+        h.abort();
+    }
+    n
 }
 
 /// Arranca el trabajador si no está corriendo.
@@ -105,16 +252,27 @@ pub fn spawn(st: &Arc<AppState>) {
         loop {
             let next = {
                 let mut items = st.imports.items.lock().unwrap();
-                items.iter_mut().find(|i| i.state == "waiting").map(|i| {
+                let next = items.iter_mut().find(|i| i.state == "waiting").map(|i| {
                     i.state = "working";
+                    i.started_ms = Some(crate::state::now_ms());
                     i.id.clone().unwrap_or_default()
-                })
+                });
+                st.imports.save(&items);
+                next
             };
             let Some(id) = next else { break };
             if done > 0 {
                 tokio::time::sleep(PAUSE).await;
             }
-            one(&st, &id).await;
+            // En su propia tarea, para poder cortarla al detener.
+            let task = tokio::spawn({
+                let st = st.clone();
+                let id = id.clone();
+                async move { one(&st, &id).await }
+            });
+            *st.imports.current.lock().unwrap() = Some(task.abort_handle());
+            let _ = task.await;
+            st.imports.current.lock().unwrap().take();
             done += 1;
         }
         st.imports.running.store(false, Ordering::SeqCst);
@@ -187,6 +345,37 @@ mod tests {
         assert_eq!(got[0].1.as_deref(), Some("jO5CV3IKAMk"));
         assert_eq!(got[1].1.as_deref(), Some("AxsCf3RZXfQ"));
         assert_eq!(got[2], ("hola".to_string(), None));
+    }
+
+    #[test]
+    fn survives_closing_taki() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Arc::new(Library::open(&dir.path().join("taki.db")).unwrap());
+        let imp = Imports::load(lib.clone());
+        imp.add("https://youtu.be/jO5CV3IKAMk https://youtu.be/AxsCf3RZXfQ https://youtu.be/PFmDD1TPhmE");
+        {
+            let mut items = imp.items.lock().unwrap();
+            items[0].state = "ready";
+            items[1].state = "working";
+            items[2].state = "stopped";
+            imp.save(&items);
+        }
+        // Se cerró Taki: al abrir, la que se preparaba vuelve a la fila.
+        let again = Imports::load(lib);
+        let states: Vec<&str> = again.items.lock().unwrap().iter().map(|i| i.state).collect();
+        assert_eq!(states, ["ready", "waiting", "stopped"]);
+        assert!(again.pending());
+    }
+
+    #[test]
+    fn stopped_ones_can_resume() {
+        let imp = Imports::default();
+        imp.add("https://youtu.be/jO5CV3IKAMk https://youtu.be/AxsCf3RZXfQ");
+        for i in imp.items.lock().unwrap().iter_mut() {
+            i.state = "stopped";
+        }
+        assert_eq!(imp.resume(), 2);
+        assert!(imp.items.lock().unwrap().iter().all(|i| i.state == "waiting"));
     }
 
     #[test]

@@ -85,7 +85,13 @@ export function AdminApp() {
 
   // Canciones o grupos de la página actual (con una pausa corta al escribir).
   useEffect(() => {
-    if (MANAGE.includes(view)) return;
+    if (MANAGE.includes(view)) {
+      // Sin lista en estas pantallas, pero el menú igual dice cuántas hay.
+      getJson<{ counts: { all: number; serious: number } }>(songsUrl(NO_FILTERS, 1))
+        .then((r) => setCounts(r.counts))
+        .catch(() => {});
+      return;
+    }
     const t = setTimeout(() => {
       if (isGroupView) {
         const p = new URLSearchParams({ by: view, page: String(page), size: "24" });

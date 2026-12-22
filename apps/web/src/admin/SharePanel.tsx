@@ -2,10 +2,47 @@
 // otra compu con Taki) e importar paquetes sin crear duplicados.
 import { useEffect, useRef, useState } from "react";
 import { getJson } from "../lib/api";
+import { finishesAt, fmtRemaining, remainingMs } from "../lib/eta";
 import { log } from "../lib/logger";
 import type { Group, LibraryGenre } from "./library";
 
 type Scope = "all" | "genre" | "artist" | "decade";
+type Job = {
+  state: "working" | "ready" | "failed";
+  done: number;
+  total: number;
+  startedMs: number;
+  bytes: number;
+  name: string;
+  error: string | null;
+};
+
+/** «12 de 300 · quedan ≈ 3 min» */
+function jobLine(done: number, total: number, startedMs: number, now: number): string {
+  const left = remainingMs(done, total, now - startedMs);
+  const at = left != null ? finishesAt(left) : null;
+  return `${done} de ${total}${left != null && left > 0 ? ` · quedan ${fmtRemaining(left)}${at ? ` (termina ${at})` : ""}` : ""}`;
+}
+
+/** Mira el trabajo cada `ms` mientras `on`. */
+function usePoll<T>(url: string, on: boolean, ms = 700): [T | null, () => Promise<void>] {
+  const [data, setData] = useState<T | null>(null);
+  const load = () =>
+    getJson<T>(url)
+      .then(setData)
+      .catch(() => {});
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!on) return;
+    const id = setInterval(load, ms);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on]);
+  return [data, load];
+}
 type Result = {
   id: string;
   title: string;
@@ -65,11 +102,12 @@ function ExportCard({ genres }: { genres: LibraryGenre[] }) {
   const [value, setValue] = useState("");
   const [options, setOptions] = useState<{ key: string; label: string; songs: number }[]>([]);
   const [est, setEst] = useState<{ songs: number; bytes: number } | null>(null);
-  const [started, setStarted] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [downloaded, setDownloaded] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setValue("");
-    setStarted(false);
     if (scope === "genre") setOptions(genres.filter((g) => g.songs > 0).map((g) => ({ key: g.id, label: g.name, songs: g.songs })));
     else if (scope === "artist" || scope === "decade")
       allGroups(scope)
@@ -90,7 +128,45 @@ function ExportCard({ genres }: { genres: LibraryGenre[] }) {
   }, [scope, value]);
 
   const label = scope === "all" ? "biblioteca" : (options.find((o) => o.key === value)?.label ?? value);
-  const href = `/api/admin/export?${q}&name=${encodeURIComponent(label)}`;
+  const [status, reload] = usePoll<{ job: Job | null }>("/api/admin/export/status", working);
+  const job = status?.job ?? null;
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (job?.state !== "working") return;
+    setWorking(true);
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [job?.state]);
+  // Listo: se baja solo.
+  useEffect(() => {
+    if (job?.state === "ready") {
+      setWorking(false);
+      setDownloaded(`${job.total} ${job.total === 1 ? "canción" : "canciones"}, ${fmtSize(job.bytes)}`);
+      log("info", "Biblioteca: paquete listo, bajando", { songs: job.total, bytes: job.bytes });
+      window.location.href = "/api/admin/export/download";
+    } else if (job?.state === "failed") {
+      setWorking(false);
+      setError(job.error ?? "No se pudo armar el paquete");
+    }
+  }, [job?.state, job?.total, job?.bytes, job?.error]);
+  const start = async () => {
+    setError(null);
+    setDownloaded(null);
+    const r = await fetch(`/api/admin/export?${q}&name=${encodeURIComponent(label)}`, { method: "POST" });
+    if (!r.ok) {
+      setError(((await r.json().catch(() => ({}))) as { error?: string }).error ?? "No se pudo armar el paquete");
+      return;
+    }
+    log("info", "Biblioteca: armando paquete", { scope, value, songs: est?.songs });
+    setWorking(true);
+    void reload();
+  };
+  const cancel = async () => {
+    await fetch("/api/admin/export", { method: "DELETE" }).catch(() => {});
+    setWorking(false);
+    log("info", "Biblioteca: paquete cancelado");
+    void reload();
+  };
 
   return (
     <section className="share-card">
@@ -128,28 +204,43 @@ function ExportCard({ genres }: { genres: LibraryGenre[] }) {
           </label>
         )}
       </div>
-      <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
-        <a
-          className={`btn btn-primary${ready && est?.songs ? "" : " disabled"}`}
-          href={ready && est?.songs ? href : undefined}
-          aria-disabled={!(ready && est?.songs)}
-          onClick={() => {
-            setStarted(true);
-            log("info", "Biblioteca: exportar paquete", { scope, value, songs: est?.songs });
-          }}
-          data-testid="export-package"
-        >
-          Exportar {est ? `${est.songs} ${est.songs === 1 ? "canción" : "canciones"}` : ""}
-        </a>
-        <span className="muted" style={{ fontSize: 14 }} data-testid="export-estimate">
-          {!ready ? "Elige cuál" : est ? (est.songs ? `≈ ${fmtSize(est.bytes)}` : "No hay canciones") : "Calculando…"}
-        </span>
-      </div>
-      {started && (
-        <span className="ok-text">Armando el paquete: el navegador lo descarga apenas esté (con muchas canciones tarda un poco).</span>
+      {job?.state === "working" ? (
+        <div className="col" style={{ gap: 8 }} data-testid="export-progress">
+          <b>Armando el paquete: {jobLine(job.done, job.total, job.startedMs, now)}</b>
+          <div
+            className="bar"
+            role="progressbar"
+            aria-valuenow={job.done}
+            aria-valuemin={0}
+            aria-valuemax={job.total}
+            aria-label="Avance del paquete"
+          >
+            <span style={{ width: `${job.total ? (job.done / job.total) * 100 : 0}%` }} />
+          </div>
+          <button type="button" className="btn btn-sm danger" style={{ alignSelf: "start" }} onClick={cancel}>
+            Cancelar
+          </button>
+        </div>
+      ) : (
+        <div className="row" style={{ gap: 12, flexWrap: "wrap" }}>
+          <button type="button" className="btn btn-primary" onClick={start} disabled={!(ready && est?.songs)} data-testid="export-package">
+            Exportar {est ? `${est.songs} ${est.songs === 1 ? "canción" : "canciones"}` : ""}
+          </button>
+          <span className="muted" style={{ fontSize: 14 }} data-testid="export-estimate">
+            {!ready ? "Elige cuál" : est ? (est.songs ? `≈ ${fmtSize(est.bytes)}` : "No hay canciones") : "Calculando…"}
+          </span>
+        </div>
       )}
+      {downloaded && <span className="ok-text">Listo: {downloaded} · el navegador lo está bajando.</span>}
+      {error && <span className="err-text">{error}</span>}
     </section>
   );
+}
+
+/** « · quedan ≈ 2 min» de una subida, al ritmo que va. */
+function uploadLeft(u: { loaded: number; total: number; startedMs: number }, now: number): string {
+  const left = remainingMs(u.loaded, u.total, now - u.startedMs);
+  return left != null && left > 0 ? ` · quedan ${fmtRemaining(left)}` : "";
 }
 
 function ImportCard({ onChange }: { onChange: () => void }) {
@@ -157,7 +248,28 @@ function ImportCard({ onChange }: { onChange: () => void }) {
   const [phase, setPhase] = useState<"idle" | "upload" | "import">("idle");
   const [results, setResults] = useState<Result[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [upload, setUpload] = useState<{ loaded: number; total: number; startedMs: number } | null>(null);
+  const [now, setNow] = useState(Date.now());
   const input = useRef<HTMLInputElement>(null);
+  const xhr = useRef<XMLHttpRequest | null>(null);
+  const [status] = usePoll<{ job: Job | null }>("/api/admin/package/status", phase === "import");
+  const job = phase === "import" ? (status?.job ?? null) : null;
+  useEffect(() => {
+    if (phase === "idle") return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [phase]);
+  const cancel = () => {
+    if (phase === "upload") {
+      xhr.current?.abort();
+      setPhase("idle");
+      setUpload(null);
+      setErr("Subida cancelada");
+    } else {
+      void fetch("/api/admin/package/status", { method: "DELETE" });
+    }
+    log("info", "Biblioteca: importación cancelada", { phase });
+  };
 
   const send = (file: File) => {
     setErr(null);
@@ -165,8 +277,15 @@ function ImportCard({ onChange }: { onChange: () => void }) {
     setPhase("upload");
     setPct(0);
     const x = new XMLHttpRequest();
+    xhr.current = x;
+    const startedMs = Date.now();
+    setUpload({ loaded: 0, total: file.size, startedMs });
     x.open("POST", "/api/admin/package");
-    x.upload.onprogress = (e) => e.lengthComputable && setPct(Math.round((e.loaded / e.total) * 100));
+    x.upload.onprogress = (e) => {
+      if (!e.lengthComputable) return;
+      setPct(Math.round((e.loaded / e.total) * 100));
+      setUpload({ loaded: e.loaded, total: e.total, startedMs });
+    };
     x.upload.onload = () => setPhase("import");
     x.onload = () => {
       setPhase("idle");
@@ -185,6 +304,7 @@ function ImportCard({ onChange }: { onChange: () => void }) {
       log("info", "Biblioteca: paquete importado", { file: file.name, songs: data.results.length });
       onChange();
     };
+    x.onabort = () => setPhase("idle");
     x.onerror = () => {
       setPhase("idle");
       setErr("Se cortó la subida: ¿Taki sigue abierto?");
@@ -214,14 +334,27 @@ function ImportCard({ onChange }: { onChange: () => void }) {
         }}
         data-testid="import-file"
       />
-      <div className="row" style={{ gap: 12 }}>
-        <button type="button" className="btn btn-primary" onClick={() => input.current?.click()} disabled={phase !== "idle"}>
-          {phase === "upload" ? `Subiendo… ${pct ?? 0}%` : phase === "import" ? "Agregando canciones…" : "Elegir paquete .taki"}
-        </button>
-      </div>
-      {phase === "upload" && pct != null && (
-        <div className="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-          <span style={{ width: `${pct}%` }} />
+      {phase === "idle" ? (
+        <div className="row" style={{ gap: 12 }}>
+          <button type="button" className="btn btn-primary" onClick={() => input.current?.click()}>
+            Elegir paquete .taki
+          </button>
+        </div>
+      ) : (
+        <div className="col" style={{ gap: 8 }} data-testid="import-package-progress">
+          <b>
+            {phase === "upload" && upload
+              ? `Subiendo ${pct ?? 0}% · ${fmtSize(upload.loaded)} de ${fmtSize(upload.total)}${uploadLeft(upload, now)}`
+              : job && job.total
+                ? `Agregando canciones: ${jobLine(job.done, job.total, job.startedMs, now)}`
+                : "Abriendo el paquete…"}
+          </b>
+          <div className="bar" role="progressbar" aria-label="Avance de la importación">
+            <span style={{ width: `${phase === "upload" ? (pct ?? 0) : job?.total ? (job.done / job.total) * 100 : 0}%` }} />
+          </div>
+          <button type="button" className="btn btn-sm danger" style={{ alignSelf: "start" }} onClick={cancel}>
+            Cancelar
+          </button>
         </div>
       )}
       {err && <span className="err-text">{err}</span>}

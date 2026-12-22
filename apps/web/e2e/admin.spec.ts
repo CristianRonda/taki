@@ -151,7 +151,7 @@ test("se pueden agregar muchas canciones de una vez", async ({ page }) => {
     .fill("https://youtu.be/ImportOne01\nhttps://www.youtube.com/watch?v=ImportTwo02\nno-es-un-link");
   await panel.getByRole("button", { name: "Agregar 3 canciones" }).click();
   await expect(panel.getByText("2 canciones entraron a la lista · 1 no parece de YouTube")).toBeVisible();
-  await expect(panel.getByText(/Terminó: 3 canciones/)).toBeVisible({ timeout: 30_000 });
+  await expect(panel.getByTestId("import-counter")).toHaveText("2 de 2", { timeout: 30_000 });
   await expect(panel.locator(".import-list li.ready")).toHaveCount(2);
   await panel.getByRole("button", { name: "Quitar las terminadas" }).click();
   await expect(panel.locator(".import-list li")).toHaveCount(0);
@@ -172,4 +172,22 @@ test("se exporta un paquete .taki y al importarlo otra vez no se duplica", async
   await expect(results).toContainText("0 agregadas");
   await expect(results.locator("li.exists").first()).toBeVisible();
   await expect(results.locator("li.added")).toHaveCount(0);
+});
+
+test("la carga de canciones se puede detener y seguir", async ({ page }) => {
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "Agregar canciones" }).click();
+  const panel = page.getByTestId("import-panel");
+  const links = ["StopOne0001", "StopTwo0002", "StopThr0003", "StopFou0004"].map((id) => `https://youtu.be/${id}`).join("\n");
+  await panel.getByLabel("Links de YouTube").fill(links);
+  await panel.getByRole("button", { name: "Agregar 4 canciones" }).click();
+  await expect(panel.getByTestId("import-progress")).toContainText("quedan");
+  await panel.getByTestId("import-stop").click();
+  const resume = panel.getByTestId("import-resume");
+  await expect(resume).toBeVisible();
+  await expect(panel.locator(".import-list li.stopped").first()).toBeVisible();
+  await resume.click();
+  // Todas terminadas (la lista puede traer las de otra prueba).
+  await expect(panel.getByTestId("import-counter")).toHaveText(/^(\d+) de \1$/, { timeout: 40_000 });
+  await expect(panel.locator(".import-list li.stopped")).toHaveCount(0);
 });

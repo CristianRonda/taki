@@ -123,14 +123,30 @@ fn files_of(songs_dir: &Path, s: &StoredSong) -> Vec<(&'static str, PathBuf)> {
     out
 }
 
+/// Cuánto va: `(hechas, total)`. Si devuelve `false`, se cancela.
+pub type Progress<'a> = &'a mut dyn FnMut(usize, usize) -> bool;
+
+/// Se canceló a pedido (no es un error de verdad).
+#[derive(Debug)]
+pub struct Cancelled;
+impl std::fmt::Display for Cancelled {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("cancelado")
+    }
+}
+impl std::error::Error for Cancelled {}
+
 /// Arma el paquete con estas canciones en `out`. Las que ya no tienen el
 /// audio en disco se saltan.
-pub fn export(lib: &Library, songs_dir: &Path, ids: &[String], out: &Path) -> anyhow::Result<ExportSummary> {
+pub fn export(lib: &Library, songs_dir: &Path, ids: &[String], out: &Path, progress: Progress) -> anyhow::Result<ExportSummary> {
     let mut zip = zip::ZipWriter::new(File::create(out)?);
     let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored).large_file(true);
     let mut songs = vec![];
     let mut used_genres = std::collections::BTreeSet::new();
-    for id in ids {
+    for (k, id) in ids.iter().enumerate() {
+        if !progress(k, ids.len()) {
+            return Err(Cancelled.into());
+        }
         let Some(s) = lib.song(id)? else {
             tracing::warn!(id, "exportar: la canción no tiene el audio en disco; se salta");
             continue;
@@ -169,6 +185,7 @@ pub fn export(lib: &Library, songs_dir: &Path, ids: &[String], out: &Path) -> an
     zip.write_all(&serde_json::to_vec_pretty(&manifest)?)?;
     let n = manifest.songs.len();
     zip.finish()?;
+    progress(ids.len(), ids.len());
     Ok(ExportSummary { songs: n, bytes: std::fs::metadata(out)?.len() })
 }
 
@@ -204,8 +221,9 @@ fn read_manifest(zip: &mut zip::ZipArchive<File>) -> anyhow::Result<Manifest> {
     Ok(m)
 }
 
-/// Importa un paquete `.taki`. Devuelve qué pasó con cada canción.
-pub fn import(lib: &Library, songs_dir: &Path, file: &Path) -> anyhow::Result<Vec<ImportResult>> {
+/// Importa un paquete `.taki`. Devuelve qué pasó con cada canción. Si se
+/// cancela, las que ya entraron se quedan.
+pub fn import(lib: &Library, songs_dir: &Path, file: &Path, progress: Progress) -> anyhow::Result<Vec<ImportResult>> {
     let mut zip = zip::ZipArchive::new(File::open(file)?)?;
     let m = read_manifest(&mut zip)?;
     std::fs::create_dir_all(songs_dir)?;
@@ -214,7 +232,11 @@ pub fn import(lib: &Library, songs_dir: &Path, file: &Path) -> anyhow::Result<Ve
         lib.save_genre(&GenreDef { builtin: false, ..g.clone() })?;
     }
     let mut out = vec![];
-    for p in m.songs {
+    let total = m.songs.len();
+    for (k, p) in m.songs.into_iter().enumerate() {
+        if !progress(k, total) {
+            return Err(Cancelled.into());
+        }
         let r = |state, detail: Option<String>| ImportResult {
             id: p.song.id.clone(),
             title: p.song.title.clone(),
@@ -231,6 +253,7 @@ pub fn import(lib: &Library, songs_dir: &Path, file: &Path) -> anyhow::Result<Ve
             }
         });
     }
+    progress(total, total);
     Ok(out)
 }
 
@@ -353,14 +376,20 @@ mod tests {
         let a = tempfile::tempdir().unwrap();
         let (lib, songs) = library_with(a.path(), "jO5CV3IKAMk", "Nunca Voy a Olvidarte", "audio");
         let pkg = a.path().join("mis.taki");
-        let sum = export(&lib, &songs, &["jO5CV3IKAMk".into(), "noExiste".into()], &pkg).unwrap();
+        let mut seen = vec![];
+        let sum = export(&lib, &songs, &["jO5CV3IKAMk".into(), "noExiste".into()], &pkg, &mut |d, t| {
+            seen.push((d, t));
+            true
+        })
+        .unwrap();
+        assert_eq!(seen, [(0, 2), (1, 2), (2, 2)], "avisa cuánto va");
         assert_eq!(sum.songs, 1);
         assert_eq!(peek(&pkg).unwrap(), 1);
 
         let b = tempfile::tempdir().unwrap();
         let lib2 = Library::open(&b.path().join("taki.db")).unwrap();
         let songs2 = b.path().join("songs");
-        let res = import(&lib2, &songs2, &pkg).unwrap();
+        let res = import(&lib2, &songs2, &pkg, &mut |_, _| true).unwrap();
         assert_eq!(res[0].state, "added");
         let s = lib2.song("jO5CV3IKAMk").unwrap().expect("quedó en la biblioteca");
         assert_eq!(s.lyrics[0].text, "Pero esté, donde esté");
@@ -371,7 +400,7 @@ mod tests {
         assert_eq!(lib2.parts("jO5CV3IKAMk").unwrap(), vec![1]);
 
         // Otra vez el mismo paquete: no se duplica.
-        assert_eq!(import(&lib2, &songs2, &pkg).unwrap()[0].state, "exists");
+        assert_eq!(import(&lib2, &songs2, &pkg, &mut |_, _| true).unwrap()[0].state, "exists");
         assert_eq!(lib2.song_ids().unwrap().len(), 1);
     }
 
@@ -380,20 +409,28 @@ mod tests {
         let a = tempfile::tempdir().unwrap();
         let (lib, songs) = library_with(a.path(), "jO5CV3IKAMk", "Nunca Voy a Olvidarte", "manual");
         let pkg = a.path().join("p.taki");
-        export(&lib, &songs, &["jO5CV3IKAMk".into()], &pkg).unwrap();
+        export(&lib, &songs, &["jO5CV3IKAMk".into()], &pkg, &mut |_, _| true).unwrap();
 
         // La misma canción, con la letra de LRCLIB sin arreglar: toma la corregida.
         let b = tempfile::tempdir().unwrap();
         let (lib2, songs2) = library_with(b.path(), "jO5CV3IKAMk", "Nunca Voy a Olvidarte", "lrclib");
-        assert_eq!(import(&lib2, &songs2, &pkg).unwrap()[0].state, "lyricsUpdated");
+        assert_eq!(import(&lib2, &songs2, &pkg, &mut |_, _| true).unwrap()[0].state, "lyricsUpdated");
         assert_eq!(lib2.lyrics_origin("jO5CV3IKAMk").unwrap().1.as_deref(), Some("manual"));
 
         // Otra versión (otro video) de la misma canción: no se agrega.
         let c = tempfile::tempdir().unwrap();
         let (lib3, songs3) = library_with(c.path(), "OtroVideo01", "Nunca Voy a Olvidarte (Remastered)", "lrclib");
-        let r = import(&lib3, &songs3, &pkg).unwrap();
+        let r = import(&lib3, &songs3, &pkg, &mut |_, _| true).unwrap();
         assert_eq!(r[0].state, "duplicate", "{r:?}");
         assert!(lib3.song("jO5CV3IKAMk").unwrap().is_none());
+    }
+
+    #[test]
+    fn can_be_cancelled() {
+        let a = tempfile::tempdir().unwrap();
+        let (lib, songs) = library_with(a.path(), "jO5CV3IKAMk", "Nunca Voy a Olvidarte", "audio");
+        let e = export(&lib, &songs, &["jO5CV3IKAMk".into()], &a.path().join("x.taki"), &mut |_, _| false).unwrap_err();
+        assert!(e.is::<Cancelled>());
     }
 
     #[test]

@@ -42,6 +42,8 @@ pub struct AppState {
     loading_ref: Mutex<Option<String>>,
     /// Canciones que se están cargando a la biblioteca desde `/admin`.
     pub imports: crate::import::Imports,
+    /// Paquetes `.taki` que se están armando o importando.
+    pub jobs: crate::jobs::Jobs,
 }
 
 pub fn now_ms() -> u64 {
@@ -70,7 +72,8 @@ impl AppState {
             last_host: Mutex::new(library.setting("last_host").ok().flatten()),
             persisted: Mutex::new(Default::default()),
             loading_ref: Mutex::new(None),
-            imports: Default::default(),
+            imports: crate::import::Imports::load(library.clone()),
+            jobs: Default::default(),
             cfg,
             room: Mutex::new(Room::new(code)),
             tx,

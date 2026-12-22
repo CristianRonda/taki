@@ -4,6 +4,7 @@
 import type { PrepStage } from "@taki/protocol";
 import { useEffect, useState } from "react";
 import { getJson } from "../lib/api";
+import { batchRemaining, finishesAt, fmtRemaining } from "../lib/eta";
 import { log } from "../lib/logger";
 
 type Item = {
@@ -11,10 +12,12 @@ type Item = {
   id: string | null;
   title: string | null;
   artist: string | null;
-  state: "waiting" | "working" | "ready" | "exists" | "failed";
+  state: "waiting" | "working" | "ready" | "exists" | "failed" | "stopped";
   stage: PrepStage | null;
   pct: number;
   error: string | null;
+  startedMs: number | null;
+  finishedMs: number | null;
 };
 
 const STAGE: Record<PrepStage, string> = {
@@ -31,6 +34,7 @@ const STATE: Record<Item["state"], string> = {
   ready: "Lista",
   exists: "Ya estaba",
   failed: "No se pudo",
+  stopped: "Detenida",
 };
 
 export function ImportPanel({ onChange }: { onChange: () => void }) {
@@ -87,6 +91,16 @@ export function ImportPanel({ onChange }: { onChange: () => void }) {
       setSending(false);
     }
   };
+  const stop = async () => {
+    await fetch("/api/admin/import/stop", { method: "POST" }).catch(() => {});
+    log("info", "Biblioteca: carga de canciones detenida");
+    await load();
+  };
+  const resume = async () => {
+    await fetch("/api/admin/import/resume", { method: "POST" }).catch(() => {});
+    log("info", "Biblioteca: carga de canciones reanudada");
+    await load();
+  };
   const clear = async () => {
     await fetch("/api/admin/import", { method: "DELETE" }).catch(() => {});
     await load();
@@ -123,14 +137,11 @@ export function ImportPanel({ onChange }: { onChange: () => void }) {
 
       {items.length > 0 && (
         <section className="col" style={{ gap: 8 }}>
+          <Progress items={items} running={running} onStop={stop} onResume={resume} />
           <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
-            <b className="grow">
-              {pending
-                ? `Faltan ${pending} de ${items.length}`
-                : `Terminó: ${items.length} ${items.length === 1 ? "canción" : "canciones"}`}
-            </b>
-            <span className="muted" style={{ fontSize: 14 }}>
+            <span className="muted grow" style={{ fontSize: 14 }}>
               {count("ready")} listas · {count("exists")} ya estaban · {count("failed")} con problemas
+              {count("stopped") ? ` · ${count("stopped")} detenidas` : ""}
             </span>
             <button type="button" className="btn btn-sm btn-ghost" onClick={clear} disabled={items.length === pending}>
               Quitar las terminadas
@@ -153,6 +164,59 @@ export function ImportPanel({ onChange }: { onChange: () => void }) {
             ))}
           </ol>
         </section>
+      )}
+    </div>
+  );
+}
+
+/** Cuántas van, cuánto falta y los botones para detener o seguir. */
+function Progress({ items, running, onStop, onResume }: { items: Item[]; running: boolean; onStop: () => void; onResume: () => void }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [running]);
+  const real = items.filter((i) => i.id);
+  const finished = real.filter((i) => ["ready", "exists", "failed"].includes(i.state)).length;
+  const stopped = real.filter((i) => i.state === "stopped").length;
+  const pending = real.filter((i) => i.state === "waiting" || i.state === "working").length;
+  const left = batchRemaining(real, now);
+  const pct = real.length ? Math.round((finished / real.length) * 100) : 0;
+  const working = real.find((i) => i.state === "working");
+  return (
+    <div className="batch-progress" data-testid="import-progress">
+      <div className="row" style={{ gap: 12, flexWrap: "wrap", alignItems: "baseline" }}>
+        <b style={{ fontSize: 20 }} data-testid="import-counter">
+          {finished} de {real.length}
+        </b>
+        <span className="muted grow">
+          {pending && left
+            ? `quedan ${fmtRemaining(left.ms)}${left.guess ? " (a ojo, hasta que termine la primera)" : ""}${
+                finishesAt(left.ms) ? ` · termina ${finishesAt(left.ms)}` : ""
+              }`
+            : stopped
+              ? "Detenida"
+              : "Terminó"}
+        </span>
+        {pending > 0 && (
+          <button type="button" className="btn btn-sm danger" onClick={onStop} data-testid="import-stop">
+            Detener
+          </button>
+        )}
+        {!pending && stopped > 0 && (
+          <button type="button" className="btn btn-sm btn-primary" onClick={onResume} data-testid="import-resume">
+            Seguir con {stopped}
+          </button>
+        )}
+      </div>
+      <div className="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Avance de la carga">
+        <span style={{ width: `${pct}%` }} />
+      </div>
+      {working && (
+        <span className="faint ellipsis" style={{ fontSize: 13 }}>
+          Ahora: {working.title ?? working.url}
+        </span>
       )}
     </div>
   );
