@@ -1,13 +1,18 @@
 /* Burbuja de actividad (ActivityBubble.tsx): pastilla de vidrio arrastrable
    con un anillo de avance y un panel con el detalle. Colores solo de tokens. */
 
+/* Debajo de los modales (editor de letra, z 30): no tapa lo que se está editando. */
 .activity {
   position: fixed;
-  z-index: 60;
+  z-index: 25;
   touch-action: none;
 }
+/* Con el detalle de la canción abierto (400 px a la derecha), se corre a su lado. */
+body:has(.song-panel) {
+  --activity-right: 414px;
+}
 .activity.dragging {
-  z-index: 70;
+  z-index: 26;
 }
 .activity-pill {
   display: flex;

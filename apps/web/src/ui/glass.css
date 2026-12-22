@@ -50,7 +50,6 @@ body::after {
 :root .tv-player,
 :root .turn,
 :root .share-card,
-:root .song-panel,
 :root .admin-nav,
 :root .dbg-filters {
   background: var(--glass-sheen), var(--glass-tint);
@@ -58,6 +57,14 @@ body::after {
   box-shadow: var(--glass-shadow);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
+}
+/* El detalle de la canción: vidrio sobre fondo sólido, sin desenfoque. Es un
+   panel con scroll propio encima de la luz que se mueve detrás, y desenfocarlo
+   en cada cuadro hacía parpadear el lado derecho en Chrome. */
+:root .song-panel {
+  background: var(--glass-sheen), var(--surface-solid);
+  border: 1px solid var(--line);
+  box-shadow: var(--glass-shadow);
 }
 :root .toast {
   background: var(--glass-sheen), var(--glass-tint-strong);
@@ -88,6 +95,14 @@ body::after {
 :root .tv-panel,
 :root .tv-player {
   border-radius: var(--radius-lg);
+}
+/* Sobre un fondo sólido el desenfoque no se ve y cada capa se vuelve a pintar:
+   adentro del detalle de la canción y del editor de letra, sin desenfoque. */
+:root .song-panel *,
+:root .admin-sheet * {
+  /* !important: le gana a los botones y campos de vidrio, que son más específicos. */
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 /* Botón principal: rosa con brillo de vidrio arriba. */

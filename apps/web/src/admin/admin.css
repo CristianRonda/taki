@@ -418,9 +418,7 @@
   z-index: 30;
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--atmo-deep) 72%, transparent);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  background: color-mix(in srgb, var(--atmo-deep) 82%, transparent);
 }
 .lyrics-editor {
   width: min(1040px, 96vw);

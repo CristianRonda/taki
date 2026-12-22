@@ -146,7 +146,11 @@ export function ActivityBubble({ place }: { place: "admin" | "tv" }) {
   // Dónde va: arrastrando, donde esté el dedo; si no, pegada a su borde.
   const pillH = 48;
   const top = Math.round(MARGIN + spot.y * Math.max(0, window.innerHeight - pillH - MARGIN * 2));
-  const style = drag ? { left: drag.x, top: drag.y } : spot.side === "left" ? { left: MARGIN, top } : { right: MARGIN, top };
+  const style = drag
+    ? { left: drag.x, top: drag.y }
+    : spot.side === "left"
+      ? { left: MARGIN, top }
+      : { right: `var(--activity-right, ${MARGIN}px)`, top };
   const below = spot.y < 0.5;
 
   return (
