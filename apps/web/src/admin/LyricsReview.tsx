@@ -175,20 +175,20 @@ export function ReviewRow({ s, onOpen, onChange }: { s: AdminSong; onOpen: () =>
       </div>
       {s.lyricLines > 0 && s.syncedLyrics && <ListenCheck s={s} />}
       <div className="review-fix">
-        {r?.verdict === "shifted" && r.shiftMs != null && (
+        {r?.shiftMs != null && (
           <button
             type="button"
-            className="btn btn-primary btn-sm"
+            className={`btn btn-sm ${r.verdict === "shifted" ? "btn-primary" : "btn-ghost"}`}
             disabled={!!busy}
             onClick={() => act("correr", `${base}/shift`, { ms: r.shiftMs })}
           >
             {busy === "correr" ? "Corriendo…" : `Correr ${r.shiftMs > 0 ? "+" : "−"}${fmtSeconds(r.shiftMs)}`}
           </button>
         )}
-        {canFix && issue !== "lyricsWrong" && issue !== "noLyrics" && (
+        {canFix && !["lyricsWrong", "noLyrics", "lyricsUnclear"].includes(issue) && (
           <button
             type="button"
-            className={`btn btn-sm ${r?.verdict === "shifted" ? "btn-ghost" : "btn-primary"}`}
+            className={`btn btn-sm ${r?.verdict === "shifted" || issue === "lyricsUnclear" ? "btn-ghost" : "btn-primary"}`}
             disabled={!!busy}
             onClick={() => act("sincronizar", `${base}/resync`)}
             title="Whisper escucha la voz y pone cada línea donde se canta"

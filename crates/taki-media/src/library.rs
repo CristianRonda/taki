@@ -137,6 +137,8 @@ pub enum Issue {
     LyricsPartial,
     /// La revisión encontró la letra correcta, pero toda corrida lo mismo.
     LyricsShifted,
+    /// Whisper no entendió la voz: hay que escucharla a mano.
+    LyricsUnclear,
     /// La voz se quitó con el filtro rápido (suena robótica).
     NoAiSeparation,
     /// El título trae ruido del video («Sub. Español», «Letra»…).
@@ -195,6 +197,7 @@ pub fn row_issues(r: &AdminRow, ai_separated: bool, other_version: bool) -> Vec<
             Some(Verdict::Partial) => Some(Issue::LyricsPartial),
             Some(Verdict::OtherVersion) => Some(Issue::LyricsOtherVersion),
             Some(Verdict::Shifted) => Some(Issue::LyricsShifted),
+            Some(Verdict::Unclear) => Some(Issue::LyricsUnclear),
             Some(Verdict::Ok) | None => None,
         };
         if let Some(i) = found {

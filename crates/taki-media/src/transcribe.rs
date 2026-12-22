@@ -153,7 +153,9 @@ impl LocalWhisper {
 impl LocalWhisper {
     /// Cada palabra que se oye, con su tiempo (para resincronizar una letra con
     /// el audio). `audio`: mejor la voz separada, sin música.
-    pub async fn words(&self, ffmpeg: &Path, audio: &Path) -> anyhow::Result<Vec<crate::resync::Heard>> {
+    /// `lang`: el idioma de la letra (`es`, `en`); sin él Whisper adivina y a
+    /// veces confunde el español cantado con portugués.
+    pub async fn words(&self, ffmpeg: &Path, audio: &Path, lang: Option<&str>) -> anyhow::Result<Vec<crate::resync::Heard>> {
         let dir = tempdir()?.join("palabras");
         std::fs::create_dir_all(&dir)?;
         let wav = dir.join("voz.wav");
@@ -177,7 +179,7 @@ impl LocalWhisper {
             .arg(&self.model)
             .arg("-f")
             .arg(&wav)
-            .args(["-l", "auto", "-ml", "1", "-sow", "--dtw", &preset, "-oj", "-of"])
+            .args(["-l", lang.unwrap_or("auto"), "-ml", "1", "-sow", "--dtw", &preset, "-oj", "-of"])
             .arg(&out_base)
             .output()
             .await?;

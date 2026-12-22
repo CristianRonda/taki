@@ -48,7 +48,7 @@ fn paginate<T>(items: Vec<T>, q: &BrowseQuery) -> (Vec<T>, PageInfo) {
 }
 
 pub fn serious(i: &Issue) -> bool {
-    is_lyrics(i) || matches!(i, Issue::NoisyTitle)
+    (is_lyrics(i) && *i != Issue::LyricsUnclear) || matches!(i, Issue::NoisyTitle)
 }
 
 /// ¿Es un problema de la letra (pestaña «Letras»)? Los demás van en «Datos».
@@ -65,6 +65,7 @@ fn lyrics_rank(i: &Issue) -> Option<u8> {
         Issue::LyricsOtherVersion => 3,
         Issue::UnsyncedLyrics => 4,
         Issue::LyricsShifted => 5,
+        Issue::LyricsUnclear => 6,
         _ => return None,
     })
 }

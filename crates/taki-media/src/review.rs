@@ -27,6 +27,9 @@ pub enum Verdict {
     Partial,
     /// Casi nada de la letra se oye: es de otra canción.
     Wrong,
+    /// Whisper no entendió la voz (oyó muy poco, o lo mismo repetido): hay que
+    /// escucharla a mano.
+    Unclear,
 }
 
 impl Verdict {
@@ -37,10 +40,11 @@ impl Verdict {
             Self::OtherVersion => "otherVersion",
             Self::Partial => "partial",
             Self::Wrong => "wrong",
+            Self::Unclear => "unclear",
         }
     }
     pub fn parse(s: &str) -> Option<Self> {
-        [Self::Ok, Self::Shifted, Self::OtherVersion, Self::Partial, Self::Wrong].into_iter().find(|v| v.as_str() == s)
+        [Self::Ok, Self::Shifted, Self::OtherVersion, Self::Partial, Self::Wrong, Self::Unclear].into_iter().find(|v| v.as_str() == s)
     }
 }
 
@@ -77,8 +81,11 @@ const MIN_LINES: usize = 6;
 /// `None` si no hay nada que revisar (letra vacía o Whisper no oyó nada).
 pub fn review(lines: &[LyricLine], heard: &[Heard]) -> Option<Review> {
     let lines: Vec<&LyricLine> = lines.iter().filter(|l| !l.text.trim().is_empty()).collect();
-    if lines.is_empty() || heard.is_empty() {
+    if lines.is_empty() {
         return None;
+    }
+    if !understood(heard) {
+        return Some(Review { verdict: Verdict::Unclear, matched: 0.0, shift_ms: None, on_time: None, first_bad_ms: None });
     }
     let mut lyric = vec![];
     let mut line_of = vec![];
@@ -147,6 +154,64 @@ pub fn review(lines: &[LyricLine], heard: &[Heard]) -> Option<Review> {
         on_time: Some(on_time),
         first_bad_ms: if verdict == Verdict::Ok { None } else { first_bad.or(Some(first_line)) },
     })
+}
+
+/// Menos palabras que esto: Whisper casi no oyó nada.
+const MIN_HEARD: usize = 15;
+/// Palabras distintas sobre el total: con menos, Whisper repitió una frase que
+/// se inventa cuando la voz no es clara («Thank you», «Gracias por ver el video»).
+const MIN_VARIETY: f32 = 0.2;
+
+/// ¿Whisper entendió algo que se pueda comparar?
+pub fn understood(heard: &[Heard]) -> bool {
+    if heard.len() < MIN_HEARD {
+        return false;
+    }
+    let distinct: std::collections::HashSet<String> = heard.iter().map(|h| words(&h.word).join("")).collect();
+    distinct.len() as f32 / heard.len() as f32 >= MIN_VARIETY
+}
+
+/// En qué idioma está la letra (`es` o `en`), para que Whisper no adivine mal
+/// (a veces confunde el español cantado con portugués). `None`: no se sabe.
+pub fn guess_language(lines: &[LyricLine]) -> Option<&'static str> {
+    const ES: &[&str] =
+        &["que", "de", "el", "la", "y", "en", "mi", "tu", "me", "te", "lo", "por", "con", "no", "es", "yo", "se", "un", "una", "amor"];
+    const EN: &[&str] =
+        &["the", "you", "i", "and", "to", "my", "me", "it", "in", "love", "your", "is", "of", "that", "a", "be", "on", "we", "all", "baby"];
+    let (mut es, mut en) = (0, 0);
+    for l in lines {
+        for w in words(&l.text) {
+            es += usize::from(ES.contains(&w.as_str()));
+            en += usize::from(EN.contains(&w.as_str()));
+        }
+    }
+    if es + en < 10 {
+        return None;
+    }
+    if es * 2 >= en * 3 {
+        Some("es")
+    } else if en * 2 >= es * 3 {
+        Some("en")
+    } else {
+        None
+    }
+}
+
+/// Lo que oyó Whisper, tal como se guarda al lado de la canción.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HeardFile {
+    /// El idioma que se le pidió a Whisper (`None`: lo adivinó él).
+    pub lang: Option<String>,
+    pub words: Vec<Heard>,
+}
+
+impl HeardFile {
+    /// También lee el formato de antes (solo la lista de palabras).
+    pub fn parse(bytes: &[u8]) -> Option<Self> {
+        serde_json::from_slice(bytes)
+            .ok()
+            .or_else(|| serde_json::from_slice::<Vec<Heard>>(bytes).ok().map(|words| Self { lang: None, words }))
+    }
 }
 
 /// Dónde se guarda lo que oyó Whisper en esa voz separada (`<id>.vocals.words.json`).
@@ -240,11 +305,12 @@ mod tests {
 
     #[test]
     fn lyrics_of_another_song_are_wrong() {
-        let heard: Vec<Heard> = "otra cosa distinta que nada tiene que ver bailando toda la noche sin parar"
-            .split(' ')
-            .enumerate()
-            .map(|(i, w)| Heard { t_ms: 10_000 + i as u64 * 500, word: w.into() })
-            .collect();
+        let heard: Vec<Heard> =
+            "otra cosa distinta que nada tiene que ver bailando toda la noche sin parar hasta que salga el sol sobre la ciudad dormida"
+                .split(' ')
+                .enumerate()
+                .map(|(i, w)| Heard { t_ms: 10_000 + i as u64 * 500, word: w.into() })
+                .collect();
         assert_eq!(review(&lyric(), &heard).unwrap().verdict, Verdict::Wrong);
     }
 
@@ -256,8 +322,28 @@ mod tests {
 
     #[test]
     fn nothing_to_review() {
-        assert_eq!(review(&lyric(), &[]), None);
         assert_eq!(review(&[], &sung(|_| 0)), None);
+    }
+
+    #[test]
+    fn whisper_hallucinating_is_unclear_not_wrong() {
+        // «Gracias por ver el video» 40 veces: Whisper no entendió la voz.
+        let heard: Vec<Heard> =
+            (0..200).map(|i| Heard { t_ms: i * 400, word: ["Gracias", "por", "ver", "el", "video"][i as usize % 5].into() }).collect();
+        assert_eq!(review(&lyric(), &heard).unwrap().verdict, Verdict::Unclear);
+        // Casi nada que comparar.
+        assert_eq!(review(&lyric(), &sung(|_| 0)[..5]).unwrap().verdict, Verdict::Unclear);
+        assert_eq!(review(&lyric(), &[]).unwrap().verdict, Verdict::Unclear);
+    }
+
+    #[test]
+    fn guesses_the_language_of_the_lyrics() {
+        let l = |t: &str| t.lines().map(|x| LyricLine { t_ms: 0, text: x.into() }).collect::<Vec<_>>();
+        assert_eq!(guess_language(&lyric()), Some("es"));
+        let en =
+            "I will always love you\nAnd I hope life treats you kind\nAnd I hope you have all you dreamed of\nI wish you joy and happiness";
+        assert_eq!(guess_language(&l(en)), Some("en"));
+        assert_eq!(guess_language(&l("Bidi bidi bom bom")), None);
     }
 
     #[test]
@@ -275,8 +361,17 @@ mod tests {
     }
 
     #[test]
+    fn reads_heard_files_old_and_new() {
+        let w = vec![Heard { t_ms: 1200, word: "hola".into() }];
+        let new = HeardFile { lang: Some("es".into()), words: w.clone() };
+        assert_eq!(HeardFile::parse(&serde_json::to_vec(&new).unwrap()), Some(new));
+        assert_eq!(HeardFile::parse(br#"[{"tMs":1200,"word":"hola"}]"#), Some(HeardFile { lang: None, words: w }));
+        assert_eq!(HeardFile::parse(b"no"), None);
+    }
+
+    #[test]
     fn verdict_round_trips() {
-        for v in [Verdict::Ok, Verdict::Shifted, Verdict::OtherVersion, Verdict::Partial, Verdict::Wrong] {
+        for v in [Verdict::Ok, Verdict::Shifted, Verdict::OtherVersion, Verdict::Partial, Verdict::Wrong, Verdict::Unclear] {
             assert_eq!(Verdict::parse(v.as_str()), Some(v));
         }
     }

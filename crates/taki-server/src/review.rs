@@ -79,12 +79,24 @@ pub async fn review_song(st: &AppState, id: &str, only_saved: bool) -> anyhow::R
     if s.lyrics.is_empty() || !s.song.synced_lyrics {
         return Ok(None);
     }
-    let heard = if only_saved { st.pipeline.heard_saved(&s) } else { st.pipeline.heard(&s).await? };
-    let Some(heard) = heard else { return Ok(None) };
+    let lang = rv::guess_language(&s.lyrics);
+    let heard = if only_saved { st.pipeline.heard_saved(&s) } else { st.pipeline.heard(&s, lang).await? };
+    let Some(mut heard) = heard else { return Ok(None) };
     // La letra como la ve quien canta (con el desfase; la primera vez se calcula).
     let lines = st.lyrics_for(&s).await;
     let offset = st.library.lyrics_offset(id)?.unwrap_or(0);
-    let Some(r) = rv::review(&lines, &heard) else { return Ok(None) };
+    let Some(mut r) = rv::review(&lines, &heard.words) else { return Ok(None) };
+    // Antes de decir «letra equivocada»: si Whisper adivinó el idioma (y a veces
+    // oye portugués o se inventa frases), se escucha otra vez en el de la letra.
+    if !only_saved && matches!(r.verdict, Verdict::Wrong | Verdict::Unclear) && lang.is_some() && heard.lang.as_deref() != lang {
+        tracing::info!(id, verdict = r.verdict.as_str(), lang, "revisión de letras: la escucho otra vez en el idioma de la letra");
+        if let Some(again) = st.pipeline.hear(&s, lang).await? {
+            heard = again;
+            if let Some(again) = rv::review(&lines, &heard.words) {
+                r = again;
+            }
+        }
+    }
     st.library.save_lyrics_review(id, &rv::fingerprint(&s.lyrics, offset), &r, "whisper")?;
     tracing::info!(
         id, verdict = r.verdict.as_str(), matched = format!("{:.0}%", r.matched * 100.0), shift_ms = ?r.shift_ms,
@@ -140,10 +152,11 @@ pub fn spawn(st: &Arc<AppState>) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// Las pendientes, primero las más cantadas.
+/// Las pendientes: primero las que ya se escucharon y después las más cantadas.
 fn queue(st: &AppState) -> anyhow::Result<Vec<AdminRow>> {
     let mut rows: Vec<AdminRow> = st.library.admin_list()?.into_iter().filter(pending).collect();
-    rows.sort_by_key(|r| std::cmp::Reverse(r.plays));
+    // Las que Whisper ya escuchó salen al instante: esas primero.
+    rows.sort_by_key(|r| (!rv::heard_path(&separate::vocals_path(&r.audio)).is_file(), std::cmp::Reverse(r.plays)));
     Ok(rows)
 }
 
@@ -170,7 +183,9 @@ async fn run(st: &Arc<AppState>) {
             tracing::info!(done = p.done, found = p.found, "revisión de letras: terminada");
             return;
         };
-        if !wait_for_room(st).await {
+        // Comparar con lo que ya se escuchó no cuesta nada; Whisper sí: solo él espera.
+        let heard = rv::heard_path(&separate::vocals_path(&row.audio)).is_file();
+        if !heard && !wait_for_room(st).await {
             return;
         }
         let id = row.song.id.clone();

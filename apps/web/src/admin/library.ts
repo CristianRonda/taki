@@ -9,6 +9,7 @@ export type Issue =
   | "lyricsWrong"
   | "lyricsPartial"
   | "lyricsShifted"
+  | "lyricsUnclear"
   | "noAiSeparation"
   | "noisyTitle"
   | "noGenre"
@@ -17,7 +18,7 @@ export type Issue =
   | "noCover";
 
 /** Lo que encontró «Revisar letras» (taki-media/src/review.rs). */
-export type Verdict = "ok" | "shifted" | "otherVersion" | "partial" | "wrong";
+export type Verdict = "ok" | "shifted" | "otherVersion" | "partial" | "wrong" | "unclear";
 export type LyricsReview = {
   verdict: Verdict;
   /** Parte de las palabras de la letra que se oyen en el audio (0–1). */
@@ -76,6 +77,11 @@ export const ISSUES: Record<Issue, { label: string; hint: string; serious: boole
     hint: "La letra es la correcta pero toda sale antes o después de que se cante. Se arregla corriéndola.",
     serious: true,
   },
+  lyricsUnclear: {
+    label: "Por escuchar",
+    hint: "Whisper no entendió bien la voz de esta grabación: escúchala con la letra y márcala si está bien.",
+    serious: false,
+  },
   lyricsOtherVersion: {
     label: "Letra de otra versión",
     hint: "Los tiempos son de otra grabación (en vivo, dúo, remix). Toca «Sincronizar con el audio» o «Elegir otra letra».",
@@ -123,7 +129,15 @@ export function decades(now = new Date().getFullYear()) {
 }
 
 /** Problemas de la letra (pestaña «Letras»); los demás van en «Datos». */
-export const LYRICS_ISSUES: Issue[] = ["lyricsWrong", "noLyrics", "lyricsPartial", "lyricsOtherVersion", "unsyncedLyrics", "lyricsShifted"];
+export const LYRICS_ISSUES: Issue[] = [
+  "lyricsWrong",
+  "noLyrics",
+  "lyricsPartial",
+  "lyricsOtherVersion",
+  "unsyncedLyrics",
+  "lyricsShifted",
+  "lyricsUnclear",
+];
 
 /** «1,4 s», «23 s». */
 export function fmtSeconds(ms: number) {
@@ -147,6 +161,8 @@ export function reviewText(r: LyricsReview): string {
           : `Toda la letra sale ${fmtSeconds(r.shiftMs)} después de que se canta.`;
     case "otherVersion":
       return `La letra es la correcta, pero solo el ${pct(r.onTime ?? 0)} de las líneas sale a tiempo: los tiempos son de otra versión.`;
+    case "unclear":
+      return "Whisper no entendió bien la voz: escúchala tú con la letra.";
     case "ok":
       return r.by === "user" ? "La escuchaste y está bien." : "Se canta bien.";
   }
