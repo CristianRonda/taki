@@ -342,7 +342,13 @@ export function AdminApp() {
                 onClick={() => openGroup(g)}
                 style={view === "genre" ? themeVars(g.theme === "neon" ? null : g.theme) : undefined}
               >
-                <Cover src={g.cover} label={g.label} round={view === "artist"} genre={view === "genre" || view === "decade"} />
+                <Cover
+                  src={g.cover}
+                  label={g.label}
+                  theme={g.theme === "neon" ? null : g.theme}
+                  round={view === "artist"}
+                  genre={view === "genre"}
+                />
                 <b className="ellipsis">{g.label}</b>
                 <span className="muted ellipsis">
                   {g.sub ? `${g.sub} · ` : ""}
@@ -393,15 +399,32 @@ function Pager({ info, onPage }: { info: PageInfo; onPage: (p: number) => void }
   );
 }
 
-function Cover({ src, label, round, genre, size }: { src: string | null; label: string; round?: boolean; genre?: boolean; size?: number }) {
-  const style = size ? ({ width: size, height: size } as CSSProperties) : undefined;
+/** Portada de la canción (o del grupo). Si no hay, o no carga, va el degradado
+ *  del ritmo: es un dato que falta, no un error, así que se ve bonito igual.
+ *  Sin ritmo: el tema por defecto (Neón Taki). */
+function Cover({
+  src,
+  label,
+  theme,
+  round,
+  genre,
+  size,
+}: {
+  src: string | null;
+  label: string;
+  theme?: string | null;
+  round?: boolean;
+  genre?: boolean;
+  size?: number;
+}) {
   const [broken, setBroken] = useState(false);
+  const box = size ? ({ width: size, height: size } as CSSProperties) : {};
   if (src && !genre && !broken)
-    return (
-      <img className={`cover ${round ? "round" : ""}`} src={src} alt="" style={style} loading="lazy" onError={() => setBroken(true)} />
-    );
+    return <img className={`cover ${round ? "round" : ""}`} src={src} alt="" style={box} loading="lazy" onError={() => setBroken(true)} />;
+  // En la vista de géneros el tema ya viene del contenedor; si no, el de la canción.
+  const vars = genre ? {} : (themeVars(theme) as CSSProperties);
   return (
-    <span className={`cover blank ${round ? "round" : ""} ${genre ? "genre" : ""}`} style={style} aria-hidden="true">
+    <span className={`cover blank ${round ? "round" : ""}`} style={{ ...vars, ...box }} aria-hidden="true">
       {label.trim().charAt(0).toUpperCase() || "♪"}
     </span>
   );
@@ -411,7 +434,7 @@ function SongCard({ s, genre, onOpen }: { s: AdminSong; genre?: string; onOpen: 
   const serious = s.issues.filter((i) => ISSUES[i].serious);
   return (
     <button type="button" className={`song-card ${serious.length ? "bad" : ""}`} onClick={onOpen} data-song={s.id}>
-      <Cover src={s.cover} label={s.title} />
+      <Cover src={s.cover} label={s.title} theme={s.genre} />
       <b className="ellipsis">{s.title}</b>
       <span className="muted ellipsis">{s.artist}</span>
       <span className="faint ellipsis">{[s.album, s.year, genre].filter(Boolean).join(" · ") || " "}</span>
@@ -548,7 +571,7 @@ function SongPanel({
         </button>
       </div>
       <div className="row" style={{ gap: 16, alignItems: "flex-start" }}>
-        <Cover src={s.cover} label={s.title} size={112} />
+        <Cover src={s.cover} label={s.title} theme={s.genre} size={112} />
         <div className="col" style={{ gap: 2, minWidth: 0 }}>
           <b style={{ fontSize: 20 }}>{s.title}</b>
           <span className="muted">{s.artist}</span>

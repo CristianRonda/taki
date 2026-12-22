@@ -135,16 +135,21 @@
 .cover.round {
   border-radius: 50%;
 }
+/* Sin portada: el degradado del ritmo (--g-*, del tema de la canción o del
+   grupo; Neón Taki si no tiene). No es un error, solo un dato que falta. */
 .cover.blank {
   display: grid;
   place-items: center;
   font: 700 48px var(--font-display);
-  color: var(--ink-faint);
-  background: linear-gradient(135deg, var(--surface-2), var(--surface-1));
+  color: color-mix(in srgb, var(--ink) 88%, transparent);
+  text-shadow: 0 2px 12px color-mix(in srgb, var(--g-bg, var(--surface-0)) 70%, transparent);
+  background:
+    radial-gradient(circle at 28% 22%, color-mix(in srgb, var(--g-2, var(--brand-2)) 85%, transparent), transparent 60%),
+    linear-gradient(135deg, var(--g-1, var(--brand)), var(--g-bg, var(--surface-2)) 80%);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
-.cover.blank.genre {
-  color: var(--g-1, var(--ink));
-  background: radial-gradient(circle at 30% 20%, var(--g-1, var(--brand)), var(--g-bg, var(--surface-2)) 75%);
+.song-panel .cover.blank {
+  font-size: 44px;
 }
 
 .tags {

@@ -41,7 +41,7 @@ export const ISSUES: Record<Issue, { label: string; hint: string; serious: boole
   noGenre: { label: "Sin género", hint: "Sale con el tema Neón Taki y no entra en las categorías.", serious: false },
   noYear: { label: "Sin año", hint: "No entra en las décadas (Los 80, Los 90…).", serious: false },
   noAlbum: { label: "Sin disco", hint: "No aparece agrupada por disco.", serious: false },
-  noCover: { label: "Sin portada", hint: "Se muestra con la inicial en vez de la portada.", serious: false },
+  noCover: { label: "Sin portada", hint: "Se muestra con el color de su ritmo y la inicial.", serious: false },
 };
 
 export const hasSerious = (s: AdminSong) => s.issues.some((i) => ISSUES[i].serious);
