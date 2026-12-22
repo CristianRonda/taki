@@ -1,16 +1,20 @@
-// Editor de la letra en la Biblioteca: se escucha la canción con la letra
-// resaltada y se puede cambiar el texto, mover cada línea (o toda la letra),
-// agregar y borrar líneas. Al guardar queda como «hecha a mano» y Taki ya no
-// la toca sola.
+// Editor de la letra en la Biblioteca, a pantalla completa. Arriba la onda de
+// la canción (horizontal); abajo la letra sobre una línea de tiempo vertical:
+// cada línea va a la altura de su tiempo, unida a la regla con una guía, y se
+// arrastra para moverla (la onda va a ese instante mientras se arrastra). Se
+// pueden elegir varias (Ctrl/⌘ o Shift), mover también las siguientes,
+// duplicar, deshacer y rehacer, sincronizar con el audio o elegir otra letra.
+// Al guardar queda como «hecha a mano» y Taki ya no la toca sola.
 import type { LyricLine } from "@taki/protocol";
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getJson } from "../lib/api";
 import { log } from "../lib/logger";
 import { useModalOpen } from "../ui/modalOpen";
+import { layoutRows, movingKeys, moveRows, pickRows, ROW_H, type Row } from "./editorModel";
+import { useHistory } from "./history";
+import { PickLyricsDialog } from "./LyricsTools";
 import { Waveform } from "./Waveform";
-
-type Row = { key: number; tMs: number; text: string };
 
 /** 83400 → «1:23.4» */
 export function fmtLineTime(ms: number): string {
@@ -30,10 +34,21 @@ export function parseLineTime(v: string): number | null {
 
 let nextKey = 1;
 const toRows = (lines: LyricLine[]): Row[] => lines.map((l) => ({ key: nextKey++, tMs: l.tMs, text: l.text }));
+const snapshot = (rows: Row[]) => JSON.stringify([...rows].sort((a, b) => a.tMs - b.tMs).map((r) => [r.tMs, r.text]));
+
+/** Píxeles por segundo de la línea de tiempo vertical. */
+const SCALES = [12, 24, 40, 64, 100];
+/** Ancho de la regla y de la zona de las guías. */
+const RULER_W = 64;
+const LINK_W = 36;
+const PAD = 24;
+
+type SongData = { lyrics: LyricLine[]; audioUrl: string; vocalsUrl: string | null };
 
 export function LyricsEditor({ songId, title, onClose }: { songId: string; title: string; onClose: (saved: boolean) => void }) {
-  const [rows, setRows] = useState<Row[] | null>(null);
-  const [original, setOriginal] = useState<string>("");
+  const hist = useHistory<Row[] | null>(null);
+  const rows = hist.value;
+  const [original, setOriginal] = useState("");
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [vocalsUrl, setVocalsUrl] = useState<string | null>(null);
   const [waveOf, setWaveOf] = useState<"vocals" | "mix">("vocals");
@@ -42,36 +57,41 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
   const [playing, setPlaying] = useState(false);
   const [follow, setFollow] = useState(true);
   const [rate, setRate] = useState(1);
-  const [sel, setSel] = useState<number | null>(null);
+  const [sel, setSel] = useState<Set<number>>(new Set());
+  /** La última línea tocada: «Aquí», ⌘D y el ancla para elegir con Shift. */
+  const [focus, setFocus] = useState<number | null>(null);
+  /** Mover también las siguientes (además de las elegidas). */
+  const [following, setFollowing] = useState(false);
+  const [scale, setScale] = useState(2);
   const [saving, setSaving] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
   const [askClose, setAskClose] = useState(false);
+  const [picking, setPicking] = useState(false);
+  /** La letra cambió en el servidor (sincronizar, elegir otra): al cerrar, que se vea. */
+  const serverChanged = useRef(false);
   const audio = useRef<HTMLAudioElement>(null);
-  const list = useRef<HTMLOListElement>(null);
-  const rowActions = useRef<RowActions>(null!);
-  /** Acciones estables para las líneas (siempre llaman a la versión de hoy). */
-  const stable = useMemo<RowActions>(
-    () => ({
-      set: (k, p) => rowActions.current.set(k, p),
-      play: (ms) => rowActions.current.play(ms),
-      addAfter: (k) => rowActions.current.addAfter(k),
-      remove: (k) => rowActions.current.remove(k),
-      duplicate: (k, w) => rowActions.current.duplicate(k, w),
-      select: (k) => rowActions.current.select(k),
-    }),
-    [],
-  );
+  const scroller = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    getJson<{ lyrics: LyricLine[]; audioUrl: string; vocalsUrl: string | null }>(`/api/songs/${songId}`)
-      .then((d) => {
-        setRows(toRows(d.lyrics));
-        setOriginal(JSON.stringify(d.lyrics.map((l) => [l.tMs, l.text])));
+  const pxPerMs = SCALES[scale] / 1000;
+
+  const load = useCallback(
+    (asStep: boolean) =>
+      getJson<SongData>(`/api/songs/${songId}`).then((d) => {
+        const r = toRows(d.lyrics);
+        if (asStep) hist.commit(r);
+        else hist.reset(r);
+        setOriginal(snapshot(r));
         setAudioUrl(d.audioUrl);
         setVocalsUrl(d.vocalsUrl);
-      })
-      .catch(() => setErr("No se pudo cargar la canción"));
-  }, [songId]);
+        return r;
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [songId],
+  );
+  useEffect(() => {
+    load(false).catch(() => setMsg({ text: "No se pudo cargar la canción", err: true }));
+  }, [load]);
 
   // El tiempo de la canción, fino (timeupdate llega solo ~4 veces por segundo).
   useEffect(() => {
@@ -89,30 +109,205 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
     if (audio.current) audio.current.playbackRate = rate;
   }, [rate, audioUrl]);
 
-  const order = useMemo(() => (rows ? [...rows].sort((a, b) => a.tMs - b.tMs) : []), [rows]);
+  const list = useMemo(() => rows ?? [], [rows]);
+  const ys = useMemo(() => layoutRows(list, pxPerMs, PAD), [list, pxPerMs]);
+  const height = Math.max(durationMs * pxPerMs + PAD * 2, (ys[ys.length - 1] ?? 0) + ROW_H + PAD * 4);
   const current = useMemo(() => {
     let k: number | null = null;
-    for (const r of order) if (r.tMs <= now) k = r.key;
+    let best = -1;
+    for (const r of list) if (r.tMs <= now && r.tMs >= best) [k, best] = [r.key, r.tMs];
     return k;
-  }, [order, now]);
-  const dirty = rows != null && JSON.stringify(order.map((r) => [r.tMs, r.text])) !== original;
-  const outOfOrder = rows != null && rows.some((r, i) => i > 0 && r.tMs < rows[i - 1].tMs);
+  }, [list, now]);
+  const dirty = rows != null && snapshot(rows) !== original;
+  const outOfOrder = list.some((r, i) => i > 0 && r.tMs < list[i - 1].tMs);
 
-  // La línea que suena, a la vista.
+  // La línea de tiempo sigue a la canción mientras suena.
   useEffect(() => {
-    if (!follow || !playing || current == null) return;
-    list.current?.querySelector(`[data-key="${current}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, [current, follow, playing]);
+    const s = scroller.current;
+    if (!s || !follow || !playing) return;
+    const y = PAD + now * pxPerMs;
+    if (y < s.scrollTop + s.clientHeight * 0.15 || y > s.scrollTop + s.clientHeight * 0.75) s.scrollTop = y - s.clientHeight * 0.3;
+  }, [now, follow, playing, pxPerMs]);
 
-  // Lo último de cada cosa, para los atajos y las acciones de cada línea (así
-  // las líneas no se vuelven a dibujar cada vez que cambia algo de afuera).
-  const live = useRef({ rows, sel, durationMs });
-  live.current = { rows, sel, durationMs };
+  // ---- acciones (siempre con lo último: las usan las líneas, el teclado y la onda) ----
+  const seekTo = (ms: number) => {
+    const a = audio.current;
+    if (!a) return;
+    a.currentTime = Math.max(0, ms / 1000);
+    setNow(a.currentTime * 1000);
+  };
+  const playFrom = (ms: number) => {
+    const a = audio.current;
+    if (!a) return;
+    a.currentTime = Math.max(0, ms / 1000 - 0.3);
+    setNow(a.currentTime * 1000);
+    void a.play();
+  };
+  const toggle = () => {
+    const a = audio.current;
+    if (a) void (a.paused ? a.play() : a.pause());
+  };
+  const nowMs = () => Math.round((audio.current?.currentTime ?? 0) * 1000);
+  const show = (key: number) =>
+    requestAnimationFrame(() => scroller.current?.querySelector(`[data-key="${key}"]`)?.scrollIntoView({ block: "nearest" }));
+
+  const act = {
+    setText: (key: number, text: string) =>
+      rows &&
+      hist.commit(
+        rows.map((r) => (r.key === key ? { ...r, text } : r)),
+        `text:${key}`,
+      ),
+    setTime: (key: number, tMs: number) => rows && hist.commit(rows.map((r) => (r.key === key ? { ...r, tMs } : r))),
+    /** Corre las elegidas (y las siguientes si está activado). */
+    nudge: (d: number) => {
+      if (!rows || !sel.size) return;
+      hist.commit(moveRows(rows, movingKeys(rows, sel, following), d), "nudge");
+    },
+    shiftAll: (d: number) => rows && hist.commit(moveRows(rows, new Set(rows.map((r) => r.key)), d), "all"),
+    select: (key: number, mod: { toggle?: boolean; range?: boolean } = {}) => {
+      if (!rows) return;
+      setSel(pickRows(rows, sel, focus, key, mod));
+      if (!mod.range) setFocus(key);
+    },
+    selectAll: () => rows && setSel(new Set(rows.map((r) => r.key))),
+    play: playFrom,
+    addAfter: (key: number | null) => {
+      if (!rows) return;
+      const i = key == null ? -1 : rows.findIndex((r) => r.key === key);
+      const prev = rows[i];
+      const next = rows[i + 1];
+      const t = prev ? (next ? Math.round((prev.tMs + next.tMs) / 2) : prev.tMs + 2000) : nowMs();
+      const row = { key: nextKey++, tMs: t, text: "" };
+      hist.commit([...rows.slice(0, i + 1), row, ...rows.slice(i + 1)]);
+      setSel(new Set([row.key]));
+      setFocus(row.key);
+      requestAnimationFrame(() => scroller.current?.querySelector<HTMLInputElement>(`[data-key="${row.key}"] .line-text`)?.focus());
+    },
+    duplicate: (key: number, where: "above" | "below") => {
+      if (!rows) return;
+      const i = rows.findIndex((r) => r.key === key);
+      if (i < 0) return;
+      const r = rows[i];
+      // Entre la línea y su vecina: después se ajusta con «Aquí», arrastrando o en la onda.
+      const t =
+        where === "above"
+          ? rows[i - 1]
+            ? Math.round((rows[i - 1].tMs + r.tMs) / 2)
+            : Math.max(0, r.tMs - 2000)
+          : rows[i + 1]
+            ? Math.round((r.tMs + rows[i + 1].tMs) / 2)
+            : r.tMs + 2000;
+      const row = { key: nextKey++, tMs: t, text: r.text };
+      const at = where === "above" ? i : i + 1;
+      hist.commit([...rows.slice(0, at), row, ...rows.slice(at)]);
+      setSel(new Set([row.key]));
+      setFocus(row.key);
+      show(row.key);
+    },
+    remove: (key: number) => {
+      if (!rows) return;
+      // Si es una de las elegidas, se borran todas las elegidas.
+      const gone = sel.has(key) ? sel : new Set([key]);
+      hist.commit(rows.filter((r) => !gone.has(r.key)));
+      setSel(new Set());
+    },
+    /** «Aquí»: la línea tocada empieza ahora y se pasa a la siguiente. */
+    mark: () => {
+      if (!rows || focus == null) return;
+      const i = rows.findIndex((r) => r.key === focus);
+      if (i < 0) return;
+      hist.commit(rows.map((r) => (r.key === focus ? { ...r, tMs: nowMs() } : r)));
+      const next = rows[i + 1];
+      if (next) {
+        setFocus(next.key);
+        setSel(new Set([next.key]));
+        show(next.key);
+      }
+    },
+    /** Empieza a arrastrar una línea (y las que se mueven con ella). */
+    dragStart: (key: number, e: React.PointerEvent) => {
+      if (!rows) return;
+      const mod = { toggle: e.metaKey || e.ctrlKey, range: e.shiftKey };
+      // Tocar una de varias elegidas sin teclas: se arrastran todas.
+      const keep = !mod.toggle && !mod.range && sel.has(key) && sel.size > 1;
+      const picked = keep ? sel : pickRows(rows, sel, focus, key, mod);
+      setSel(picked);
+      if (!mod.range) setFocus(key);
+      if (mod.toggle && !picked.has(key)) return;
+      drag.current = {
+        key,
+        y0: e.clientY,
+        base: rows,
+        keys: movingKeys(rows, picked, following || e.altKey),
+        moved: false,
+        single: keep ? key : null,
+      };
+    },
+  };
+  const actRef = useRef(act);
+  actRef.current = act;
+  /** Para las líneas: estable (no se vuelven a dibujar por esto) y con lo último. */
+  const stable = useMemo<RowActions>(
+    () => ({
+      setText: (k, t) => actRef.current.setText(k, t),
+      setTime: (k, t) => actRef.current.setTime(k, t),
+      select: (k, m) => actRef.current.select(k, m),
+      play: (ms) => actRef.current.play(ms),
+      addAfter: (k) => actRef.current.addAfter(k),
+      duplicate: (k, w) => actRef.current.duplicate(k, w),
+      remove: (k) => actRef.current.remove(k),
+      dragStart: (k, e) => actRef.current.dragStart(k, e),
+    }),
+    [],
+  );
+
+  // ---- arrastrar (en toda la ventana, para no perderlo si el mouse sale de la línea) ----
+  const drag = useRef<{ key: number; y0: number; base: Row[]; keys: Set<number>; moved: boolean; single: number | null } | null>(null);
+  const pxRef = useRef(pxPerMs);
+  pxRef.current = pxPerMs;
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      const d = drag.current;
+      if (!d) return;
+      const dy = e.clientY - d.y0;
+      if (!d.moved && Math.abs(dy) < 4) return;
+      d.moved = true;
+      document.body.classList.add("dragging-line");
+      const dMs = Math.round(dy / pxRef.current / 10) * 10;
+      const next = moveRows(d.base, d.keys, dMs);
+      hist.live(next);
+      // La onda va al instante donde quedaría la línea.
+      const r = next.find((x) => x.key === d.key);
+      if (r && audio.current?.paused) {
+        audio.current.currentTime = r.tMs / 1000;
+        setNow(r.tMs);
+      }
+    };
+    const up = () => {
+      const d = drag.current;
+      drag.current = null;
+      document.body.classList.remove("dragging-line");
+      if (!d) return;
+      if (d.moved) hist.endLive();
+      // Un toque (sin mover) sobre una de varias elegidas: queda solo esa.
+      else if (d.single != null) setSel(new Set([d.single]));
+    };
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", up);
+    addEventListener("pointercancel", up);
+    return () => {
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", up);
+      removeEventListener("pointercancel", up);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ---- teclado ----
+  const live = useRef({ rows, sel, focus, durationMs, act });
+  live.current = { rows, sel, focus, durationMs, act };
   const hold = useRef(0);
-
-  // Atajos: espacio = escuchar/pausa; ← → = atrás/adelante (1 s; con Shift 5 s;
-  // si se deja apretada, cada vez salta más); ↑ ↓ = otra línea; Enter = «Aquí».
-  // Dentro de un campo de texto se escribe normal; Esc sale del campo.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = document.activeElement as HTMLElement | null;
@@ -121,21 +316,52 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
         (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT") &&
         (el as HTMLInputElement).type !== "checkbox";
       const a = audio.current;
+      const { rows: r, sel: s, focus: f, act: x } = live.current;
+      const mod = e.metaKey || e.ctrlKey;
+      const k = e.key.toLowerCase();
+      if (document.querySelector("[data-testid='pick-lyrics']")) return; // otro modal encima
       if (e.key === "Escape" && typing) {
         e.preventDefault();
         el!.blur();
         return;
       }
-      const mod = e.metaKey || e.ctrlKey;
-      if (mod && e.key.toLowerCase() === "d") {
-        // Duplicar la línea elegida (arriba con Shift).
-        const k = live.current.sel;
-        if (k == null) return;
+      // Deshacer / rehacer (también escribiendo: el historial es el del editor).
+      if (mod && k === "z") {
         e.preventDefault();
-        actions.current.duplicate(k, e.shiftKey ? "above" : "below");
+        if (e.shiftKey) hist.redo();
+        else hist.undo();
         return;
       }
-      if (typing || mod || e.altKey) return;
+      if (mod && k === "y") {
+        e.preventDefault();
+        hist.redo();
+        return;
+      }
+      if (mod && k === "d") {
+        if (f == null) return;
+        e.preventDefault();
+        x.duplicate(f, e.shiftKey ? "above" : "below");
+        return;
+      }
+      if (mod && k === "s") {
+        e.preventDefault();
+        void saveRef.current();
+        return;
+      }
+      if (typing) return;
+      if (mod && k === "a") {
+        e.preventDefault();
+        x.selectAll();
+        return;
+      }
+      if (mod) return;
+      if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+        // Mover las elegidas: ⌥↑ antes, ⌥↓ después (con Shift, medio segundo).
+        e.preventDefault();
+        x.nudge((e.key === "ArrowUp" ? -1 : 1) * (e.shiftKey ? 500 : 100));
+        return;
+      }
+      if (e.altKey) return;
       if (e.key === " ") {
         e.preventDefault();
         if (a) void (a.paused ? a.play() : a.pause());
@@ -144,121 +370,38 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
         e.preventDefault();
         hold.current = e.repeat ? hold.current + 1 : 0;
         const step = (e.shiftKey ? 5 : 1) * Math.min(1 + hold.current / 4, 5);
-        const dir = e.key === "ArrowLeft" ? -1 : 1;
         const max = live.current.durationMs / 1000 || a.duration || 0;
-        a.currentTime = Math.max(0, Math.min(max, a.currentTime + dir * step));
+        a.currentTime = Math.max(0, Math.min(max, a.currentTime + (e.key === "ArrowLeft" ? -1 : 1) * step));
         setNow(a.currentTime * 1000);
       } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
-        const r = live.current.rows;
         if (!r?.length) return;
         e.preventDefault();
-        const i = r.findIndex((x) => x.key === live.current.sel);
+        const i = r.findIndex((y) => y.key === f);
         const j = i < 0 ? 0 : Math.max(0, Math.min(r.length - 1, i + (e.key === "ArrowUp" ? -1 : 1)));
-        setSel(r[j].key);
-        list.current?.querySelector(`[data-key="${r[j].key}"]`)?.scrollIntoView({ block: "nearest" });
+        x.select(r[j].key, { range: e.shiftKey });
+        if (e.shiftKey) setFocus(r[j].key);
+        show(r[j].key);
       } else if (e.key === "Enter" && !(el && el.tagName === "BUTTON")) {
         e.preventDefault();
-        actions.current.mark();
+        x.mark();
+      } else if ((e.key === "Delete" || e.key === "Backspace") && s.size) {
+        e.preventDefault();
+        x.remove([...s][0]);
       }
     };
     // En captura: antes que el Esc que cierra el editor.
     addEventListener("keydown", onKey, true);
     return () => removeEventListener("keydown", onKey, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const actions = useRef({
-    duplicate: (_key: number, _where: "above" | "below") => {},
-    mark: () => {},
-  });
-
-  if (err && !rows)
-    return (
-      <Shell onClose={() => onClose(false)} title={title}>
-        {<span className="err-text">{err}</span>}
-      </Shell>
-    );
-  if (!rows)
-    return (
-      <Shell onClose={() => onClose(false)} title={title}>
-        {<span className="muted">Cargando la letra…</span>}
-      </Shell>
-    );
-
-  const set = (key: number, patch: Partial<Row>) => setRows(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const play = (ms: number) => {
-    const a = audio.current;
-    if (!a) return;
-    a.currentTime = Math.max(0, ms / 1000 - 0.3);
-    setNow(a.currentTime * 1000);
-    void a.play();
-  };
-  const seek = (ms: number) => {
-    const a = audio.current;
-    if (!a) return;
-    a.currentTime = ms / 1000;
-    setNow(ms);
-  };
-  const toggle = () => {
-    const a = audio.current;
-    if (!a) return;
-    if (a.paused) void a.play();
-    else a.pause();
-  };
-  const nowMs = () => Math.round((audio.current?.currentTime ?? 0) * 1000);
-  const shiftAll = (d: number) => setRows(rows.map((r) => ({ ...r, tMs: Math.max(0, r.tMs + d) })));
-  const addAfter = (i: number) => {
-    const prev = rows[i];
-    const next = rows[i + 1];
-    const t = prev ? (next ? Math.round((prev.tMs + next.tMs) / 2) : prev.tMs + 2000) : nowMs();
-    const row = { key: nextKey++, tMs: t, text: "" };
-    setRows([...rows.slice(0, i + 1), row, ...rows.slice(i + 1)]);
-    setSel(row.key);
-    requestAnimationFrame(() => list.current?.querySelector<HTMLInputElement>(`[data-key="${row.key}"] .line-text`)?.focus());
-  };
-  const remove = (key: number) => setRows(rows.filter((r) => r.key !== key));
-  const duplicate = (key: number, where: "above" | "below") => {
-    const i = rows.findIndex((r) => r.key === key);
-    if (i < 0) return;
-    const r = rows[i];
-    // Entre la línea y su vecina: después se ajusta con «Aquí» o en la onda.
-    const t =
-      where === "above"
-        ? rows[i - 1]
-          ? Math.round((rows[i - 1].tMs + r.tMs) / 2)
-          : Math.max(0, r.tMs - 2000)
-        : rows[i + 1]
-          ? Math.round((r.tMs + rows[i + 1].tMs) / 2)
-          : r.tMs + 2000;
-    const row = { key: nextKey++, tMs: t, text: r.text };
-    const at = where === "above" ? i : i + 1;
-    setRows([...rows.slice(0, at), row, ...rows.slice(at)]);
-    setSel(row.key);
-    requestAnimationFrame(() => list.current?.querySelector(`[data-key="${row.key}"]`)?.scrollIntoView({ block: "nearest" }));
-  };
-  const markSelected = () => {
-    const i = rows.findIndex((r) => r.key === sel);
-    if (i < 0) return;
-    set(rows[i].key, { tMs: nowMs() });
-    // Sigue con la de abajo: así se marca la canción entera con un solo botón.
-    if (rows[i + 1]) setSel(rows[i + 1].key);
-  };
-
-  actions.current.duplicate = duplicate;
-  actions.current.mark = markSelected;
-  rowActions.current = {
-    set,
-    play,
-    addAfter: (key: number) => addAfter(rows.findIndex((r) => r.key === key)),
-    remove,
-    duplicate,
-    select: setSel,
-  };
-
+  // ---- servidor ----
   const save = async () => {
+    if (!rows || !dirty || saving) return;
     setSaving(true);
-    setErr(null);
+    setMsg(null);
     try {
-      const lines = order.map((r) => ({ tMs: r.tMs, text: r.text.trim() }));
+      const lines = [...rows].sort((a, b) => a.tMs - b.tMs).map((r) => ({ tMs: r.tMs, text: r.text.trim() }));
       const r = await fetch(`/api/admin/songs/${songId}/lyrics`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -268,14 +411,79 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
       log("info", "Biblioteca: letra editada a mano", { id: songId, lines: lines.length });
       onClose(true);
     } catch (e) {
-      setErr((e as Error).message);
+      setMsg({ text: (e as Error).message, err: true });
       setSaving(false);
     }
   };
-  const close = () => (dirty ? setAskClose(true) : onClose(false));
+  const saveRef = useRef(save);
+  saveRef.current = save;
 
+  /** «Sincronizar con el audio»: el servidor la ubica y la guarda; aquí entra como un paso (se puede deshacer). */
+  const resync = async () => {
+    setBusy("resync");
+    setMsg({ text: "Escuchando la canción… (puede tardar medio minuto)" });
+    try {
+      const r = await fetch(`/api/admin/songs/${songId}/lyrics/resync`, { method: "POST" });
+      const d = (await r.json().catch(() => ({}))) as { saved?: boolean; message?: string; error?: string };
+      if (!r.ok) throw new Error(d.error ?? `HTTP ${r.status}`);
+      if (d.saved) {
+        serverChanged.current = true;
+        await load(true);
+      }
+      setMsg({ text: `${d.message ?? "Listo"}${d.saved ? " · ⌘Z vuelve a la de antes" : ""}`, err: !d.saved });
+      log("info", "Editor de letra: sincronizada con el audio", { id: songId, saved: d.saved });
+    } catch (e) {
+      setMsg({ text: (e as Error).message, err: true });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const close = () => (dirty ? setAskClose(true) : onClose(serverChanged.current));
+
+  if (!rows)
+    return (
+      <Shell onClose={() => onClose(false)} title={title}>
+        {msg ? <span className="err-text">{msg.text}</span> : <span className="muted">Cargando la letra…</span>}
+      </Shell>
+    );
+
+  const many = sel.size > 1;
   return (
-    <Shell onClose={close} title={title}>
+    <Shell
+      onClose={close}
+      title={title}
+      tools={
+        <>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={hist.undo} disabled={!hist.canUndo} data-tip="Deshacer (⌘Z)">
+            ↶ Deshacer
+          </button>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={hist.redo} disabled={!hist.canRedo} data-tip="Rehacer (⇧⌘Z)">
+            ↷ Rehacer
+          </button>
+          <span className="tool-sep" />
+          <button type="button" className="btn btn-sm" onClick={resync} disabled={busy != null} data-testid="editor-resync">
+            {busy === "resync" ? "Escuchando…" : "Sincronizar con el audio"}
+          </button>
+          <button type="button" className="btn btn-sm" onClick={() => setPicking(true)} disabled={busy != null} aria-haspopup="dialog">
+            Elegir otra letra
+          </button>
+          <span className="tool-sep" />
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            onClick={save}
+            disabled={!dirty || saving || rows.length === 0}
+            data-testid="save-lyrics"
+          >
+            {saving ? "Guardando…" : "Guardar letra"}
+          </button>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={close}>
+            Cerrar
+          </button>
+        </>
+      }
+    >
       <div className="editor-player">
         {audioUrl && (
           <audio
@@ -286,13 +494,15 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
             onSeeked={(e) => setNow(e.currentTarget.currentTime * 1000)}
             onLoadedMetadata={(e) => setDurationMs(e.currentTarget.duration * 1000)}
             onTimeUpdate={(e) => !playing && setNow(e.currentTarget.currentTime * 1000)}
-            controls
           />
         )}
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
           <button type="button" className="btn btn-sm" onClick={toggle}>
             {playing ? "Pausa" : "Escuchar"}
           </button>
+          <span className="editor-clock">
+            {fmtLineTime(now)} / {fmtLineTime(durationMs)}
+          </span>
           <label className="row" style={{ gap: 6 }}>
             Velocidad
             <select className="field" style={{ padding: "4px 8px" }} value={rate} onChange={(e) => setRate(Number(e.target.value))}>
@@ -305,6 +515,22 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
             <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />
             Seguir la canción
           </label>
+          {vocalsUrl && (
+            <div className="row" style={{ gap: 6 }} role="radiogroup" aria-label="Qué sonido se dibuja">
+              {(["vocals", "mix"] as const).map((w) => (
+                <button
+                  key={w}
+                  type="button"
+                  role="radio"
+                  aria-checked={waveOf === w}
+                  className={`btn btn-sm ${waveOf === w ? "" : "btn-ghost"}`}
+                  onClick={() => setWaveOf(w)}
+                >
+                  {w === "vocals" ? "Solo la voz" : "Canción completa"}
+                </button>
+              ))}
+            </div>
+          )}
           <span className="grow" />
           <span className="muted" style={{ fontSize: 14 }}>
             Toda la letra:
@@ -314,7 +540,7 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
               key={d}
               type="button"
               className="btn btn-sm btn-ghost"
-              onClick={() => shiftAll(d)}
+              onClick={() => act.shiftAll(d)}
               aria-label={`Correr toda la letra ${d / 1000} s`}
             >
               {d > 0 ? "+" : "−"}
@@ -323,75 +549,143 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
           ))}
         </div>
         {audioUrl && durationMs > 0 && (
-          <>
-            {vocalsUrl && (
-              <div className="row" style={{ gap: 6 }} role="radiogroup" aria-label="Qué sonido se dibuja">
-                <span className="muted" style={{ fontSize: 13 }}>
-                  Sonido:
-                </span>
-                {(["vocals", "mix"] as const).map((w) => (
-                  <button
-                    key={w}
-                    type="button"
-                    role="radio"
-                    aria-checked={waveOf === w}
-                    className={`btn btn-sm ${waveOf === w ? "" : "btn-ghost"}`}
-                    onClick={() => setWaveOf(w)}
-                  >
-                    {w === "vocals" ? "Solo la voz" : "Canción completa"}
-                  </button>
-                ))}
-              </div>
-            )}
-            <Waveform
-              url={waveOf === "vocals" && vocalsUrl ? vocalsUrl : audioUrl}
-              nowMs={now}
-              durationMs={durationMs}
-              marks={rows}
-              selected={sel}
-              current={current}
-              follow={follow}
-              onSeek={seek}
-              onSelect={setSel}
-              onMove={(key, tMs) => set(key, { tMs })}
-            />
-          </>
+          <Waveform
+            url={waveOf === "vocals" && vocalsUrl ? vocalsUrl : audioUrl}
+            nowMs={now}
+            durationMs={durationMs}
+            marks={rows}
+            selected={focus}
+            current={current}
+            follow={follow}
+            onSeek={seekTo}
+            onSelect={(k) => act.select(k)}
+            onMove={(key, tMs) => {
+              const r = rows.find((x) => x.key === key);
+              if (!r) return;
+              const keys = movingKeys(rows, sel.has(key) ? sel : new Set([key]), following);
+              hist.commit(moveRows(rows, keys, tMs - r.tMs), `wave:${key}`);
+            }}
+          />
         )}
-        <span className="faint" style={{ fontSize: 13 }}>
-          Toca una línea y luego <b>«Aquí»</b> (o Enter) justo cuando empieza a cantarse: toma el tiempo de la canción y pasa a la
-          siguiente. <kbd>Espacio</kbd> escucha o pausa · <kbd>←</kbd> <kbd>→</kbd> atrás y adelante (con <kbd>Shift</kbd>, 5 s; déjala
-          apretada para ir más rápido) · <kbd>↑</kbd> <kbd>↓</kbd> otra línea · <kbd>⌘D</kbd> duplicar abajo (<kbd>⇧⌘D</kbd> arriba) ·{" "}
-          <kbd>Esc</kbd> sale del texto.
-        </span>
       </div>
 
-      <ol className="editor-lines" ref={list} aria-label="Líneas de la letra">
-        {rows.map((r, i) => (
-          <LineRow
-            key={r.key}
-            row={r}
-            n={i + 1}
-            isNow={r.key === current}
-            isSel={r.key === sel}
-            bad={i > 0 && r.tMs < rows[i - 1].tMs}
-            act={stable}
-          />
-        ))}
-        {rows.length === 0 && (
-          <li>
-            <button type="button" className="btn btn-sm" onClick={() => addAfter(-1)}>
-              Agregar la primera línea
-            </button>
-          </li>
-        )}
-      </ol>
+      <div className="editor-body">
+        <div className="tl-scroll" ref={scroller} aria-label="Líneas de la letra en el tiempo">
+          <div className="tl" style={{ height }}>
+            <Ruler height={height} pxPerMs={pxPerMs} rows={list} ys={ys} sel={sel} current={current} onSeek={(ms) => seekTo(ms)} />
+            <ol className="editor-lines" aria-label="Líneas de la letra">
+              {list.map((r, i) => (
+                <LineRow
+                  key={r.key}
+                  row={r}
+                  n={i + 1}
+                  y={ys[i]}
+                  isNow={r.key === current}
+                  isSel={sel.has(r.key)}
+                  isFocus={r.key === focus}
+                  bad={i > 0 && r.tMs < list[i - 1].tMs}
+                  act={stable}
+                />
+              ))}
+            </ol>
+            <div className="tl-now" style={{ transform: `translateY(${PAD + now * pxPerMs}px)` }} aria-hidden="true" />
+            {list.length === 0 && (
+              <button type="button" className="btn btn-sm tl-empty" onClick={() => act.addAfter(null)}>
+                Agregar la primera línea
+              </button>
+            )}
+          </div>
+        </div>
 
-      {err && <span className="err-text">{err}</span>}
-      {outOfOrder && <span className="muted">Hay líneas fuera de orden (en rojo): al guardar se ordenan por tiempo.</span>}
+        <aside className="editor-side" aria-label="Mover líneas">
+          <section className="col" style={{ gap: 8 }}>
+            <b>{many ? `${sel.size} líneas elegidas` : sel.size ? "1 línea elegida" : "Ninguna línea elegida"}</b>
+            <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+              {[-500, -100, 100, 500].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  className="btn btn-sm btn-ghost"
+                  onClick={() => act.nudge(d)}
+                  disabled={!sel.size}
+                  aria-label={`Correr las elegidas ${d / 1000} s`}
+                >
+                  {d > 0 ? "+" : "−"}
+                  {Math.abs(d / 1000).toLocaleString("es")} s
+                </button>
+              ))}
+            </div>
+            <label className="row" style={{ gap: 8 }}>
+              <input type="checkbox" checked={following} onChange={(e) => setFollowing(e.target.checked)} data-testid="move-following" />
+              Mover también las siguientes
+            </label>
+            <span className="faint" style={{ fontSize: 13 }}>
+              Arrastra una línea hacia arriba o abajo para cambiar su tiempo. Con <kbd>⌥</kbd> mientras arrastras se mueven también todas
+              las de abajo.
+            </span>
+          </section>
+          <section className="col" style={{ gap: 8 }}>
+            <b>Escala</b>
+            <div className="row" style={{ gap: 6 }}>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => setScale((z) => Math.max(0, z - 1))}
+                disabled={scale === 0}
+                aria-label="Alejar la línea de tiempo"
+              >
+                −
+              </button>
+              <span className="muted" style={{ minWidth: 70, textAlign: "center" }}>
+                {SCALES[scale]} px/s
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => setScale((z) => Math.min(SCALES.length - 1, z + 1))}
+                disabled={scale === SCALES.length - 1}
+                aria-label="Acercar la línea de tiempo"
+              >
+                +
+              </button>
+            </div>
+          </section>
+          <section className="col shortcuts" style={{ gap: 4 }}>
+            <b>Teclado</b>
+            <span>
+              <kbd>Espacio</kbd> escuchar o pausa
+            </span>
+            <span>
+              <kbd>←</kbd> <kbd>→</kbd> 1 s · con <kbd>Shift</kbd> 5 s · apretada, más rápido
+            </span>
+            <span>
+              <kbd>↑</kbd> <kbd>↓</kbd> otra línea · <kbd>Shift</kbd> varias
+            </span>
+            <span>
+              <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + clic: elegir varias
+            </span>
+            <span>
+              <kbd>⌥↑</kbd> <kbd>⌥↓</kbd> mover las elegidas 0,1 s
+            </span>
+            <span>
+              <kbd>Enter</kbd> «Aquí» · <kbd>⌘D</kbd> duplicar (<kbd>⇧</kbd> arriba)
+            </span>
+            <span>
+              <kbd>⌘Z</kbd> deshacer · <kbd>⇧⌘Z</kbd> rehacer · <kbd>⌘S</kbd> guardar
+            </span>
+            <span>
+              <kbd>Supr</kbd> borrar · <kbd>Esc</kbd> salir del texto
+            </span>
+          </section>
+          {msg && <span className={msg.err ? "err-text" : "ok-text"}>{msg.text}</span>}
+          {outOfOrder && <span className="muted">Hay líneas fuera de orden (en rojo): al guardar se ordenan por tiempo.</span>}
+        </aside>
+      </div>
+
       {askClose ? (
         <div className="row editor-foot" style={{ gap: 10 }}>
           <span className="grow">¿Salir sin guardar los cambios?</span>
-          <button type="button" className="btn btn-ghost danger" onClick={() => onClose(false)}>
+          <button type="button" className="btn btn-ghost danger" onClick={() => onClose(serverChanged.current)}>
             Salir sin guardar
           </button>
           <button type="button" className="btn" onClick={() => setAskClose(false)}>
@@ -400,52 +694,124 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
         </div>
       ) : (
         <div className="row editor-foot" style={{ gap: 10 }}>
-          <button type="button" className="btn btn-primary grow" onClick={markSelected} disabled={sel == null}>
+          <button type="button" className="btn btn-primary grow" onClick={act.mark} disabled={focus == null}>
             Aquí
           </button>
-          <button type="button" className="btn" onClick={save} disabled={!dirty || saving || rows.length === 0} data-testid="save-lyrics">
-            {saving ? "Guardando…" : "Guardar letra"}
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => setRows(toRows(JSON.parse(original).map(([tMs, text]: [number, string]) => ({ tMs, text }))))}
-            disabled={!dirty}
-          >
-            Deshacer cambios
-          </button>
-          <button type="button" className="btn btn-ghost" onClick={close}>
-            Cerrar
-          </button>
+          <span className="faint" style={{ fontSize: 13, maxWidth: 420 }}>
+            Toca una línea y luego <b>«Aquí»</b> (o Enter) justo cuando empieza a cantarse: toma el tiempo de la canción y pasa a la
+            siguiente.
+          </span>
         </div>
+      )}
+
+      {picking && (
+        <PickLyricsDialog
+          songId={songId}
+          title={title}
+          durationS={Math.round(durationMs / 1000)}
+          onClose={(text) => {
+            setPicking(false);
+            if (!text) return;
+            serverChanged.current = true;
+            void load(true).then(() => setMsg({ text: `${text} · ⌘Z vuelve a la de antes` }));
+          }}
+        />
       )}
     </Shell>
   );
 }
 
 type RowActions = {
-  set: (key: number, patch: Partial<Row>) => void;
+  setText: (key: number, text: string) => void;
+  setTime: (key: number, tMs: number) => void;
+  select: (key: number, mod?: { toggle?: boolean; range?: boolean }) => void;
   play: (ms: number) => void;
-  addAfter: (key: number) => void;
-  remove: (key: number) => void;
+  addAfter: (key: number | null) => void;
   duplicate: (key: number, where: "above" | "below") => void;
-  select: (key: number) => void;
+  remove: (key: number) => void;
+  dragStart: (key: number, e: React.PointerEvent) => void;
 };
 
-/** Una línea de la letra. `memo`: al escribir o mientras suena la canción solo se
- *  vuelve a dibujar la que cambió (antes, todas en cada cuadro: parpadeaba). */
+/** La regla de tiempo vertical y las guías que unen cada línea con su instante. */
+const Ruler = memo(function Ruler({
+  height,
+  pxPerMs,
+  rows,
+  ys,
+  sel,
+  current,
+  onSeek,
+}: {
+  height: number;
+  pxPerMs: number;
+  rows: Row[];
+  ys: number[];
+  sel: Set<number>;
+  current: number | null;
+  onSeek: (ms: number) => void;
+}) {
+  const pxPerS = pxPerMs * 1000;
+  const every = pxPerS >= 40 ? 5 : pxPerS >= 20 ? 10 : 30;
+  const ticks: React.ReactNode[] = [];
+  const total = Math.floor((height - PAD) / pxPerS);
+  for (let s = 0; s <= total; s++) {
+    const y = PAD + s * pxPerS;
+    const big = s % every === 0;
+    if (!big && pxPerS < 10) continue;
+    ticks.push(<line key={`t${s}`} x1={big ? RULER_W - 14 : RULER_W - 6} x2={RULER_W} y1={y} y2={y} className={big ? "big" : ""} />);
+    if (big)
+      ticks.push(
+        <text key={`l${s}`} x={RULER_W - 18} y={y + 4}>
+          {Math.floor(s / 60)}:{String(s % 60).padStart(2, "0")}
+        </text>,
+      );
+  }
+  return (
+    <svg
+      className="tl-ruler"
+      width={RULER_W + LINK_W}
+      height={height}
+      onPointerDown={(e) => {
+        if (e.nativeEvent.offsetX > RULER_W) return;
+        onSeek(Math.max(0, (e.nativeEvent.offsetY - PAD) / pxPerMs));
+      }}
+      aria-label="Línea de tiempo: toca para ir a ese momento"
+    >
+      <line x1={RULER_W} x2={RULER_W} y1={0} y2={height} className="axis" />
+      {ticks}
+      {rows.map((r, i) => {
+        const yt = PAD + r.tMs * pxPerMs;
+        const yr = ys[i] + ROW_H / 2;
+        const bad = i > 0 && r.tMs < rows[i - 1].tMs;
+        const cls = bad ? "bad" : sel.has(r.key) ? "sel" : r.key === current ? "now" : "";
+        return (
+          <g key={r.key} className={`link ${cls}`}>
+            <circle cx={RULER_W} cy={yt} r={3} />
+            <path d={`M${RULER_W},${yt} C${RULER_W + LINK_W / 2},${yt} ${RULER_W + LINK_W / 2},${yr} ${RULER_W + LINK_W},${yr}`} />
+          </g>
+        );
+      })}
+    </svg>
+  );
+});
+
+/** Una línea de la letra. `memo`: al escribir o mientras suena solo se vuelve a dibujar la que cambió. */
 const LineRow = memo(function LineRow({
   row: r,
   n,
+  y,
   isNow,
   isSel,
+  isFocus,
   bad,
   act,
 }: {
   row: Row;
   n: number;
+  y: number;
   isNow: boolean;
   isSel: boolean;
+  isFocus: boolean;
   bad: boolean;
   act: RowActions;
 }) {
@@ -453,24 +819,29 @@ const LineRow = memo(function LineRow({
   const [menu, setMenu] = useState<false | { right: number; top?: number; bottom?: number }>(false);
   const [copied, setCopied] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!menu) return;
-    const out = (e: PointerEvent) => !menuRef.current?.contains(e.target as Node) && setMenu(false);
+    const out = (e: PointerEvent) =>
+      !menuRef.current?.contains(e.target as Node) && !popRef.current?.contains(e.target as Node) && setMenu(false);
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
       setMenu(false);
     };
-    const close = () => setMenu(false);
+    // Si la lista se desplaza, el menú sigue a su botón (cerrarlo al primer scroll lo hacía imposible de usar).
+    const follow = () => btnRef.current && setMenu(place(btnRef.current));
     addEventListener("pointerdown", out, true);
     addEventListener("keydown", esc, true);
-    addEventListener("scroll", close, true);
+    addEventListener("scroll", follow, true);
     return () => {
       removeEventListener("pointerdown", out, true);
       removeEventListener("keydown", esc, true);
-      removeEventListener("scroll", close, true);
+      removeEventListener("scroll", follow, true);
     };
-  }, [menu]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!menu]);
   const pick = (f: () => void) => () => {
     setMenu(false);
     f();
@@ -481,43 +852,45 @@ const LineRow = memo(function LineRow({
       setTimeout(() => setCopied(false), 1200);
     });
   };
+  const interactive = (t: EventTarget) => (t as HTMLElement).closest("input, button, select, .line-menu-pop");
   return (
-    <li data-key={r.key} className={[isNow ? "now" : "", isSel ? "sel" : "", bad ? "bad" : ""].join(" ")} onClick={() => act.select(r.key)}>
+    <li
+      data-key={r.key}
+      className={[isNow ? "now" : "", isSel ? "sel" : "", isFocus ? "focus" : "", bad ? "bad" : ""].join(" ")}
+      style={{ transform: `translateY(${y}px)` }}
+      onPointerDown={(e) => {
+        if (e.button !== 0 || interactive(e.target)) return;
+        e.preventDefault();
+        act.dragStart(r.key, e);
+      }}
+    >
+      <span className="grip" aria-hidden="true">
+        ⠿
+      </span>
       <button type="button" className="icon-btn" onClick={() => act.play(r.tMs)} aria-label={`Escuchar desde la línea ${n}`}>
         ▶
       </button>
-      <TimeField ms={r.tMs} onChange={(tMs) => act.set(r.key, { tMs })} label={`Tiempo de la línea ${n}`} />
-      <button
-        type="button"
-        className="btn btn-sm btn-ghost"
-        onClick={() => act.set(r.key, { tMs: Math.max(0, r.tMs - 100) })}
-        aria-label="Antes"
-      >
-        −
-      </button>
-      <button type="button" className="btn btn-sm btn-ghost" onClick={() => act.set(r.key, { tMs: r.tMs + 100 })} aria-label="Después">
-        +
-      </button>
+      <TimeField ms={r.tMs} onChange={(tMs) => act.setTime(r.key, tMs)} label={`Tiempo de la línea ${n}`} />
       <input
         className="field line-text"
         value={r.text}
         placeholder="♪ (pausa)"
-        onChange={(e) => act.set(r.key, { text: e.target.value })}
-        onFocus={() => act.select(r.key)}
+        onChange={(e) => act.setText(r.key, e.target.value)}
+        onFocus={() => !isSel && act.select(r.key)}
+        onPointerDown={(e) =>
+          (e.metaKey || e.ctrlKey || e.shiftKey) && act.select(r.key, { toggle: e.metaKey || e.ctrlKey, range: e.shiftKey })
+        }
         aria-label={`Texto de la línea ${n}`}
       />
       <div className="line-menu" ref={menuRef}>
         <button
+          ref={btnRef}
           type="button"
           className="btn btn-sm btn-ghost"
           onClick={(e) => {
             e.stopPropagation();
-            // Hacia arriba si abajo no queda lugar en la pantalla.
-            const b = e.currentTarget.getBoundingClientRect();
-            const right = innerWidth - b.right;
-            setMenu((m) =>
-              m ? false : innerHeight - b.bottom < 260 ? { right, bottom: innerHeight - b.top + 4 } : { right, top: b.bottom + 4 },
-            );
+            const b = e.currentTarget;
+            setMenu((m) => (m ? false : place(b)));
           }}
           aria-label={`Más opciones de la línea ${n}`}
           aria-expanded={!!menu}
@@ -525,50 +898,73 @@ const LineRow = memo(function LineRow({
         >
           {copied ? "✓" : "⋯"}
         </button>
-        {menu && (
-          <div className="line-menu-pop" style={menu} role="menu" aria-label={`Opciones de la línea ${n}`}>
-            <button type="button" role="menuitem" onClick={pick(() => act.duplicate(r.key, "above"))}>
-              Duplicar arriba <kbd>⇧⌘D</kbd>
-            </button>
-            <button type="button" role="menuitem" onClick={pick(() => act.duplicate(r.key, "below"))}>
-              Duplicar abajo <kbd>⌘D</kbd>
-            </button>
-            <button type="button" role="menuitem" onClick={pick(copy)}>
-              Copiar el texto
-            </button>
-            <button type="button" role="menuitem" onClick={pick(() => act.addAfter(r.key))}>
-              Agregar una vacía debajo
-            </button>
-            <button type="button" role="menuitem" className="danger" onClick={pick(() => act.remove(r.key))}>
-              Borrar la línea
-            </button>
-          </div>
-        )}
+        {menu &&
+          // Al editor (o al <body>) con un portal: la línea se ubica con `transform`
+          // y eso haría que el `position: fixed` del menú se mida contra la línea.
+          createPortal(
+            <div ref={popRef} className="line-menu-pop" style={menu} role="menu" aria-label={`Opciones de la línea ${n}`}>
+              <button type="button" role="menuitem" onClick={pick(() => act.duplicate(r.key, "above"))}>
+                Duplicar arriba <kbd>⇧⌘D</kbd>
+              </button>
+              <button type="button" role="menuitem" onClick={pick(() => act.duplicate(r.key, "below"))}>
+                Duplicar abajo <kbd>⌘D</kbd>
+              </button>
+              <button type="button" role="menuitem" onClick={pick(copy)}>
+                Copiar el texto
+              </button>
+              <button type="button" role="menuitem" onClick={pick(() => act.addAfter(r.key))}>
+                Agregar una vacía debajo
+              </button>
+              <button type="button" role="menuitem" className="danger" onClick={pick(() => act.remove(r.key))}>
+                {isSel ? "Borrar las elegidas" : "Borrar la línea"} <kbd>Supr</kbd>
+              </button>
+            </div>,
+            document.querySelector("[data-testid='lyrics-editor']") ?? document.body,
+          )}
       </div>
     </li>
   );
 });
 
-function Shell({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+/** Dónde va el menú de una línea: debajo de su botón o, si abajo no hay lugar, encima. */
+function place(btn: HTMLElement) {
+  const b = btn.getBoundingClientRect();
+  const right = innerWidth - b.right;
+  return innerHeight - b.bottom < 260 ? { right, bottom: innerHeight - b.top + 4 } : { right, top: b.bottom + 4 };
+}
+
+function Shell({
+  title,
+  onClose,
+  tools,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  tools?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   useModalOpen();
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && !e.defaultPrevented && onClose();
+    const onKey = (e: KeyboardEvent) =>
+      e.key === "Escape" && !e.defaultPrevented && !document.querySelector("[data-testid='pick-lyrics']") && onClose();
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, [onClose]);
   // Va al <body> con un portal: el panel de la canción es de vidrio
   // (backdrop-filter) y eso haría que el `position: fixed` se mida contra el
-  // panel y no contra la pantalla (el modal salía corrido a un lado).
+  // panel y no contra la pantalla.
   return createPortal(
-    <div className="sheet-bg admin-sheet">
+    <div className="sheet-bg admin-sheet editor-full">
       <section className="lyrics-editor" role="dialog" aria-label="Editar letra" data-testid="lyrics-editor">
-        <header className="row" style={{ gap: 10 }}>
-          <div className="col grow" style={{ gap: 2 }}>
+        <header className="row editor-head">
+          <div className="col grow" style={{ gap: 2, minWidth: 0 }}>
             <span className="eyebrow">Editar letra</span>
             <b className="ellipsis" style={{ fontSize: 20 }}>
               {title}
             </b>
           </div>
+          {tools}
         </header>
         {children}
       </section>

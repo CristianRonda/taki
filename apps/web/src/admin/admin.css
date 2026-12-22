@@ -483,31 +483,178 @@
 .waveform .overview {
   background: var(--surface-2);
 }
+/* ---------- Editor de letra a pantalla completa ---------- */
+.sheet-bg.admin-sheet.editor-full {
+  place-items: stretch;
+  background: var(--surface-solid);
+}
+.editor-full .lyrics-editor {
+  width: 100vw;
+  height: 100vh;
+  padding: 14px 20px 12px;
+  gap: 10px;
+  border-radius: 0;
+  border: 0;
+  box-shadow: none;
+}
+.editor-head {
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.tool-sep {
+  width: 1px;
+  height: 24px;
+  background: var(--line);
+  margin: 0 4px;
+}
+.editor-clock {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+  min-width: 110px;
+}
+.editor-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1fr 280px;
+  gap: 16px;
+}
+.editor-side {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow-y: auto;
+  padding: 4px 2px;
+  font-size: 14px;
+}
+.editor-side .shortcuts span {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+/* La línea de tiempo vertical: regla + guías a la izquierda, letra a la derecha. */
+.tl-scroll {
+  position: relative;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius-sm);
+  background: var(--surface-0);
+}
+.tl {
+  position: relative;
+}
+.tl-ruler {
+  position: absolute;
+  left: 0;
+  top: 0;
+  cursor: pointer;
+}
+.tl-ruler line {
+  stroke: var(--line);
+}
+.tl-ruler line.big,
+.tl-ruler line.axis {
+  stroke: var(--ink-faint);
+}
+.tl-ruler text {
+  fill: var(--ink-faint);
+  font: 11px var(--font-sans);
+  text-anchor: end;
+  font-variant-numeric: tabular-nums;
+}
+.tl-ruler .link path {
+  fill: none;
+  stroke: var(--ink-faint);
+  stroke-width: 1.2;
+}
+.tl-ruler .link circle {
+  fill: var(--ink-faint);
+}
+.tl-ruler .link.now path,
+.tl-ruler .link.now circle {
+  stroke: var(--lime);
+  fill: var(--lime);
+}
+.tl-ruler .link.now path {
+  fill: none;
+}
+.tl-ruler .link.sel path {
+  stroke: var(--gold);
+  stroke-width: 2;
+}
+.tl-ruler .link.sel circle {
+  fill: var(--gold);
+}
+.tl-ruler .link.bad path {
+  stroke: var(--danger);
+}
+.tl-ruler .link.bad circle {
+  fill: var(--danger);
+}
+/* Lo que suena ahora: cruza la regla y la letra. */
+.tl-now {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: var(--lime);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--lime) 60%, transparent);
+  pointer-events: none;
+  z-index: 1;
+}
+.tl-empty {
+  position: absolute;
+  left: 120px;
+  top: 24px;
+}
 .editor-lines {
   list-style: none;
   margin: 0;
-  padding: 0 4px 0 0;
-  flex: 1;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  padding: 0;
+  position: absolute;
+  left: 100px;
+  right: 8px;
+  top: 0;
+  /* Encima de la línea de lo que suena: que no tache el texto. */
+  z-index: 2;
 }
 .editor-lines li {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 44px;
   display: grid;
-  grid-template-columns: 32px 84px 32px 32px 1fr 36px;
+  grid-template-columns: 18px 32px 84px 1fr 36px;
   align-items: center;
   gap: 6px;
-  padding: 4px 6px;
+  padding: 0 6px;
   border-radius: var(--radius-sm);
   border-left: 3px solid transparent;
+  cursor: grab;
+  background: var(--surface-1);
+  touch-action: none;
+}
+body.dragging-line,
+body.dragging-line * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+.editor-lines li .grip {
+  color: var(--ink-faint);
+  font-size: 14px;
+  text-align: center;
 }
 .editor-lines li.sel {
-  background: var(--surface-2);
+  background: color-mix(in srgb, var(--gold) 14%, var(--surface-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 55%, transparent);
+}
+.editor-lines li.focus {
+  box-shadow: inset 0 0 0 2px var(--gold);
 }
 .editor-lines li.now {
-  border-left-color: var(--brand);
-  background: color-mix(in srgb, var(--brand) 14%, transparent);
+  border-left-color: var(--lime);
 }
 .editor-lines li.bad .time {
   border-color: var(--danger);

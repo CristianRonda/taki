@@ -99,6 +99,43 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await expect(editor.getByRole("button", { name: "Pausa", exact: true })).toBeVisible();
   await page.keyboard.press(" ");
   await expect(editor.getByRole("button", { name: "Escuchar", exact: true })).toBeVisible();
+  // Línea de tiempo vertical: elegir varias con Ctrl/⌘, moverlas, deshacer y rehacer.
+  const time = (n: number) => editor.getByLabel(`Tiempo de la línea ${n}`);
+  const grip = (n: number) => editor.locator("li", { has: page.getByLabel(`Texto de la línea ${n}`) }).locator(".grip");
+  await expect(time(4)).toHaveValue("0:06.3");
+  await grip(4).click();
+  await grip(5).click({ modifiers: ["ControlOrMeta"] });
+  await expect(editor.getByText("2 líneas elegidas")).toBeVisible();
+  await editor.getByRole("button", { name: "Correr las elegidas 0.5 s", exact: true }).click();
+  await expect(time(4)).toHaveValue("0:06.8");
+  await expect(time(5)).toHaveValue("0:11.1");
+  await editor.getByRole("button", { name: /Deshacer/ }).click();
+  await expect(time(4)).toHaveValue("0:06.3");
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(time(5)).toHaveValue("0:11.1");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(time(5)).toHaveValue("0:10.6");
+  // «Mover también las siguientes»: desde la elegida hasta el final.
+  await grip(4).click();
+  await editor.getByTestId("move-following").check();
+  await page.keyboard.press("Alt+ArrowDown");
+  await expect(time(4)).toHaveValue("0:06.4");
+  await expect(time(5)).toHaveValue("0:10.7");
+  await expect(time(3)).toHaveValue("0:05.1");
+  await page.keyboard.press("ControlOrMeta+z");
+  await editor.getByTestId("move-following").uncheck();
+  // Arrastrar una línea hacia abajo: 40 px a 40 px/s = 1 s; la canción va a ese instante.
+  const g = (await grip(4).boundingBox())!;
+  await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2 + 20, { steps: 4 });
+  await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2 + 40, { steps: 4 });
+  await page.mouse.up();
+  await expect(time(4)).toHaveValue("0:07.3");
+  await expect.poll(at).toBeCloseTo(7.3, 1);
+  await page.screenshot({ path: "test-results/shots/lyrics-timeline.png" });
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(time(4)).toHaveValue("0:06.3");
   await editor.getByTestId("save-lyrics").click();
   await expect(editor).toHaveCount(0);
   await expect(tools.getByText("Letra guardada ✓")).toBeVisible();
