@@ -657,8 +657,7 @@ body.dragging-line * {
 }
 .editor-lines li.sel {
   background:
-    linear-gradient(color-mix(in srgb, var(--gold) 16%, transparent), color-mix(in srgb, var(--gold) 16%, transparent)),
-    var(--surface-0);
+    linear-gradient(color-mix(in srgb, var(--gold) 16%, transparent), color-mix(in srgb, var(--gold) 16%, transparent)), var(--surface-0);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 55%, transparent);
 }
 .editor-lines li.focus {
@@ -952,26 +951,46 @@ body.dragging-line * {
   background: linear-gradient(90deg, var(--brand), var(--lime));
   transition: width 0.6s ease;
 }
+/* La lista de letras con problemas: una tabla compacta (como una lista de
+   canciones). Tocar ▶ abre debajo un reproductor chiquito con la letra. */
 .review-list {
-  --review-gap: 10px;
+  --review-gap: 2px;
+  --review-cols: 34px 40px minmax(0, 1.3fr) minmax(0, 1fr) 300px;
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
   gap: var(--review-gap);
 }
+.review-head {
+  display: grid;
+  grid-template-columns: var(--review-cols);
+  gap: 0 14px;
+  padding: 0 12px 8px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--ink-faint);
+}
+.review-head span:first-child {
+  text-align: center;
+}
+.review-head .right {
+  text-align: right;
+}
 .review-row {
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr) auto;
-  grid-template-areas:
-    "cover what fix"
-    "cover listen fix";
-  gap: 6px 16px;
+  grid-template-columns: var(--review-cols);
+  grid-template-areas: "n cover what light fix" "player player player player player";
+  gap: 0 14px;
   align-items: center;
-  padding: 12px 14px;
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--line);
-  background: var(--glass-sheen), var(--surface-1);
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+}
+.review-row:hover,
+.review-row:has(.review-player.open) {
+  background: var(--surface-1);
 }
 /* Arreglada: se queda unos segundos con el resultado y se va suave. */
 .review-row {
@@ -1003,7 +1022,7 @@ body.dragging-line * {
   from {
     max-height: var(--row-h);
     margin-bottom: 0;
-    padding-block: 12px;
+    padding-block: 8px;
     border-width: 1px;
     opacity: 1;
     transform: none;
@@ -1011,7 +1030,7 @@ body.dragging-line * {
   55% {
     max-height: var(--row-h);
     margin-bottom: 0;
-    padding-block: 12px;
+    padding-block: 8px;
     border-width: 1px;
     opacity: 0;
   }
@@ -1037,26 +1056,234 @@ body.dragging-line * {
     animation: none;
   }
 }
+.review-n {
+  grid-area: n;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+  font-size: 14px;
+}
 .review-row .cover {
   grid-area: cover;
   margin: 0;
-  align-self: start;
 }
 .review-what {
   grid-area: what;
   display: flex;
   flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.review-what b {
+  font-size: 15px;
+}
+.review-what .muted {
+  font-size: 13px;
+}
+/* Semáforo: el color dice qué tan grave es; el detalle, al pasar el mouse. */
+.review-light {
+  grid-area: light;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  justify-self: start;
+  max-width: 100%;
+  font-size: 13.5px;
+  color: var(--ink-soft);
+  cursor: help;
+  border-radius: var(--radius-sm);
+}
+.review-light i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--ink-faint);
+}
+.review-light.red i {
+  background: var(--danger);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 60%, transparent);
+}
+.review-light.yellow i {
+  background: var(--gold);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--gold) 55%, transparent);
+}
+.review-light.green i {
+  background: var(--success);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--success) 55%, transparent);
+}
+.review-light.green {
+  color: var(--success);
+}
+.review-light[data-tip]::after {
+  left: 0;
+  width: max-content;
+  max-width: 340px;
+  white-space: normal;
+  line-height: 1.4;
+  transform: translate(0, 4px);
+}
+.review-light[data-tip]:hover::after,
+.review-light[data-tip]:focus-visible::after {
+  transform: none;
+}
+.review-light:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 3px;
+}
+/* ▶ va en lugar del número (como en una lista de canciones): aparece al pasar el mouse. */
+.review-play {
+  grid-area: n;
+  justify-self: center;
+  opacity: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    background 0.18s ease,
+    transform 0.12s ease;
+}
+.review-play:hover {
+  transform: scale(1.06);
+}
+.review-row:hover .review-play,
+.review-play:focus-visible,
+.review-play.on {
+  opacity: 1;
+}
+.review-row.can-play:hover .review-n,
+.review-row:has(.review-play:focus-visible) .review-n,
+.review-row:has(.review-play.on) .review-n {
+  opacity: 0;
+}
+.review-play.on {
+  background: var(--brand);
+  border-color: transparent;
+  color: var(--on-brand);
+}
+/* El reproductor chiquito: se abre debajo con una animación. */
+.review-player {
+  grid-area: player;
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 0.35s ease,
+    opacity 0.25s ease;
+}
+.review-player > div {
+  min-height: 0;
+  overflow: hidden;
+}
+.review-player.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.listen-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 4px 8px 82px;
+}
+.listen-bar-row {
+  display: grid;
+  grid-template-columns: 40px 1fr 40px;
+  align-items: center;
+  gap: 10px;
+}
+.listen-bar-row .clock {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+  text-align: center;
+}
+.listen-bar {
+  position: relative;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  cursor: pointer;
+  touch-action: none;
+}
+.listen-bar:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 4px;
+}
+.listen-bar .fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--brand), var(--brand-2));
+}
+.listen-bar .tick {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 1px;
+  background: var(--ink-faint);
+  opacity: 0.35;
+}
+.listen-bar .tick.bad {
+  width: 2px;
+  background: var(--danger);
+  opacity: 1;
+}
+.listen-bar .knob {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--ink);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--atmo-deep) 60%, transparent);
+}
+.listen-lyric {
+  display: grid;
   gap: 2px;
   min-width: 0;
 }
-.review-found {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-  font-size: 14px;
+.listen-lyric > * {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-height: 1.3em;
+}
+.listen-lyric .prev {
+  font-size: 13px;
+  color: var(--ink-faint);
+}
+.listen-lyric b {
+  font-size: 20px;
+  animation: lyric-in 0.25s ease;
+}
+.listen-lyric .next {
+  font-size: 15px;
   color: var(--ink-soft);
+}
+@keyframes lyric-in {
+  from {
+    opacity: 0.3;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .review-player,
+  .listen-lyric b {
+    transition: none;
+    animation: none;
+  }
 }
 .review-fix {
   grid-area: fix;
@@ -1158,42 +1385,26 @@ body.dragging-line * {
     transform: rotate(360deg);
   }
 }
-.listen {
-  grid-area: listen;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-width: 0;
-}
-.listen-lyric {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  min-width: 0;
-  font-size: 15px;
-}
-.listen-lyric b,
-.listen-lyric .muted {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.listen-lyric .clock {
-  font-size: 12px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-faint);
-}
 @media (max-width: 1100px) {
+  .review-head {
+    display: none;
+  }
   .review-row {
-    grid-template-columns: 56px minmax(0, 1fr);
-    grid-template-areas:
-      "cover what"
-      "cover listen"
-      "fix fix";
+    grid-template-columns: 40px minmax(0, 1fr) 36px;
+    grid-template-areas: "cover what play" "light light light" "fix fix fix" "player player player";
+    gap: 8px 12px;
+  }
+  .review-n {
+    display: none;
+  }
+  .review-play {
+    grid-area: play;
+    opacity: 1;
   }
   .review-fix {
     justify-content: flex-start;
-    max-width: none;
+  }
+  .listen-panel {
+    padding-left: 0;
   }
 }

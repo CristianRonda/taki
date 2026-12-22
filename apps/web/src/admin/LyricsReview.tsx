@@ -146,6 +146,20 @@ const PENCIL = "M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4";
 const LIST = "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01";
 const MORE = "M5 12h.01M12 12h.01M19 12h.01";
 const CHECK = "M5 12.5l4.5 4.5L19 7";
+const PLAY = "M8 5.5v13l10.5-6.5z";
+const STOP = "M7.5 7.5h9v9h-9z";
+
+/** El semáforo de cada fila: rojo = la letra está mal, amarillo = la letra es buena pero
+ * los tiempos no, gris = hay que escucharla. */
+const LIGHT: Record<string, "red" | "yellow" | "gray"> = {
+  lyricsWrong: "red",
+  noLyrics: "red",
+  lyricsPartial: "red",
+  lyricsOtherVersion: "yellow",
+  unsyncedLyrics: "yellow",
+  lyricsShifted: "yellow",
+  lyricsUnclear: "gray",
+};
 
 /** Cuánto se queda el resultado en la tarjeta antes de irse. */
 const SETTLE_MS = 5000;
@@ -153,12 +167,15 @@ const LEAVE_MS = 450;
 
 export function ReviewRow({
   s,
+  n,
   onOpen,
   onChange,
   onHold,
   resolved = false,
 }: {
   s: AdminSong;
+  /** Su número en la lista (como en una lista de canciones). */
+  n?: number;
   onOpen: () => void;
   onChange: () => void;
   /** Mientras está en `true`, la lista la sigue mostrando aunque ya no tenga problemas. */
@@ -177,6 +194,7 @@ export function ReviewRow({
   const li = useRef<HTMLLIElement>(null);
   const resolvedRef = useRef(resolved);
   resolvedRef.current = resolved;
+  const player = useListen(s);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
   if (!issue) return null;
 
@@ -220,29 +238,52 @@ export function ReviewRow({
   };
   const base = `/api/admin/songs/${s.id}/lyrics`;
   const canFix = s.aiSeparated && s.lyricLines > 0;
+  const canPlay = s.lyricLines > 0 && s.syncedLyrics;
 
   return (
     <li
-      className={`review-row${done ? " done" : ""}${leaving ? (resolved ? " leaving" : " msg-leaving") : ""}`}
+      className={`review-row${canPlay ? " can-play" : ""}${done ? " done" : ""}${leaving ? (resolved ? " leaving" : " msg-leaving") : ""}`}
       data-song={s.id}
       data-testid="review-row"
       ref={li}
     >
-      <Cover src={s.cover} label={s.title} theme={s.genre} size={56} />
+      <span className="review-n" aria-hidden="true">
+        {n ?? ""}
+      </span>
+      <Cover src={s.cover} label={s.title} theme={s.genre} size={40} />
       <div className="review-what">
         <b className="ellipsis">{s.title}</b>
         <span className="muted ellipsis">{s.artist}</span>
-        <span className="review-found">
-          <span className="tag bad">{ISSUES[issue].label}</span>
-          <span>{r ? reviewText(r) : ISSUES[issue].hint}</span>
-        </span>
-        {msg && (
-          <span className={`review-msg ${msg.err ? "err-text" : "ok-text"}`} role="status">
-            {msg.text}
-          </span>
-        )}
       </div>
-      {s.lyricLines > 0 && s.syncedLyrics && <ListenCheck s={s} />}
+      {msg ? (
+        <span className={`review-light ${msg.err ? "red" : "green"} review-msg`} role="status" data-tip={msg.text} tabIndex={0}>
+          <i />
+          <span className="ellipsis">{msg.text}</span>
+        </span>
+      ) : (
+        <span
+          className={`review-light ${LIGHT[issue]}`}
+          data-tip={r ? reviewText(r) : ISSUES[issue].hint}
+          tabIndex={0}
+          aria-label={`${ISSUES[issue].label}: ${r ? reviewText(r) : ISSUES[issue].hint}`}
+        >
+          <i />
+          <span className="ellipsis">{ISSUES[issue].label}</span>
+        </span>
+      )}
+      {canPlay ? (
+        <button
+          type="button"
+          className={`review-play${player.on ? " on" : ""}`}
+          onClick={player.toggle}
+          aria-pressed={player.on}
+          aria-expanded={player.on}
+          aria-label={player.on ? `Parar ${s.title}` : `Escuchar ${s.title} con su letra`}
+          data-tip={player.on ? "Parar" : "Escuchar con la letra"}
+        >
+          <Icon d={player.on ? STOP : PLAY} size={16} />
+        </button>
+      ) : null}
       <div className="review-fix">
         {r?.shiftMs != null && (
           <button
@@ -310,6 +351,9 @@ export function ReviewRow({
           </button>
         )}
       </div>
+      <div className={`review-player${player.on ? " open" : ""}`} aria-hidden={!player.on}>
+        <div>{player.on && <ListenPanel s={s} p={player} />}</div>
+      </div>
       {dialog === "edit" && (
         <LyricsEditor songId={s.id} title={s.title} onClose={(saved) => (setDialog(null), saved && settle("Letra guardada"))} />
       )}
@@ -327,23 +371,36 @@ export function ReviewRow({
 
 /** Un solo reproductor para toda la lista: tocar otra canción para la anterior. */
 let playing: { id: string; stop: () => void } | null = null;
-const LISTEN_S = 30;
+
+type Listen = ReturnType<typeof useListen>;
 
 /** Escuchar con la letra al ritmo, desde un poco antes de donde falla. */
-function ListenCheck({ s }: { s: AdminSong }) {
+function useListen(s: AdminSong) {
   const [on, setOn] = useState(false);
   const [lines, setLines] = useState<LyricLine[] | null>(null);
   const [t, setT] = useState(0);
+  const [dur, setDur] = useState(s.durationS * 1000);
   const audio = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => () => stop(), []);
-  const stop = () => {
+  // Fino mientras suena (timeupdate llega pocas veces por segundo).
+  useEffect(() => {
+    if (!on) return;
+    let raf = 0;
+    const tick = () => {
+      if (audio.current) setT(audio.current.currentTime * 1000);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [on]);
+  function stop() {
     audio.current?.pause();
     audio.current = null;
     if (playing?.id === s.id) playing = null;
     setOn(false);
-  };
-  const play = async () => {
+  }
+  const toggle = () => {
     if (on) return stop();
     playing?.stop();
     stopPreview();
@@ -353,10 +410,7 @@ function ListenCheck({ s }: { s: AdminSong }) {
     playing = { id: s.id, stop };
     setOn(true);
     setT(from * 1000);
-    a.ontimeupdate = () => {
-      setT(a.currentTime * 1000);
-      if (a.currentTime > from + LISTEN_S) stop();
-    };
+    a.onloadedmetadata = () => Number.isFinite(a.duration) && setDur(a.duration * 1000);
     a.onended = stop;
     // play() dentro del toque (el iPhone no deja sonar audio sin un toque).
     a.play().catch((e: Error) => {
@@ -370,30 +424,65 @@ function ListenCheck({ s }: { s: AdminSong }) {
         .then((r) => setLines(r.lines))
         .catch(() => setLines([]));
   };
-  // La línea que va ahora y la siguiente.
-  let i = -1;
-  for (const [k, l] of (lines ?? []).entries()) if (l.tMs <= t) i = k;
-  const now = i >= 0 ? lines?.[i]?.text : null;
-  const next = lines?.[i + 1]?.text;
+  const seek = (ms: number) => {
+    if (!audio.current) return;
+    audio.current.currentTime = Math.max(0, ms / 1000);
+    setT(ms);
+  };
+  return { on, t, dur, lines, toggle, seek };
+}
 
+/** El reproductor chiquito que se abre debajo de la fila: la barra de la canción y la letra al ritmo. */
+function ListenPanel({ s, p }: { s: AdminSong; p: Listen }) {
+  const bar = useRef<HTMLDivElement>(null);
+  const lines = p.lines ?? [];
+  let i = -1;
+  for (const [k, l] of lines.entries()) if (l.tMs <= p.t) i = k;
+  const pct = (ms: number) => `${Math.min(100, Math.max(0, (ms / Math.max(1, p.dur)) * 100))}%`;
+  const seekAt = (e: React.PointerEvent) => {
+    const r = bar.current!.getBoundingClientRect();
+    p.seek(((e.clientX - r.left) / r.width) * p.dur);
+  };
+  const bad = s.review?.firstBadMs;
   return (
-    <div className={`listen ${on ? "on" : ""}`}>
-      <button
-        type="button"
-        className="btn btn-sm"
-        onClick={play}
-        aria-pressed={on}
-        aria-label={on ? `Parar ${s.title}` : `Escuchar ${s.title} con su letra`}
-      >
-        {on ? "■ Parar" : "▶ Escuchar con la letra"}
-      </button>
-      {on && (
-        <div className="listen-lyric" aria-live="polite" data-testid="listen-lyric">
-          <span className="clock">{fmtClock(t)}</span>
-          <b>{now || "…"}</b>
-          {next && <span className="muted">{next}</span>}
+    <div className="listen-panel">
+      <div className="listen-bar-row">
+        <span className="clock">{fmtClock(p.t)}</span>
+        <div
+          ref={bar}
+          className="listen-bar"
+          role="slider"
+          aria-label="Ir a otra parte de la canción"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(p.dur / 1000)}
+          aria-valuenow={Math.round(p.t / 1000)}
+          tabIndex={0}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            seekAt(e);
+          }}
+          onPointerMove={(e) => e.buttons === 1 && seekAt(e)}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+              e.preventDefault();
+              p.seek(p.t + (e.key === "ArrowLeft" ? -5000 : 5000));
+            }
+          }}
+        >
+          <span className="fill" style={{ width: pct(p.t) }} />
+          {lines.map((l, k) => (
+            <span key={k} className="tick" style={{ left: pct(l.tMs) }} />
+          ))}
+          {bad != null && <span className="tick bad" style={{ left: pct(bad) }} data-tip="Desde aquí falla" />}
+          <span className="knob" style={{ left: pct(p.t) }} />
         </div>
-      )}
+        <span className="clock">{fmtClock(p.dur)}</span>
+      </div>
+      <div className="listen-lyric" aria-live="polite" data-testid="listen-lyric">
+        <span className="prev">{lines[i - 1]?.text ?? ""}</span>
+        <b key={i}>{i >= 0 ? lines[i]?.text || "♪" : p.lines ? "…" : "Cargando la letra…"}</b>
+        <span className="next">{lines[i + 1]?.text ?? ""}</span>
+      </div>
     </div>
   );
 }

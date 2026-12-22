@@ -402,10 +402,20 @@ export function AdminApp() {
                     <>
                       {sv === "issues" && st === "lyrics" && songs && (
                         <ul className="review-list" data-testid="review-list">
-                          {withHeld(songs, held).map(({ song: s, resolved }) => (
+                          {songs.length > 0 && (
+                            <li className="review-head" aria-hidden="true">
+                              <span>#</span>
+                              <span />
+                              <span>Canción</span>
+                              <span>Qué tiene</span>
+                              <span className="right">Arreglar</span>
+                            </li>
+                          )}
+                          {withHeld(songs, held).map(({ song: s, resolved }, i) => (
                             <ReviewRow
                               key={s.id}
                               s={s}
+                              n={i + 1}
                               resolved={resolved}
                               onOpen={() => setOpen(s)}
                               onChange={reload}
