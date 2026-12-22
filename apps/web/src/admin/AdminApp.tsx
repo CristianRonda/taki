@@ -6,6 +6,7 @@ import { getJson } from "../lib/api";
 import { themeVars } from "../lib/genre";
 import { log } from "../lib/logger";
 import { fmtTime, Logo } from "../ui/common";
+import { Icon } from "../ui/bits";
 import { GenresManager } from "./GenresManager";
 import { ImportPanel } from "./ImportPanel";
 import { SharePanel } from "./SharePanel";
@@ -35,17 +36,22 @@ type Counts = { all: number; serious: number; lyrics: number; data: number };
 
 type View = "songs" | "issues" | "artist" | "album" | "decade" | "genre" | "genres" | "import" | "share";
 
-const VIEWS: { id: View; label: string; hint?: string }[] = [
-  { id: "songs", label: "Canciones" },
-  { id: "issues", label: "Con problemas" },
-  { id: "artist", label: "Artistas" },
-  { id: "album", label: "Discos" },
-  { id: "decade", label: "Décadas" },
-  { id: "genre", label: "Por género" },
-  { id: "genres", label: "Administrar géneros" },
-  { id: "import", label: "Agregar canciones" },
-  { id: "share", label: "Exportar e importar" },
+/** Íconos del menú (trazos de 24×24): con el menú angosto solo se ven ellos. */
+const VIEWS: { id: View; label: string; icon: string }[] = [
+  { id: "songs", label: "Canciones", icon: "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z" },
+  { id: "issues", label: "Con problemas", icon: "M12 3 2 20h20L12 3zM12 10v4M12 17.5h.01" },
+  { id: "artist", label: "Artistas", icon: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" },
+  { id: "album", label: "Discos", icon: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" },
+  { id: "decade", label: "Décadas", icon: "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5" },
+  { id: "genre", label: "Por género", icon: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" },
+  { id: "genres", label: "Editar géneros", icon: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M16 4v4M10 10v4M18 16v4" },
+  { id: "import", label: "Agregar canciones", icon: "M12 5v14M5 12h14" },
+  { id: "share", label: "Exportar e importar", icon: "M12 3v12M8 11l4 4 4-4M4 17v3h16v-3" },
 ];
+const TV_ICON = "M3 5h18v12H3zM8 21h8M12 17v4";
+const COLLAPSE_ICON = "M15 6l-6 6 6 6";
+/** El menú de la izquierda, angosto o ancho: se recuerda en esta compu. */
+const NAV_KEY = "taki.admin.navMini";
 
 const SORTS: { id: Filters["sort"]; label: string }[] = [
   { id: "recent", label: "Recién agregadas" },
@@ -83,6 +89,31 @@ export function AdminApp() {
   const [genres, setGenres] = useState<LibraryGenre[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<AdminSong | null>(null);
+  /** El panel de la canción se va deslizando antes de desaparecer. */
+  const [panelOut, setPanelOut] = useState(false);
+  const closePanel = () => {
+    setPanelOut(true);
+    setTimeout(() => {
+      setOpen(null);
+      setPanelOut(false);
+    }, 220);
+  };
+  // Esc cierra el panel de la canción (si no hay un editor o un diálogo encima).
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".sheet-bg, [role='menu']")) return;
+      closePanel();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  });
+  const [mini, setMini] = useState(() => localStorage.getItem(NAV_KEY) === "1");
+  const toggleMini = () =>
+    setMini((m) => {
+      localStorage.setItem(NAV_KEY, m ? "0" : "1");
+      return !m;
+    });
   const [tick, setTick] = useState(0);
   const reload = () => setTick((t) => t + 1);
   // Tarjetas de «Letras» recién arregladas: se quedan unos segundos aunque la
@@ -261,25 +292,46 @@ export function AdminApp() {
   const genreName = (id: string | null) => genres.find((g) => g.id === id)?.name;
 
   return (
-    <div className="admin">
+    <div className={`admin${mini ? " nav-mini" : ""}`}>
       <ActivityBubble place="admin" />
       {/* Fuera de la lista: recargarla (p. ej. al sincronizar) no cierra el editor. */}
       <LyricsEditorHost />
       <aside className="admin-nav">
-        <a href="/" aria-label="Inicio">
-          <Logo size={30} />
-        </a>
+        <div className="nav-top">
+          <a href="/" aria-label="Inicio" className="nav-logo">
+            <Logo size={30} />
+          </a>
+          <button
+            type="button"
+            className="nav-collapse"
+            onClick={toggleMini}
+            aria-label={mini ? "Mostrar el menú completo" : "Dejar solo los íconos"}
+            aria-expanded={!mini}
+            data-tip={mini ? "Mostrar el menú" : "Solo íconos"}
+          >
+            <Icon d={COLLAPSE_ICON} size={18} />
+          </button>
+        </div>
         <span className="eyebrow">Biblioteca</span>
         {VIEWS.map((v) => (
-          <button key={v.id} type="button" className={view === v.id ? "on" : ""} onClick={() => go(v.id)}>
-            {v.label}
+          <button
+            key={v.id}
+            type="button"
+            className={view === v.id ? "on" : ""}
+            onClick={() => go(v.id)}
+            aria-label={v.label}
+            data-tip={mini ? v.label : undefined}
+          >
+            <Icon d={v.icon} size={19} />
+            <span className="nav-label">{v.label}</span>
             {v.id === "issues" && counts.serious > 0 && <span className="count">{counts.serious}</span>}
             {v.id === "songs" && <span className="count soft">{counts.all}</span>}
             {v.id === "genres" && <span className="count soft">{genres.length}</span>}
           </button>
         ))}
-        <a className="btn btn-ghost btn-sm" href="/tv" style={{ marginTop: "auto" }}>
-          Volver a la TV
+        <a className="btn btn-ghost btn-sm nav-tv" href="/tv" aria-label="Volver a la TV" data-tip={mini ? "Volver a la TV" : undefined}>
+          <Icon d={TV_ICON} size={18} />
+          <span className="nav-label">Volver a la TV</span>
         </a>
       </aside>
 
@@ -557,8 +609,9 @@ export function AdminApp() {
         <SongPanel
           key={open.id}
           s={open}
+          leaving={panelOut}
           genres={genres}
-          onClose={() => setOpen(null)}
+          onClose={closePanel}
           onChange={replace}
           onDeleted={() => {
             setOpen(null);
@@ -591,12 +644,14 @@ function Pager({ info, onPage }: { info: PageInfo; onPage: (p: number) => void }
 
 function SongPanel({
   s,
+  leaving,
   genres,
   onClose,
   onChange,
   onDeleted,
 }: {
   s: AdminSong;
+  leaving?: boolean;
   genres: LibraryGenre[];
   onClose: () => void;
   onChange: (s: AdminSong) => void;
@@ -701,7 +756,7 @@ function SongPanel({
   };
 
   return (
-    <aside className="song-panel" aria-label={`Detalle de ${s.title}`} data-testid="song-panel">
+    <aside className={`song-panel${leaving ? " leaving" : ""}`} aria-label={`Detalle de ${s.title}`} data-testid="song-panel">
       <div className="row" style={{ justifyContent: "space-between" }}>
         <span className="eyebrow">Canción</span>
         <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Cerrar">

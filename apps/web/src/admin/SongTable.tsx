@@ -251,7 +251,7 @@ function SongMenu({
       left: Math.max(8, Math.min(at.x, innerWidth - r.width - 8)),
       top: at.y + r.height > innerHeight - 8 ? Math.max(8, at.y - r.height) : at.y,
     });
-    el.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    el.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
   }, [at.x, at.y]);
   useEffect(() => {
     const out = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && onClose();

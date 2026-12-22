@@ -210,6 +210,19 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await expect(page.getByTestId("admin-songs")).toContainText("Título corregido");
   await page.screenshot({ path: "test-results/shots/issues-data.png" });
 
+  // El panel de la canción es un cajón: Esc lo cierra. El menú de la izquierda
+  // se achica a solo íconos (con su nombre en un tooltip) y vuelve.
+  await page.locator("[data-song='AdminSong01']").click();
+  await expect(page.getByTestId("song-panel")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("song-panel")).toHaveCount(0);
+  await page.getByRole("button", { name: "Dejar solo los íconos" }).click();
+  await expect(page.locator(".admin")).toHaveClass(/nav-mini/);
+  await expect(page.getByRole("button", { name: "Discos" })).toHaveAttribute("data-tip", "Discos");
+  await page.screenshot({ path: "test-results/shots/admin-nav-mini.png" });
+  await page.getByRole("button", { name: "Mostrar el menú completo" }).click();
+  await expect(page.locator(".admin")).not.toHaveClass(/nav-mini/);
+
   // Agrupada por disco y por década; filtros por año y por nombre
   await page.getByRole("button", { name: "Discos" }).click();
   await expect(page.getByRole("button", { name: /Disco de prueba/ })).toBeVisible();
@@ -270,7 +283,7 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await page.locator("[data-song='AdminSong01']").click();
 
   // Un género nuevo: la canción lo toma al elegirlo, y aparece en «Por género»
-  await page.getByRole("button", { name: "Administrar géneros" }).click();
+  await page.getByRole("button", { name: "Editar géneros" }).click();
   await expect(page.getByTestId("genres-admin")).toContainText("Bachata");
   await page.getByTestId("new-genre").click();
   await page.getByLabel("Nombre", { exact: true }).fill("Rock andino");

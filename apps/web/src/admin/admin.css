@@ -1,7 +1,9 @@
 /* /admin: la biblioteca, en la compu. Colores y tipos solo desde design-tokens. */
 .admin {
+  --nav-w: 240px;
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr) auto;
+  grid-template-columns: var(--nav-w) minmax(0, 1fr);
+  transition: grid-template-columns 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
   min-height: 100vh;
   background: var(--surface-0);
   color: var(--ink);
@@ -17,14 +19,102 @@
   padding: 24px 16px;
   background: var(--surface-1);
   border-right: 1px solid var(--line);
+  z-index: 5;
+}
+/* Menú angosto: solo íconos, con el nombre en un tooltip a la derecha. */
+.admin.nav-mini {
+  --nav-w: 76px;
+}
+.nav-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.nav-mini .nav-top {
+  flex-direction: column;
+}
+/* El logo se achica para caber en el menú angosto (el tamaño viene en línea). */
+.nav-logo .logo {
+  transition: font-size 0.28s ease;
+}
+.nav-mini .nav-logo .logo {
+  font-size: 20px !important;
+}
+.admin-nav .nav-collapse {
+  position: relative;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  justify-content: center;
+  color: var(--ink-faint);
+}
+.nav-collapse svg {
+  transition: transform 0.28s ease;
+}
+.nav-mini .nav-collapse svg {
+  transform: rotate(180deg);
+}
+.nav-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: opacity 0.2s ease;
+}
+.nav-mini .nav-label,
+.nav-mini .admin-nav .eyebrow {
+  opacity: 0;
+  pointer-events: none;
+}
+.nav-mini .nav-label {
+  position: absolute;
+  width: 0;
+}
+.nav-mini .admin-nav button:not(.nav-collapse) {
+  justify-content: center;
+  padding: 10px 0;
+}
+.nav-mini .admin-nav .count {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  min-width: 16px;
+  padding: 0 4px;
+  font-size: 10px;
+}
+.nav-mini .admin-nav .count.soft {
+  display: none;
+}
+.admin-nav [data-tip]::after,
+.admin-nav .nav-collapse[data-tip]::after {
+  left: calc(100% + 12px);
+  bottom: auto;
+  top: 50%;
+  transform: translate(-4px, -50%);
+}
+.admin-nav [data-tip]:hover::after,
+.admin-nav [data-tip]:focus-visible::after {
+  transform: translate(0, -50%);
+}
+.nav-tv {
+  margin-top: auto;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  overflow: visible;
 }
 .admin-nav .eyebrow {
   margin: 18px 10px 6px;
 }
 .admin-nav button {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 12px;
+  justify-content: flex-start;
   text-align: left;
   border: 0;
   border-radius: var(--radius-md);
@@ -389,19 +479,48 @@
   color: var(--ink);
 }
 
+/* El panel de la canción: un cajón que entra deslizándose por la derecha,
+   encima de la lista (sin achicarla ni moverla). */
 .song-panel {
-  position: sticky;
+  position: fixed;
   top: 0;
+  right: 0;
+  z-index: 25;
   height: 100vh;
   overflow-y: auto;
   box-sizing: border-box;
-  width: 400px;
+  width: min(420px, 94vw);
+  box-shadow: -18px 0 48px color-mix(in srgb, var(--atmo-deep) 55%, transparent);
+  animation: panel-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
   padding: 22px;
   display: flex;
   flex-direction: column;
   gap: 18px;
-  background: var(--surface-1);
+  background: var(--glass-sheen), var(--surface-solid);
   border-left: 1px solid var(--line);
+}
+.song-panel.leaving {
+  animation: panel-out 0.22s ease forwards;
+}
+@keyframes panel-in {
+  from {
+    transform: translateX(100%);
+    opacity: 0.6;
+  }
+}
+@keyframes panel-out {
+  to {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin,
+  .song-panel,
+  .song-panel.leaving {
+    transition: none;
+    animation: none;
+  }
 }
 .song-panel .cover {
   margin: 0;
@@ -680,6 +799,8 @@
 /* En la Mac, deslizar de lado en el trackpad no navega atrás/adelante. */
 :root:has(.admin) {
   overscroll-behavior-x: none;
+  /* El cajón de la canción entra desde afuera: que no aparezca scroll de lado. */
+  overflow-x: clip;
 }
 .waveform {
   overscroll-behavior: contain;
