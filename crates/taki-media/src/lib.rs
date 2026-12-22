@@ -29,6 +29,7 @@ pub mod tools;
 pub mod transcribe;
 pub mod voices;
 pub mod ytdlp;
+pub mod ytsearch;
 
 pub use library::Library;
 pub use pipeline::{MediaSource, Pipeline, Progress};

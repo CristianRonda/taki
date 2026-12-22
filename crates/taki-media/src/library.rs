@@ -742,6 +742,56 @@ impl Library {
     }
 
     /// Otra versión ya bajada de la misma canción (mismo artista y título).
+    /// Esa misma canción (por id del video o por artista y título): para
+    /// avisar «ya la tienes» en lo que se busca en YouTube.
+    pub fn already_have(&self, id: &str, artist: &str, title: &str) -> anyhow::Result<Option<LibraryMatch>> {
+        let by_id = self
+            .c()
+            .query_row(
+                "SELECT id,title,artist,duration_s,play_count,best_score,best_by FROM songs WHERE id=?1",
+                params![id],
+                Self::library_match,
+            )
+            .optional()?;
+        if by_id.is_some() {
+            return Ok(by_id);
+        }
+        if let Some(m) = self.find_same(artist, title, id)? {
+            return Ok(Some(m));
+        }
+        // El mismo título y un artista dentro del otro («Selena» y «Selena y
+        // Los Dinos», «Jarabe de Palo» y «Jarabe De Palo ft. …»).
+        let t = taki_core::youtube::normalize_title(title);
+        let a = fold(artist);
+        if t.is_empty() || a.is_empty() {
+            return Ok(None);
+        }
+        let c = self.c();
+        let mut q = c.prepare("SELECT id,title,artist,duration_s,play_count,best_score,best_by FROM songs ORDER BY play_count DESC")?;
+        let rows = q.query_map([], Self::library_match)?;
+        for m in rows {
+            let m = m?;
+            let la = fold(&m.artist);
+            if taki_core::youtube::normalize_title(&m.title) == t && !la.is_empty() && (a.contains(&la) || la.contains(&a)) {
+                return Ok(Some(m));
+            }
+        }
+        Ok(None)
+    }
+
+    fn library_match(r: &rusqlite::Row) -> rusqlite::Result<LibraryMatch> {
+        let best: Option<u32> = r.get(5)?;
+        let by: Option<String> = r.get(6)?;
+        Ok(LibraryMatch {
+            song_id: r.get(0)?,
+            title: r.get(1)?,
+            artist: r.get(2)?,
+            duration_s: r.get(3)?,
+            plays: r.get(4)?,
+            record: best.zip(by),
+        })
+    }
+
     pub fn find_same(&self, artist: &str, title: &str, except_id: &str) -> anyhow::Result<Option<LibraryMatch>> {
         let key = taki_core::genre::song_key(artist, title);
         Ok(self

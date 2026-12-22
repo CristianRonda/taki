@@ -104,6 +104,13 @@ test("el anfitrión maneja la cola, la biblioteca y el control", async ({ page: 
     .getByRole("button", { name: /Parar la muestra/ })
     .click();
   await expect(preview).toHaveAttribute("aria-pressed", "false");
+  // YouTube: la misma búsqueda trae lo de YouTube y avisa que ya la tienes
+  // (esa se agrega desde la biblioteca, sin volver a bajarla).
+  const yt = leo.getByTestId("yt-results").locator("[data-yt]", { hasText: "Ya la tienes" });
+  await expect(yt.first()).toBeVisible();
+  await expect(yt.first().getByRole("button", { name: /ya la tienes, no se vuelve a bajar/ })).toBeVisible();
+  await yt.first().scrollIntoViewIfNeeded();
+  await leo.screenshot({ path: "test-results/gallery/ph-02d-youtube.png" });
   await hit.first().getByRole("button", { name: "Agregar" }).click();
   await expect(rowOf(sofi, "Leo")).toBeVisible();
 

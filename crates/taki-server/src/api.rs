@@ -34,6 +34,8 @@ pub fn router(st: Arc<AppState>) -> Router {
         .route("/debug/report", get(debug_report))
         .route("/debug/system", get(debug_system))
         .route("/library/search", get(library_search))
+        .route("/youtube/search", get(crate::youtube::search))
+        .route("/youtube/preview/{id}", get(crate::youtube::preview))
         .route("/players", get(players))
         .route("/songs/{id}", get(song))
         .route("/songs/{id}/melody", get(song_melody))

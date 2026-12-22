@@ -166,10 +166,32 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   expect(errors).toEqual([]);
 });
 
+test("se busca una canción por nombre en YouTube y la que ya está no se vuelve a bajar", async ({ page }) => {
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "Agregar canciones" }).click();
+  const panel = page.getByTestId("import-panel");
+  // Buscar por nombre es lo primero que se ve.
+  await panel.getByLabel("Buscar en YouTube").fill("Luna de Neón");
+  const yt = panel.getByTestId("yt-results");
+  const row = yt.locator("[data-yt]").first();
+  await expect(row).toContainText("Luna de Neón");
+  await row.getByRole("button", { name: "Agregar" }).click();
+  await expect(row).toContainText("En la lista");
+  await expect(panel.locator(".import-list li.ready")).toHaveCount(1, { timeout: 30_000 });
+  // Ya bajada: la misma búsqueda avisa que ya la tienes y no ofrece bajarla otra vez.
+  await panel.getByLabel("Buscar en YouTube").fill("Luna de Neón Los Takis");
+  await expect(yt.locator("[data-yt]").first()).toContainText("Ya la tienes");
+  await expect(yt.locator("[data-yt]").first().getByRole("button", { name: "Agregar" })).toHaveCount(0);
+  await page.screenshot({ path: "test-results/shots/yt-search.png" });
+  await panel.getByRole("button", { name: "Quitar las terminadas" }).click();
+  await expect(panel.locator(".import-list li")).toHaveCount(0);
+});
+
 test("se pueden agregar muchas canciones de una vez", async ({ page }) => {
   await page.goto("/admin");
   await page.getByRole("button", { name: "Agregar canciones" }).click();
   const panel = page.getByTestId("import-panel");
+  await panel.getByRole("tab", { name: "Pegar links" }).click();
   await panel
     .getByLabel("Links de YouTube")
     .fill(
@@ -220,6 +242,7 @@ test("la carga de canciones se puede detener y seguir", async ({ page }) => {
   await page.getByRole("button", { name: "Agregar canciones" }).click();
   const panel = page.getByTestId("import-panel");
   const links = ["StopOne0001", "StopTwo0002", "StopThr0003", "StopFou0004"].map((id) => `https://youtu.be/${id}`).join("\n");
+  await panel.getByRole("tab", { name: "Pegar links" }).click();
   await panel.getByLabel("Links de YouTube").fill(links);
   await panel.getByRole("button", { name: "Agregar 4 canciones" }).click();
   await expect(panel.getByTestId("import-progress")).toContainText("quedan");

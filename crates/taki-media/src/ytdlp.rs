@@ -157,6 +157,39 @@ impl YtDlp {
         Ok(serde_json::from_slice(&out.stdout)?)
     }
 
+    /// Busca en YouTube sin API key (modo plano, ~1 s): las entradas tal cual,
+    /// para ordenarlas con [`crate::ytsearch::rank`].
+    pub async fn search(&self, q: &str, n: usize) -> anyhow::Result<Vec<crate::ytsearch::Entry>> {
+        let t = std::time::Instant::now();
+        let out = Command::new(&self.exe)
+            .kill_on_drop(true)
+            .args(["--no-warnings", "--flat-playlist", "-J"])
+            .arg(format!("ytsearch{n}:{q}"))
+            .output()
+            .await?;
+        if !out.status.success() {
+            anyhow::bail!("yt-dlp no pudo buscar: {}", last_line(&out.stderr));
+        }
+        let entries = crate::ytsearch::parse(&out.stdout);
+        tracing::debug!(q, found = entries.len(), ms = t.elapsed().as_millis() as u64, "yt-dlp: búsqueda");
+        Ok(entries)
+    }
+
+    /// La dirección directa del audio de un video (vence en unas horas y está
+    /// atada a la IP de esta compu: la usa el servidor, no el celular).
+    pub async fn audio_url(&self, id: &str) -> anyhow::Result<String> {
+        let url = format!("https://www.youtube.com/watch?v={id}");
+        let out = self.cmd().args(["-g", "-f", "bestaudio[ext=m4a]/bestaudio", &url]).output().await?;
+        if !out.status.success() {
+            anyhow::bail!("yt-dlp no pudo leer el audio: {}", last_line(&out.stderr));
+        }
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .find(|l| l.starts_with("http"))
+            .map(str::to_string)
+            .ok_or_else(|| anyhow::anyhow!("yt-dlp no devolvió la dirección del audio"))
+    }
+
     /// Baja solo el audio a `dest_dir/<id>.<ext>` e informa el progreso (0–100).
     pub async fn download_audio(&self, id: &str, dest_dir: &Path, mut on_pct: impl FnMut(u8)) -> anyhow::Result<PathBuf> {
         let template = dest_dir.join(format!("{id}.%(ext)s"));

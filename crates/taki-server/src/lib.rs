@@ -20,6 +20,7 @@ mod review;
 mod state;
 mod tls;
 mod ws;
+mod youtube;
 
 pub use state::AppState;
 

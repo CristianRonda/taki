@@ -95,6 +95,15 @@ pub trait MediaSource: Send + Sync {
         Ok(None)
     }
     /// Las versiones de la letra que hay en LRCLIB (para elegir a mano).
+    /// Canciones de YouTube para una búsqueda por nombre, ya ordenadas.
+    async fn search(&self, _q: &str) -> anyhow::Result<Vec<crate::ytsearch::Found>> {
+        Ok(vec![])
+    }
+    /// La dirección directa del audio de un video, para escuchar un pedazo
+    /// antes de elegirlo (`None`: esta fuente no tiene).
+    async fn audio_url(&self, _id: &str) -> anyhow::Result<Option<String>> {
+        Ok(None)
+    }
     async fn lyrics_candidates(&self, _meta: &Meta) -> anyhow::Result<Vec<crate::lyrics::Candidate>> {
         Ok(vec![])
     }
@@ -166,6 +175,13 @@ impl YoutubeSource {
 impl MediaSource for YoutubeSource {
     fn name(&self) -> &'static str {
         "youtube"
+    }
+    async fn search(&self, q: &str) -> anyhow::Result<Vec<crate::ytsearch::Found>> {
+        let entries = self.ytdlp()?.search(q, 15).await?;
+        Ok(crate::ytsearch::rank(entries, q, 8))
+    }
+    async fn audio_url(&self, id: &str) -> anyhow::Result<Option<String>> {
+        Ok(Some(self.ytdlp()?.audio_url(id).await?))
     }
     async fn metadata(&self, id: &str) -> anyhow::Result<Meta> {
         let m = self.ytdlp()?.metadata(&format!("https://www.youtube.com/watch?v={id}")).await?;
@@ -318,6 +334,31 @@ pub struct DemoSource {
 impl MediaSource for DemoSource {
     fn name(&self) -> &'static str {
         "demo"
+    }
+    /// Sin internet: una versión de cada canción de prueba (con ids que dan esa canción).
+    async fn search(&self, q: &str) -> anyhow::Result<Vec<crate::ytsearch::Found>> {
+        let q = crate::library::fold(q);
+        Ok(demo::CATALOG
+            .iter()
+            .filter(|s| {
+                let hay = crate::library::fold(&format!("{} {}", s.title, s.artist));
+                q.split_whitespace().any(|w| hay.contains(w))
+            })
+            .filter_map(|s| {
+                let id = (0..200).map(|n| format!("DemoBusca{n:02}")).find(|id| demo::pick(id).title == s.title)?;
+                Some(crate::ytsearch::Found {
+                    video_title: format!("{} - {} (Audio Oficial)", s.artist, s.title),
+                    artist: s.artist.into(),
+                    title: s.title.into(),
+                    channel: s.artist.into(),
+                    duration_s: demo::duration_s(s),
+                    views: Some(1_000),
+                    thumb: String::new(),
+                    official: true,
+                    id,
+                })
+            })
+            .collect())
     }
     async fn metadata(&self, id: &str) -> anyhow::Result<Meta> {
         let s = demo::pick(id);
@@ -1008,6 +1049,14 @@ impl Pipeline {
     /// ¿Hay Whisper en esta compu para revisar letras?
     pub fn can_hear(&self) -> bool {
         self.source.can_hear()
+    }
+
+    pub async fn search(&self, q: &str) -> anyhow::Result<Vec<crate::ytsearch::Found>> {
+        self.source.search(q).await
+    }
+
+    pub async fn audio_url(&self, id: &str) -> anyhow::Result<Option<String>> {
+        self.source.audio_url(id).await
     }
 
     /// ¿Esta canción ya tiene la voz separada con IA?

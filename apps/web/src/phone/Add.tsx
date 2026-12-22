@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { createPortal } from "react-dom";
 import { getJson } from "../lib/api";
 import { ListSkeleton, SkeletonItems } from "../ui/Skeleton";
+import { useYoutubeSearch, YoutubeResults, type YtResult } from "../ui/YoutubeResults";
+import "../ui/songlist.css";
 import { togglePreview, usePreview } from "../lib/preview";
 import { THEMES, themeOf } from "../lib/genre";
 import { fmtPoints } from "../lib/night";
@@ -89,6 +91,13 @@ export function AddSong({ room, meId, send, info }: { room: RoomView; meId: stri
   const queued = useMemo(() => new Set(room.queue.map((i) => i.song.id)), [room.queue]);
   const total = info?.librarySongs ?? 0;
   const add = (s: Song) => send({ type: "addFromLibrary", songId: s.id, partner: partner ?? undefined });
+  // YouTube: solo al buscar por nombre (no al mirar un artista o un género).
+  const yt = useYoutubeSearch((filter === "all" || filter === "songs") && !artist && genre === undefined ? q : "");
+  /** La de YouTube; si ya la tienes, la de la biblioteca (no se vuelve a bajar). */
+  const pickYt = (r: YtResult) => {
+    if (r.inLibrary) send({ type: "addFromLibrary", songId: r.inLibrary.songId, partner: partner ?? undefined });
+    else send({ type: "addSong", url: `https://www.youtube.com/watch?v=${r.id}`, partner: partner ?? undefined });
+  };
   const showSongs = (filter !== "artists" || artist) && (filter !== "genres" || genre !== undefined);
 
   return (
@@ -280,8 +289,34 @@ export function AddSong({ room, meId, send, info }: { room: RoomView; meId: stri
           )}
         </section>
       )}
+      <YoutubeResults
+        search={yt}
+        action={(r) => (
+          <button
+            type="button"
+            className="add-round"
+            aria-label={r.inLibrary ? `Agregar ${r.title} a la cola (ya la tienes, no se vuelve a bajar)` : `Agregar ${r.title} a la cola`}
+            onClick={() => pickYt(r)}
+          >
+            <svg
+              aria-hidden="true"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.6"
+              strokeLinecap="round"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </button>
+        )}
+      />
       <p className="muted" style={{ fontSize: 13, margin: 0, textAlign: "center" }}>
-        ¿No está la que buscas? Toca «Pegar link» y la preparamos desde YouTube.
+        {yt.active
+          ? "¿Tampoco está en YouTube así? Toca «Pegar link» y pega el link del video."
+          : "¿No está la que buscas? Escribe el nombre y te muestro lo que hay en YouTube, o toca «Pegar link»."}
       </p>
 
       {createPortal(

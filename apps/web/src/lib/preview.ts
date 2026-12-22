@@ -27,7 +27,8 @@ export function stopPreview() {
   emit({ id: null, progress: 0 });
 }
 
-export function togglePreview(id: string, durationS: number) {
+/** `src`: otro audio (por ejemplo el de YouTube, `/api/youtube/preview/<id>`). */
+export function togglePreview(id: string, durationS: number, src?: string) {
   if (state.id === id) return stopPreview();
   stopPreview();
   audio ??= new Audio();
@@ -35,7 +36,7 @@ export function togglePreview(id: string, durationS: number) {
   const start = previewStart(durationS);
   // `#t=` hace que arranque ahí; play() va aquí mismo, dentro del toque, porque
   // el iPhone no deja sonar audio que no empezó con un toque.
-  a.src = `/api/songs/${encodeURIComponent(id)}/audio#t=${start}`;
+  a.src = `${src ?? `/api/songs/${encodeURIComponent(id)}/audio`}#t=${start}`;
   a.volume = 0;
   emit({ id, progress: 0 });
   a.play().catch((e: Error) => {

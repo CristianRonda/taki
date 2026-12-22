@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { getJson } from "../lib/api";
 import { batchRemaining, finishesAt, fmtRemaining } from "../lib/eta";
 import { log } from "../lib/logger";
+import { Segmented } from "../ui/Segmented";
+import { useYoutubeSearch, YoutubeResults, type YtResult } from "../ui/YoutubeResults";
 
 type Item = {
   url: string;
@@ -108,35 +110,103 @@ export function ImportPanel({ onChange }: { onChange: () => void }) {
     await load();
   };
 
+  // Buscar por nombre en YouTube (o pegar links, como antes).
+  const [mode, setMode] = useState<"search" | "paste">("search");
+  const [q, setQ] = useState("");
+  const yt = useYoutubeSearch(mode === "search" ? q : "");
+  const [queued, setQueued] = useState<Set<string>>(new Set());
+  const addOne = async (r: YtResult) => {
+    setQueued((s) => new Set(s).add(r.id));
+    try {
+      const res = await fetch("/api/admin/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: `https://www.youtube.com/watch?v=${r.id}` }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      log("info", "Biblioteca: canción agregada desde la búsqueda", { id: r.id, title: r.title });
+      await load();
+    } catch {
+      setQueued((s) => {
+        const n = new Set(s);
+        n.delete(r.id);
+        return n;
+      });
+      setMsg({ text: "No se pudo agregar: ¿Taki sigue abierto?", err: true });
+    }
+  };
+  const inList = new Set(items.map((i) => i.id).filter(Boolean));
+
   const count = (s: Item["state"]) => items.filter((i) => i.state === s).length;
   const pending = count("waiting") + count("working");
   const links = text.split(/[\s,]+/).filter(Boolean).length;
 
   return (
     <div className="col import" style={{ gap: 16 }} data-testid="import-panel">
-      <section className="col" style={{ gap: 8 }}>
-        <label className="col" style={{ gap: 6 }}>
-          <b>Pega los links de YouTube, uno por línea</b>
-          <textarea
+      <Segmented
+        label="Cómo agregar"
+        value={mode}
+        onChange={setMode}
+        options={[
+          { id: "search", label: "Buscar por nombre" },
+          { id: "paste", label: "Pegar links" },
+        ]}
+      />
+      {mode === "search" ? (
+        <section className="col view-in" style={{ gap: 10 }} key="search">
+          <input
             className="field"
-            rows={7}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={"https://www.youtube.com/watch?v=…\nhttps://youtu.be/…"}
-            aria-label="Links de YouTube"
+            type="search"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Canción y artista, por ejemplo «Bolero Falaz Aterciopelados»"
+            aria-label="Buscar en YouTube"
+            autoFocus
           />
-        </label>
-        <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
-          <button type="button" className="btn btn-primary" onClick={add} disabled={!links || sending}>
-            {sending ? "Agregando…" : links ? `Agregar ${links} ${links === 1 ? "canción" : "canciones"}` : "Agregar canciones"}
-          </button>
           <span className="muted" style={{ fontSize: 14 }}>
-            La voz se separa de una en una (~1 min cada una) mientras se bajan las siguientes. Si alguien canta, espera. Puedes cerrar esta
-            pantalla: sigue en la compu.
+            Solo salen canciones (sin karaokes, tutoriales ni videos largos). Toca la miniatura para escuchar un pedazo. Las que ya tienes
+            no se vuelven a bajar.
           </span>
-        </div>
-        {msg && <span className={msg.err ? "err-text" : "ok-text"}>{msg.text}</span>}
-      </section>
+          <YoutubeResults
+            search={yt}
+            action={(r) =>
+              r.inLibrary ? (
+                <span className="tag ok-tag">Ya la tienes</span>
+              ) : queued.has(r.id) || inList.has(r.id) ? (
+                <span className="tag">En la lista</span>
+              ) : (
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => void addOne(r)}>
+                  Agregar
+                </button>
+              )
+            }
+          />
+        </section>
+      ) : (
+        <section className="col view-in" style={{ gap: 8 }} key="paste">
+          <label className="col" style={{ gap: 6 }}>
+            <b>Pega los links de YouTube, uno por línea</b>
+            <textarea
+              className="field"
+              rows={7}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder={"https://www.youtube.com/watch?v=…\nhttps://youtu.be/…"}
+              aria-label="Links de YouTube"
+            />
+          </label>
+          <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-primary" onClick={add} disabled={!links || sending}>
+              {sending ? "Agregando…" : links ? `Agregar ${links} ${links === 1 ? "canción" : "canciones"}` : "Agregar canciones"}
+            </button>
+            <span className="muted" style={{ fontSize: 14 }}>
+              La voz se separa de una en una (~1 min cada una) mientras se bajan las siguientes. Si alguien canta, espera. Puedes cerrar
+              esta pantalla: sigue en la compu.
+            </span>
+          </div>
+        </section>
+      )}
+      {msg && <span className={msg.err ? "err-text" : "ok-text"}>{msg.text}</span>}
 
       {items.length > 0 && (
         <section className="col" style={{ gap: 8 }}>

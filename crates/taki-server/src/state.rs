@@ -48,6 +48,7 @@ pub struct AppState {
     pub reviews: crate::review::Reviews,
     /// Lo demás que corre en segundo plano (para la burbuja de actividad).
     pub activity: crate::activity::Activity,
+    pub youtube: crate::youtube::YoutubeCache,
 }
 
 pub fn now_ms() -> u64 {
@@ -81,6 +82,7 @@ impl AppState {
             imports: crate::import::Imports::load(library.clone()),
             reviews: Default::default(),
             activity: Default::default(),
+            youtube: Default::default(),
             jobs: Default::default(),
             cfg,
             room: Mutex::new(Room::new(code)),
