@@ -2,9 +2,15 @@
 //! canciones»). Se pegan los links y se preparan de una en una, igual que las
 //! de la cola (audio, letra, voz separada, letra revisada con la voz), con una
 //! pausa entre cada una para no saturar YouTube.
+//!
+//! La separación con IA va de una en una (comparte la GPU y pide 4–5 GB), pero
+//! mientras tanto se bajan las siguientes. Antes de cada canción se hace un
+//! «censo» de la compu (`census`): si alguien canta o falta memoria, espera.
 
+use crate::census::{self, Wait};
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -37,6 +43,10 @@ pub struct Imports {
     running: AtomicBool,
     /// La que se está preparando, para cortarla al detener.
     current: Mutex<Option<tokio::task::AbortHandle>>,
+    /// Las que se están bajando por adelantado (por id del video).
+    ahead: Mutex<HashMap<String, tokio::task::AbortHandle>>,
+    /// Por qué está esperando ahora (alguien canta, la compu está apretada).
+    pub waiting_for: Mutex<Option<Wait>>,
     /// Donde se guarda la lista: si Taki se cierra a mitad de una carga, al
     /// volver sigue desde donde iba. `None` en las pruebas.
     library: Option<Arc<Library>>,
@@ -238,7 +248,76 @@ pub fn stop(st: &Arc<AppState>) -> usize {
     if let Some(h) = st.imports.current.lock().unwrap().take() {
         h.abort();
     }
+    for (_, h) in st.imports.ahead.lock().unwrap().drain() {
+        h.abort();
+    }
+    st.pipeline.clear_prefetch();
     n
+}
+
+/// Baja por adelantado las siguientes que esperan (cuántas, según el censo).
+fn refill_ahead(st: &Arc<AppState>, c: &census::Census) {
+    let want = census::ahead(c, st.someone_singing());
+    let next: Vec<String> = {
+        let items = st.imports.items.lock().unwrap();
+        items.iter().filter(|i| i.state == "waiting").filter_map(|i| i.id.clone()).take(want).collect()
+    };
+    let mut ahead = st.imports.ahead.lock().unwrap();
+    for id in next {
+        if ahead.contains_key(&id) {
+            continue;
+        }
+        let task = tokio::spawn({
+            let st = st.clone();
+            let id = id.clone();
+            async move {
+                if let Err(e) = st.pipeline.prefetch(&id).await {
+                    // No pasa nada: se baja normal cuando le toque.
+                    tracing::warn!(video = %id, error = %format!("{e:#}"), "carga: no se pudo bajar por adelantado");
+                }
+            }
+        });
+        ahead.insert(id, task.abort_handle());
+    }
+}
+
+/// Espera a que la compu esté libre para el paso pesado. Mientras alguien
+/// canta, espera lo que haga falta; si solo está apretada, a lo mucho
+/// `BUSY_MAX` (después sigue, más lento, pero no se queda parada). Devuelve
+/// `false` si mientras tanto se detuvo la carga.
+async fn wait_for_room(st: &Arc<AppState>, id: &str) -> bool {
+    let started = std::time::Instant::now();
+    let mut said: Option<Wait> = None;
+    loop {
+        let still = st.imports.items.lock().unwrap().iter().any(|i| i.id.as_deref() == Some(id) && i.state == "working");
+        if !still {
+            *st.imports.waiting_for.lock().unwrap() = None;
+            return false;
+        }
+        // En modo demo no hay IA que cuide: no se espera.
+        if st.cfg.demo {
+            return true;
+        }
+        let c = census::now();
+        let wait = census::heavy(&c, st.someone_singing()).filter(|w| *w == Wait::Singing || started.elapsed() < census::BUSY_MAX);
+        if wait != said {
+            match wait {
+                Some(w) => tracing::info!(
+                    video = %id, reason = w.as_str(), free_mb = c.avail_mb, swap_pct = c.swap_pct, load = c.load,
+                    "carga: en pausa hasta que la compu esté libre"
+                ),
+                None if said.is_some() => tracing::info!(video = %id, free_mb = c.avail_mb, "carga: sigue"),
+                None => {}
+            }
+            said = wait;
+        }
+        *st.imports.waiting_for.lock().unwrap() = wait;
+        if wait.is_none() {
+            return true;
+        }
+        refill_ahead(st, &c);
+        tokio::time::sleep(census::RECHECK).await;
+    }
 }
 
 /// Arranca el trabajador si no está corriendo.
@@ -264,6 +343,18 @@ pub fn spawn(st: &Arc<AppState>) {
             if done > 0 {
                 tokio::time::sleep(PAUSE).await;
             }
+            // Mientras esta se prepara, se bajan las siguientes.
+            refill_ahead(&st, &census::now());
+            if !wait_for_room(&st, &id).await {
+                continue;
+            }
+            // Si se estaba bajando por adelantado, se espera a que termine.
+            let pre = st.imports.ahead.lock().unwrap().remove(&id);
+            if let Some(h) = pre {
+                while !h.is_finished() {
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                }
+            }
             // En su propia tarea, para poder cortarla al detener.
             let task = tokio::spawn({
                 let st = st.clone();
@@ -275,6 +366,11 @@ pub fn spawn(st: &Arc<AppState>) {
             st.imports.current.lock().unwrap().take();
             done += 1;
         }
+        for (_, h) in st.imports.ahead.lock().unwrap().drain() {
+            h.abort();
+        }
+        st.pipeline.clear_prefetch();
+        *st.imports.waiting_for.lock().unwrap() = None;
         st.imports.running.store(false, Ordering::SeqCst);
         tracing::info!(songs = done, "carga de canciones terminada");
         // Lo que falte de voz separada y voces, en segundo plano.

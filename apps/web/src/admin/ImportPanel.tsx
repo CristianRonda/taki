@@ -41,14 +41,16 @@ export function ImportPanel({ onChange }: { onChange: () => void }) {
   const [text, setText] = useState("");
   const [items, setItems] = useState<Item[]>([]);
   const [running, setRunning] = useState(false);
+  const [waitingFor, setWaitingFor] = useState<WaitingFor>(null);
   const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
   const [sending, setSending] = useState(false);
 
   const load = () =>
-    getJson<{ items: Item[]; running: boolean }>("/api/admin/import")
+    getJson<{ items: Item[]; running: boolean; waitingFor?: WaitingFor }>("/api/admin/import")
       .then((r) => {
         setItems(r.items);
         setRunning(r.running);
+        setWaitingFor(r.waitingFor ?? null);
       })
       .catch(() => {});
   useEffect(() => {
@@ -129,7 +131,8 @@ export function ImportPanel({ onChange }: { onChange: () => void }) {
             {sending ? "Agregando…" : links ? `Agregar ${links} ${links === 1 ? "canción" : "canciones"}` : "Agregar canciones"}
           </button>
           <span className="muted" style={{ fontSize: 14 }}>
-            Se preparan de una en una (~1–2 min cada una). Puedes cerrar esta pantalla: sigue en la compu.
+            La voz se separa de una en una (~1 min cada una) mientras se bajan las siguientes. Si alguien canta, espera. Puedes cerrar esta
+            pantalla: sigue en la compu.
           </span>
         </div>
         {msg && <span className={msg.err ? "err-text" : "ok-text"}>{msg.text}</span>}
@@ -137,7 +140,7 @@ export function ImportPanel({ onChange }: { onChange: () => void }) {
 
       {items.length > 0 && (
         <section className="col" style={{ gap: 8 }}>
-          <Progress items={items} running={running} onStop={stop} onResume={resume} />
+          <Progress items={items} running={running} waitingFor={waitingFor} onStop={stop} onResume={resume} />
           <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
             <span className="muted grow" style={{ fontSize: 14 }}>
               {count("ready")} listas · {count("exists")} ya estaban · {count("failed")} con problemas
@@ -169,8 +172,27 @@ export function ImportPanel({ onChange }: { onChange: () => void }) {
   );
 }
 
+/** Por qué la carga está en pausa (el servidor mira la compu antes de cada canción). */
+type WaitingFor = "singing" | "busy" | null;
+const WAITING: Record<"singing" | "busy", string> = {
+  singing: "En pausa mientras alguien canta, para que no se trabe. Las siguientes ya se van bajando.",
+  busy: "Esperando que la compu se desocupe un poco (le falta memoria). Sigue sola en unos minutos.",
+};
+
 /** Cuántas van, cuánto falta y los botones para detener o seguir. */
-function Progress({ items, running, onStop, onResume }: { items: Item[]; running: boolean; onStop: () => void; onResume: () => void }) {
+function Progress({
+  items,
+  running,
+  waitingFor,
+  onStop,
+  onResume,
+}: {
+  items: Item[];
+  running: boolean;
+  waitingFor: WaitingFor;
+  onStop: () => void;
+  onResume: () => void;
+}) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!running) return;
@@ -213,7 +235,12 @@ function Progress({ items, running, onStop, onResume }: { items: Item[]; running
       <div className="bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Avance de la carga">
         <span style={{ width: `${pct}%` }} />
       </div>
-      {working && (
+      {working && waitingFor && (
+        <span className="muted" style={{ fontSize: 13 }} data-testid="import-waiting">
+          {WAITING[waitingFor]}
+        </span>
+      )}
+      {working && !waitingFor && (
         <span className="faint ellipsis" style={{ fontSize: 13 }}>
           Ahora: {working.title ?? working.url}
         </span>

@@ -453,7 +453,8 @@ async fn import_add(State(st): St, Json(b): Json<ImportBody>) -> Response {
 
 async fn import_status(State(st): St) -> Response {
     let items = st.imports.items.lock().unwrap().clone();
-    Json(json!({ "items": items, "running": st.imports.running() })).into_response()
+    let waiting_for = st.imports.waiting_for.lock().unwrap().map(|w| w.as_str());
+    Json(json!({ "items": items, "running": st.imports.running(), "waitingFor": waiting_for })).into_response()
 }
 
 async fn import_clear(State(st): St) -> Response {

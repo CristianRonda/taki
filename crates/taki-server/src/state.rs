@@ -63,6 +63,8 @@ impl AppState {
             Arc::new(YoutubeSource::new(cfg.paths.clone(), http.clone()))
         };
         let pipeline = Arc::new(Pipeline { library: library.clone(), source, songs_dir: cfg.songs_dir() });
+        // Lo que quedó bajado por adelantado de una carga anterior se vuelve a bajar.
+        pipeline.clear_prefetch();
         let code = std::env::var("TAKI_ROOM_CODE").unwrap_or_else(|_| taki_core::room::random_code());
         tracing::info!(code, songs = library.count_songs().unwrap_or(0), "sala creada");
         let (tx, _) = broadcast::channel(256);
@@ -272,6 +274,12 @@ impl AppState {
         });
     }
 
+    /// ¿Alguien está cantando ahora? (bloquea la sala solo aquí).
+    pub fn someone_singing(&self) -> bool {
+        let room = self.room();
+        matches!(room.phase(), taki_core::Phase::Playing { .. })
+    }
+
     pub fn spawn_separate_library(self: &Arc<Self>) {
         // Una sola tanda a la vez (al arrancar y después de instalar desde el Doctor).
         static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -304,6 +312,10 @@ impl AppState {
                 return;
             };
             let id = s.song.id.clone();
+            // La IA pide la misma compu que está sonando: espera a que nadie cante.
+            while self.someone_singing() {
+                tokio::time::sleep(crate::census::RECHECK).await;
+            }
             match self.pipeline.separate_existing(&s).await {
                 Ok(Some(instr)) => {
                     if let Err(e) = self.library.set_instrumental(&id, &instr) {

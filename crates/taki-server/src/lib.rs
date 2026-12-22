@@ -12,6 +12,7 @@
 
 mod admin;
 mod api;
+mod census;
 mod import;
 mod jobs;
 mod state;

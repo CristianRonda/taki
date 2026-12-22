@@ -412,6 +412,59 @@ fn to_song(m: &Meta, lyrics: Option<&Lyrics>, instrumental: bool) -> Song {
 }
 
 impl Pipeline {
+    /// Carpeta de las que se bajaron por adelantado (`songs/prefetch`).
+    pub fn prefetch_dir(&self) -> PathBuf {
+        self.songs_dir.join("prefetch")
+    }
+
+    /// Baja el audio de una canción que viene después en la carga, mientras la
+    /// IA separa la actual: bajar solo usa internet, casi nada de compu. Se baja
+    /// a una carpeta propia y se mueve al terminar, así una descarga cortada
+    /// nunca se confunde con una completa.
+    pub async fn prefetch(&self, id: &str) -> anyhow::Result<()> {
+        if self.library.song(id)?.is_some() || self.prefetched(id).is_some() {
+            return Ok(());
+        }
+        let t = Instant::now();
+        let tmp = self.prefetch_dir().join(format!("{id}.bajando"));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp)?;
+        let file = self.source.download(id, &tmp, &|_| {}).await?;
+        let name = file.file_name().ok_or_else(|| anyhow::anyhow!("descarga sin nombre de archivo"))?;
+        std::fs::rename(&file, self.prefetch_dir().join(name))?;
+        let _ = std::fs::remove_dir_all(&tmp);
+        tracing::info!(id, ms = t.elapsed().as_millis() as u64, "audio bajado por adelantado");
+        Ok(())
+    }
+
+    /// El audio ya bajado por adelantado, si está.
+    fn prefetched(&self, id: &str) -> Option<PathBuf> {
+        let prefix = format!("{id}.");
+        std::fs::read_dir(self.prefetch_dir())
+            .ok()?
+            .flatten()
+            .map(|e| e.path())
+            .find(|p| p.is_file() && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(&prefix)))
+    }
+
+    /// Mueve el audio bajado por adelantado a la carpeta de canciones.
+    fn take_prefetched(&self, id: &str) -> Option<PathBuf> {
+        let from = self.prefetched(id)?;
+        let to = self.songs_dir.join(from.file_name()?);
+        match std::fs::rename(&from, &to) {
+            Ok(()) => Some(to),
+            Err(e) => {
+                tracing::warn!(id, error = %e, "no se pudo usar el audio bajado por adelantado; lo bajo otra vez");
+                None
+            }
+        }
+    }
+
+    /// Borra lo que quedó bajado por adelantado (al arrancar o al detener la carga).
+    pub fn clear_prefetch(&self) {
+        let _ = std::fs::remove_dir_all(self.prefetch_dir());
+    }
+
     /// Datos rápidos para mostrar la canción en la cola mientras se prepara.
     pub async fn lookup(&self, id: &str) -> anyhow::Result<(Song, bool)> {
         if let Some(s) = self.library.song(id)? {
@@ -465,6 +518,7 @@ impl Pipeline {
         let on_pct = |p: u8| on(Progress { stage: PrepStage::Download, pct: p });
         // Entró con datos rápidos (sin duración): los completos llegan junto con la descarga.
         let quick = meta.duration_s == 0;
+        let ready = self.take_prefetched(&meta.id);
         let (full, audio) = tokio::join!(
             async {
                 if quick {
@@ -473,7 +527,16 @@ impl Pipeline {
                     None
                 }
             },
-            self.source.download(&meta.id, &self.songs_dir, &on_pct)
+            async {
+                match ready {
+                    Some(p) => {
+                        tracing::info!(id = %meta.id, "uso el audio bajado por adelantado");
+                        on_pct(100);
+                        Ok(p)
+                    }
+                    None => self.source.download(&meta.id, &self.songs_dir, &on_pct).await,
+                }
+            }
         );
         let audio = audio?;
         match full {
@@ -952,6 +1015,28 @@ impl Pipeline {
 mod tests {
     use super::*;
     use std::sync::Mutex;
+
+    #[tokio::test]
+    async fn prefetched_audio_is_used_instead_of_downloading_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = Pipeline {
+            library: Arc::new(Library::in_memory().unwrap()),
+            source: Arc::new(DemoSource { delay_ms: 0 }),
+            songs_dir: dir.path().into(),
+        };
+        p.prefetch("dQw4w9WgXcQ").await.unwrap();
+        let ready = p.prefetched("dQw4w9WgXcQ").expect("quedó bajada");
+        assert!(!p.prefetch_dir().join("dQw4w9WgXcQ.bajando").exists(), "la carpeta temporal se borra");
+        let (song, _) = p.lookup("dQw4w9WgXcQ").await.unwrap();
+        let s = p.prepare(&song, |_| {}).await.unwrap();
+        assert_eq!(s.audio, dir.path().join(ready.file_name().unwrap()), "se movió a la carpeta de canciones");
+        assert!(p.prefetched("dQw4w9WgXcQ").is_none());
+        // Ya en la biblioteca: no se vuelve a bajar.
+        p.prefetch("dQw4w9WgXcQ").await.unwrap();
+        assert!(p.prefetched("dQw4w9WgXcQ").is_none());
+        p.clear_prefetch();
+        assert!(!p.prefetch_dir().exists());
+    }
 
     #[tokio::test]
     async fn demo_pipeline_end_to_end_and_cache() {

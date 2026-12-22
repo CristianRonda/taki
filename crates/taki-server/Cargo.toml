@@ -33,6 +33,7 @@ axum-server = { version = "0.7", features = ["tls-rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 tempfile = "3"
 tokio-util = { version = "0.7.20", features = ["io"] }
+sysinfo = "0.33"
 
 [dev-dependencies]
 tokio-tungstenite = "0.26"
