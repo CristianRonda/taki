@@ -79,7 +79,13 @@ function TvRoom() {
   return (
     <>
       <ConnBadge state={t.state} />
-      {screen}
+      {/* Cada pantalla entra con un fundido (sin cortes de golpe entre fases). */}
+      <div
+        key={!room.open ? "home" : p.phase === "playing" || p.phase === "upNext" ? `${p.phase}-${p.itemId}` : p.phase}
+        className="tv-scene"
+      >
+        {screen}
+      </div>
       <Toast msg={t.lastError} kind="err" />
       {/* Al cantar, el pie de la pantalla ya está lleno (avance y reacciones). */}
       {/* Lo que corre en segundo plano: solo con la sala tranquila, no en la noche. */}

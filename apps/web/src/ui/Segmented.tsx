@@ -11,7 +11,9 @@ export function Segmented<T extends string>({
   options,
   onChange,
   label,
+  className = "",
 }: {
+  className?: string;
   value: T;
   options: readonly Segment<T>[];
   onChange: (id: T) => void;
@@ -42,7 +44,7 @@ export function Segmented<T extends string>({
   };
 
   return (
-    <div className="segmented" role="tablist" aria-label={label} ref={track} onKeyDown={onKey}>
+    <div className={`segmented ${className}`} role="tablist" aria-label={label} ref={track} onKeyDown={onKey}>
       {thumb && <span className="segmented-thumb" style={{ transform: `translateX(${thumb.x}px)`, width: thumb.w }} aria-hidden="true" />}
       {options.map((o) => (
         <button

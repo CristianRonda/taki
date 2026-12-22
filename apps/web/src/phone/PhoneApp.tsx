@@ -1,4 +1,5 @@
 import type { QueueItem, ReactionKind, RoomView, Song } from "@taki/protocol";
+import { Segmented } from "../ui/Segmented";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useKeepAwake } from "../lib/awake";
 import { useFreshBuild } from "../lib/fresh";
@@ -183,38 +184,38 @@ function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
             </div>
           )}
 
-          <nav className="tabs" role="tablist">
-            <button role="tab" aria-selected={tab === "add"} onClick={() => setTab("add")}>
-              Agregar
-            </button>
-            <button role="tab" aria-selected={tab === "queue"} onClick={() => setTab("queue")}>
-              Cola ({room.queue.length})
-            </button>
-            {isHost && (
-              <button role="tab" aria-selected={tab === "host"} onClick={() => setTab("host")}>
-                Anfitrión
+          <Segmented
+            className="block tabs-seg"
+            label="Secciones"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { id: "add" as Tab, label: "Agregar" },
+              { id: "queue" as Tab, label: "Cola", badge: room.queue.length },
+              ...(isHost ? [{ id: "host" as Tab, label: "Anfitrión" }] : []),
+            ]}
+          />
+
+          <div key={tab} className="view-in col" style={{ gap: "inherit" }}>
+            {tab === "add" && <AddSong room={room} meId={meId} send={send} info={t.info} />}
+            {tab === "queue" && <Queue room={room} meId={meId} isHost={isHost} send={send} />}
+            {tab === "queue" && host && !leaderless && !isHost && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                disabled={Date.now() - asked < 30_000}
+                onClick={() => {
+                  send({ type: "askHost" });
+                  setAsked(Date.now());
+                  setToast({ message: `Le pediste el control a ${host.name}`, at: Date.now() });
+                }}
+                data-testid="ask-host"
+              >
+                ¿Quieres mandar tú? Pedirle el control a {host.name}
               </button>
             )}
-          </nav>
-
-          {tab === "add" && <AddSong room={room} meId={meId} send={send} info={t.info} />}
-          {tab === "queue" && <Queue room={room} meId={meId} isHost={isHost} send={send} />}
-          {tab === "queue" && host && !leaderless && !isHost && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              disabled={Date.now() - asked < 30_000}
-              onClick={() => {
-                send({ type: "askHost" });
-                setAsked(Date.now());
-                setToast({ message: `Le pediste el control a ${host.name}`, at: Date.now() });
-              }}
-              data-testid="ask-host"
-            >
-              ¿Quieres mandar tú? Pedirle el control a {host.name}
-            </button>
-          )}
-          {tab === "host" && isHost && <HostMenu t={t} room={room} meId={meId} send={send} onSetup={() => setSetup(true)} />}
+            {tab === "host" && isHost && <HostMenu t={t} room={room} meId={meId} send={send} onSetup={() => setSetup(true)} />}
+          </div>
         </>
       )}
 

@@ -69,6 +69,17 @@
   background: var(--danger);
   color: var(--on-brand);
 }
+/* Ocupa todo el ancho (celular): opciones iguales. */
+.segmented.block {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+.segmented.block button {
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 10px;
+}
 @media (prefers-reduced-motion: reduce) {
   .segmented-thumb {
     transition: none;

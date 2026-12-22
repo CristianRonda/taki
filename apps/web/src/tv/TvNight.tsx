@@ -1,5 +1,6 @@
 // Pantallas de la TV después de cantar: resultados, revelación de votos,
 // Los Premios de la noche y Los premios de la tribuna.
+import { Segmented } from "../ui/Segmented";
 import type { Phase, RevealView, RoomView } from "@taki/protocol";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { getJson } from "../lib/api";
@@ -174,20 +175,17 @@ export function TvResults({
         </section>
         <section className="tv-panel rank">
           <h2 style={{ margin: 0, fontSize: 28 }}>Ranking de la noche</h2>
-          <div className="seg" role="tablist">
-            {(
-              [
-                ["general", "General"],
-                ["voice", "Mejor voz"],
-                ["public", "Público"],
-              ] as [Tab, string][]
-            ).map(([id, l]) => (
-              <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
-                {l}
-              </button>
-            ))}
-          </div>
-          <ol className="rank-list" data-testid="ranking">
+          <Segmented
+            label="Ranking"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { id: "general" as Tab, label: "General" },
+              { id: "voice" as Tab, label: "Mejor voz" },
+              { id: "public" as Tab, label: "Público" },
+            ]}
+          />
+          <ol key={tab} className="rank-list rank-in" data-testid="ranking">
             {rows.map((r, i) => {
               const p = playerOf(room, r.player);
               const was = before.findIndex((b) => b.player === r.player);

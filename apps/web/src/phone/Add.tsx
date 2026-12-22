@@ -1,9 +1,10 @@
 // Agregar canciones: link de YouTube (solo o a dúo), buscar en la biblioteca
 // por artista, canción o género, y la hoja de «¡Esta ya la tenemos!».
 import type { RoomView, ServerInfo, Song } from "@taki/protocol";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { getJson } from "../lib/api";
+import { ListSkeleton, SkeletonItems } from "../ui/Skeleton";
 import { togglePreview, usePreview } from "../lib/preview";
 import { THEMES, themeOf } from "../lib/genre";
 import { fmtPoints } from "../lib/night";
@@ -26,26 +27,50 @@ export function AddSong({ room, meId, send, info }: { room: RoomView; meId: stri
   const [artist, setArtist] = useState<string | null>(null);
   const [genre, setGenre] = useState<string | null | undefined>(undefined);
   const [songs, setSongs] = useState<Listed[]>([]);
-  const [genres, setGenres] = useState<GenreCount[]>([]);
+  const [genres, setGenres] = useState<GenreCount[] | null>(null);
   const others = room.players.filter((p) => p.id !== meId && p.connected);
 
   // De a PAGE_SIZE, con «Anterior / Siguiente» (antes «Ver más» alargaba la lista sin fin).
   const [page, setPage] = useState(1);
   const [more, setMore] = useState(false);
+  // Mientras llega la lista: la de antes se atenúa; si tarda, un esqueleto.
+  const [loading, setLoading] = useState(true);
+  const [slow, setSlow] = useState(false);
+  const [loadN, setLoadN] = useState(0);
+  const slowT = useRef<number | undefined>(undefined);
+  const busy = () => {
+    setLoading(true);
+    clearTimeout(slowT.current);
+    slowT.current = window.setTimeout(() => setSlow(true), 250);
+  };
+  const ready = () => {
+    clearTimeout(slowT.current);
+    setLoading(false);
+    setSlow(false);
+    setLoadN((n) => n + 1);
+  };
   const listUrl = (p: number) =>
     genre !== undefined
       ? `/api/library/genre?g=${encodeURIComponent(genre ?? "")}&page=${p}&size=${PAGE_SIZE}`
       : `/api/library/search?q=${encodeURIComponent(artist ?? q)}&page=${p}&size=${PAGE_SIZE}`;
-  const load = (p: number) =>
-    getJson<{ songs: Listed[]; more: boolean }>(listUrl(p))
+  const load = (p: number) => {
+    busy();
+    return getJson<{ songs: Listed[]; more: boolean }>(listUrl(p))
       .then((r) => {
         setSongs(r.songs);
         setMore(r.more);
         setPage(p);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(ready);
+  };
+  const lastQ = useRef(q);
   useEffect(() => {
-    const t = setTimeout(() => void load(1), 200);
+    // La pausa corta es solo al escribir; tocar un artista o un género va directo.
+    const typing = q !== lastQ.current;
+    lastQ.current = q;
+    busy();
+    const t = setTimeout(() => void load(1), typing ? 200 : 0);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, artist, genre]);
@@ -157,8 +182,9 @@ export function AddSong({ room, meId, send, info }: { room: RoomView; meId: stri
         </section>
       )}
 
-      {filter === "genres" && genre === undefined && (
-        <div className="genre-tiles">
+      {filter === "genres" && genre === undefined && !genres && <ListSkeleton kind="tiles" n={6} />}
+      {filter === "genres" && genre === undefined && genres && (
+        <div className="genre-tiles view-in">
           {genres.map((g) => {
             const th = themeOf(g.genre);
             return (
@@ -199,43 +225,47 @@ export function AddSong({ room, meId, send, info }: { room: RoomView; meId: stri
             <h2 className="eyebrow muted find-h grow">Canciones</h2>
             {others.length > 0 && <SoloDuo room={room} others={others} partner={partner} setPartner={setPartner} compact />}
           </div>
-          <ul className="song-list glass" aria-label="Canciones">
-            {songs.length === 0 && <li className="muted empty">{q ? "No hay resultados." : "Todavía no hay canciones bajadas."}</li>}
-            {songs.map((s) => (
-              <li className="row" key={s.id}>
-                <PreviewButton s={s} />
-                <div className="grow" style={{ minWidth: 0 }}>
-                  <div className="ellipsis t">
-                    <Hit text={s.title} q={q} />
+          <ul key={loading && slow ? "sk" : loadN} className={`song-list glass view-in${loading ? " stale" : ""}`} aria-label="Canciones">
+            {loading && slow && <SkeletonItems n={Math.min(Math.max(songs.length, 4), PAGE_SIZE)} />}
+            {!loading && songs.length === 0 && (
+              <li className="muted empty">{q ? "No hay resultados." : "Todavía no hay canciones bajadas."}</li>
+            )}
+            {!(loading && slow) &&
+              songs.map((s) => (
+                <li className="row" key={s.id}>
+                  <PreviewButton s={s} />
+                  <div className="grow" style={{ minWidth: 0 }}>
+                    <div className="ellipsis t">
+                      <Hit text={s.title} q={q} />
+                    </div>
+                    <div className="muted ellipsis" style={{ fontSize: 13 }}>
+                      {s.artist} · {fmtTime(s.durationS)}
+                      {queued.has(s.id)
+                        ? " · en la cola"
+                        : s.bestScore && s.bestBy
+                          ? ` · récord ${fmtPoints(s.bestScore)} (${s.bestBy})`
+                          : s.plays
+                            ? ` · cantada ${s.plays} ${s.plays === 1 ? "vez" : "veces"}`
+                            : ""}
+                      {s.syncedLyrics ? "" : " · sin letra sincronizada"}
+                    </div>
                   </div>
-                  <div className="muted ellipsis" style={{ fontSize: 13 }}>
-                    {s.artist} · {fmtTime(s.durationS)}
-                    {queued.has(s.id)
-                      ? " · en la cola"
-                      : s.bestScore && s.bestBy
-                        ? ` · récord ${fmtPoints(s.bestScore)} (${s.bestBy})`
-                        : s.plays
-                          ? ` · cantada ${s.plays} ${s.plays === 1 ? "vez" : "veces"}`
-                          : ""}
-                    {s.syncedLyrics ? "" : " · sin letra sincronizada"}
-                  </div>
-                </div>
-                <button type="button" className="add-round" aria-label={`Agregar ${s.title} a la cola`} onClick={() => add(s)}>
-                  <svg
-                    aria-hidden="true"
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.6"
-                    strokeLinecap="round"
-                  >
-                    <path d="M12 5v14M5 12h14" />
-                  </svg>
-                </button>
-              </li>
-            ))}
+                  <button type="button" className="add-round" aria-label={`Agregar ${s.title} a la cola`} onClick={() => add(s)}>
+                    <svg
+                      aria-hidden="true"
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.6"
+                      strokeLinecap="round"
+                    >
+                      <path d="M12 5v14M5 12h14" />
+                    </svg>
+                  </button>
+                </li>
+              ))}
           </ul>
           {(page > 1 || more) && (
             <nav className="pager" aria-label="Páginas">

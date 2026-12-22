@@ -1,3 +1,22 @@
+/* Cambio de pantalla: solo opacidad (un transform movería lo que es fixed). */
+.tv-scene {
+  animation: tv-scene-in 0.5s ease;
+}
+@keyframes tv-scene-in {
+  from {
+    opacity: 0;
+  }
+}
+.rank-in {
+  animation: tv-scene-in 0.35s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rank-in,
+  .tv-scene {
+    animation: none;
+  }
+}
+
 .tv {
   min-height: 100vh;
   padding: var(--space-10);
@@ -1027,6 +1046,9 @@ kbd {
 .next-up .countdown b {
   position: absolute;
   font: 700 24px var(--font-display);
+}
+.rank .segmented {
+  align-self: flex-start;
 }
 .rank {
   gap: 14px;

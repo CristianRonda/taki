@@ -1,6 +1,6 @@
 /* Esqueletos (Skeleton.tsx) y entrada suave de las vistas. Colores de tokens. */
 .view-in {
-  animation: view-in 0.24s ease both;
+  animation: view-in 0.24s ease;
   transition: opacity 0.18s ease;
 }
 /* Mientras llega la vista nueva, la de antes se atenúa (no se queda igual). */
@@ -16,12 +16,12 @@
 }
 
 .skeleton-list {
-  animation: view-in 0.2s ease both;
+  animation: view-in 0.2s ease;
 }
 .skeleton-list.cards,
 .skeleton-list.tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(var(--sk-min, 200px), 1fr));
   gap: 22px;
 }
 .skeleton-list.rows {
@@ -69,6 +69,17 @@
 }
 .sk-line {
   height: 12px;
+}
+/* Filas dentro de una lista que ya tiene su marco (celular). */
+.sk-li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sk-li .sk-cover {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
 }
 @keyframes sk-shine {
   from {
