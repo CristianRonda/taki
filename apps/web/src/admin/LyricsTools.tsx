@@ -6,7 +6,7 @@ import { getJson } from "../lib/api";
 import { log } from "../lib/logger";
 import { useModalOpen } from "../ui/modalOpen";
 import { fmtTime } from "../ui/common";
-import { LyricsEditor } from "./LyricsEditor";
+import { openLyricsEditor } from "./editorHost";
 
 type Candidate = {
   id: number;
@@ -42,7 +42,7 @@ export function LyricsTools({
   durationS: number;
   onChange: () => void;
 }) {
-  const [mode, setMode] = useState<null | "pick" | "edit">(null);
+  const [mode, setMode] = useState<null | "pick">(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
 
@@ -79,7 +79,22 @@ export function LyricsTools({
   return (
     <div className="col" style={{ gap: 8 }} data-testid="lyrics-tools">
       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-        <button type="button" className="btn btn-sm btn-primary" onClick={() => setMode("edit")} data-testid="edit-lyrics">
+        <button
+          type="button"
+          className="btn btn-sm btn-primary"
+          onClick={() =>
+            openLyricsEditor({
+              songId,
+              title,
+              onClose: (saved) => {
+                if (!saved) return;
+                setMsg({ text: "Letra guardada ✓" });
+                onChange();
+              },
+            })
+          }
+          data-testid="edit-lyrics"
+        >
           {hasLyrics ? "Editar letra" : "Escribir la letra"}
         </button>
         {hasLyrics && (
@@ -104,19 +119,6 @@ export function LyricsTools({
             setMode(null);
             if (text) {
               setMsg({ text });
-              onChange();
-            }
-          }}
-        />
-      )}
-      {mode === "edit" && (
-        <LyricsEditor
-          songId={songId}
-          title={title}
-          onClose={(saved) => {
-            setMode(null);
-            if (saved) {
-              setMsg({ text: "Letra guardada ✓" });
               onChange();
             }
           }}

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { LyricLine } from "@taki/protocol";
 import { getJson } from "../lib/api";
 import { Icon } from "../ui/bits";
-import { LyricsEditor } from "./LyricsEditor";
+import { openLyricsEditor } from "./editorHost";
 import { PickLyricsDialog } from "./LyricsTools";
 import { log } from "../lib/logger";
 import { stopPreview } from "../lib/preview";
@@ -189,7 +189,7 @@ export function ReviewRow({
   const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
   const [done, setDone] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [dialog, setDialog] = useState<null | "edit" | "pick">(null);
+  const [dialog, setDialog] = useState<null | "pick">(null);
   const timers = useRef<number[]>([]);
   const li = useRef<HTMLLIElement>(null);
   const resolvedRef = useRef(resolved);
@@ -317,7 +317,13 @@ export function ReviewRow({
             {busy === "sincronizar" ? <span className="spin" /> : <Icon d={WAVE} size={18} />}
           </button>
         )}
-        <button type="button" className="icon-btn" data-tip="Editar letra" aria-label="Editar letra" onClick={() => setDialog("edit")}>
+        <button
+          type="button"
+          className="icon-btn"
+          data-tip="Editar letra"
+          aria-label="Editar letra"
+          onClick={() => openLyricsEditor({ songId: s.id, title: s.title, onClose: (saved) => saved && settle("Letra guardada") })}
+        >
           <Icon d={PENCIL} size={18} />
         </button>
         <button
@@ -354,9 +360,6 @@ export function ReviewRow({
       <div className={`review-player${player.on ? " open" : ""}`} aria-hidden={!player.on}>
         <div>{player.on && <ListenPanel s={s} p={player} />}</div>
       </div>
-      {dialog === "edit" && (
-        <LyricsEditor songId={s.id} title={s.title} onClose={(saved) => (setDialog(null), saved && settle("Letra guardada"))} />
-      )}
       {dialog === "pick" && (
         <PickLyricsDialog
           songId={s.id}

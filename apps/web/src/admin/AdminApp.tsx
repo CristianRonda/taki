@@ -15,6 +15,7 @@ import { ListSkeleton } from "../ui/Skeleton";
 import { Segmented } from "../ui/Segmented";
 import { ReviewRow, ReviewStatus } from "./LyricsReview";
 import { LyricsTools } from "./LyricsTools";
+import { LyricsEditorHost } from "./editorHost";
 import { VoicesEditor } from "./VoicesEditor";
 import {
   decades,
@@ -224,6 +225,8 @@ export function AdminApp() {
   return (
     <div className="admin">
       <ActivityBubble place="admin" />
+      {/* Fuera de la lista: recargarla (p. ej. al sincronizar) no cierra el editor. */}
+      <LyricsEditorHost />
       <aside className="admin-nav">
         <a href="/" aria-label="Inicio">
           <Logo size={30} />
