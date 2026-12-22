@@ -84,9 +84,21 @@ pub fn review(lines: &[LyricLine], heard: &[Heard]) -> Option<Review> {
     if lines.is_empty() {
         return None;
     }
-    if !understood(heard) {
-        return Some(Review { verdict: Verdict::Unclear, matched: 0.0, shift_ms: None, on_time: None, first_bad_ms: None });
+    let unclear = Review { verdict: Verdict::Unclear, matched: 0.0, shift_ms: None, on_time: None, first_bad_ms: None };
+    if heard.len() < MIN_HEARD {
+        return Some(unclear);
     }
+    let r = compare(&lines, heard)?;
+    // Con poca variedad puede ser Whisper repitiendo lo que se inventa… o un
+    // coro que se repite mucho. Si la letra igual aparece, vale lo que dice la
+    // comparación; si no, no se sabe (y no se acusa a la letra de estar mal).
+    if !varied(heard) && matches!(r.verdict, Verdict::Partial | Verdict::Wrong) {
+        return Some(unclear);
+    }
+    Some(r)
+}
+
+fn compare(lines: &[&LyricLine], heard: &[Heard]) -> Option<Review> {
     let mut lyric = vec![];
     let mut line_of = vec![];
     for (k, l) in lines.iter().enumerate() {
@@ -105,7 +117,7 @@ pub fn review(lines: &[LyricLine], heard: &[Heard]) -> Option<Review> {
     // Diferencia de cada línea: dónde la oyó Whisper menos dónde sale.
     let diff: Vec<Option<i64>> = crate::resync::line_starts(&pairs, &line_of, heard, lines.len())
         .into_iter()
-        .zip(&lines)
+        .zip(lines)
         .map(|(t, l)| t.map(|t| t - l.t_ms as i64))
         .collect();
     let found: Vec<(usize, i64)> = diff.iter().enumerate().filter_map(|(i, d)| d.map(|d| (i, d))).collect();
@@ -162,15 +174,13 @@ pub fn whisper_offset(lines: &[LyricLine], heard: &[Heard]) -> Option<i64> {
 
 /// Menos palabras que esto: Whisper casi no oyó nada.
 const MIN_HEARD: usize = 15;
-/// Palabras distintas sobre el total: con menos, Whisper repitió una frase que
-/// se inventa cuando la voz no es clara («Thank you», «Gracias por ver el video»).
+/// Palabras distintas sobre el total: con menos, puede que Whisper repitiera una
+/// frase que se inventa cuando la voz no es clara («Thank you», «Gracias por ver
+/// el video»)… o que el coro se repita mucho: eso lo decide la comparación.
 const MIN_VARIETY: f32 = 0.2;
 
-/// ¿Whisper entendió algo que se pueda comparar?
-pub fn understood(heard: &[Heard]) -> bool {
-    if heard.len() < MIN_HEARD {
-        return false;
-    }
+/// ¿Lo que oyó Whisper es variado, o se repite casi todo?
+fn varied(heard: &[Heard]) -> bool {
     let distinct: std::collections::HashSet<String> = heard.iter().map(|h| words(&h.word).join("")).collect();
     distinct.len() as f32 / heard.len() as f32 >= MIN_VARIETY
 }
@@ -362,6 +372,24 @@ mod tests {
         // Casi nada que comparar.
         assert_eq!(review(&lyric(), &sung(|_| 0)[..5]).unwrap().verdict, Verdict::Unclear);
         assert_eq!(review(&lyric(), &[]).unwrap().verdict, Verdict::Unclear);
+    }
+
+    #[test]
+    fn a_chorus_that_repeats_a_lot_is_still_reviewed() {
+        // Pocas palabras distintas (como un reguetón) pero la letra se oye: no es «no se entendió».
+        let chorus = ["baila baila conmigo", "baila conmigo mami", "dale dale dale", "baila baila conmigo"];
+        let lines: Vec<LyricLine> = (0..40).map(|i| LyricLine { t_ms: 5_000 + i as u64 * 3_000, text: chorus[i % 4].into() }).collect();
+        let heard: Vec<Heard> = lines
+            .iter()
+            .flat_map(|l| {
+                l.text.split_whitespace().enumerate().map(move |(k, w)| Heard {
+                    t_ms: l.t_ms + k as u64 * 300,
+                    word: w.into(),
+                    end_ms: None,
+                })
+            })
+            .collect();
+        assert_eq!(review(&lines, &heard).unwrap().verdict, Verdict::Ok);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { detailLine, progressOf, shortLine, titleOf, type Task } from "./activity";
+import { countLine, detailLine, progressOf, shortLine, titleOf, type Task } from "./activity";
 
 const task = (t: Partial<Task>): Task => ({
   kind: "review",
@@ -23,6 +23,12 @@ describe("burbuja de actividad", () => {
     expect(shortLine(task({ kind: "import", done: 1, total: 3, waiting: "singing" }))).toBe("Cargando · en pausa");
     expect(shortLine(task({ kind: "review", done: 1, total: 3, waiting: "paused" }))).toBe("Letras · en pausa");
     expect(shortLine(task({ kind: "review", done: 1, total: 3, waiting: "busy" }))).toBe("Letras · esperando");
+    // «Arreglar todas».
+    const fix = task({ kind: "fixAll", what: "shift", title: "Lo Dudo", artist: "José José", done: 2, total: 15, found: 2 });
+    expect(shortLine(fix)).toBe("Arreglos · 2 de 15");
+    expect(titleOf(fix)).toBe("Arreglando letras");
+    expect(detailLine(fix)).toBe("Corriendo «Lo Dudo» de José José");
+    expect(countLine(fix)).toBe("2 de 15 · 2 ya quedaron bien");
   });
 
   test("el avance sale de cuántas van o del porcentaje", () => {

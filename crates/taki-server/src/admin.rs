@@ -35,6 +35,7 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/songs/{id}/lyrics/shift", post(lyrics_shift))
         .route("/activity", get(activity))
         .route("/lyrics-review", get(review_status).post(review_start).delete(review_stop).patch(review_control))
+        .route("/lyrics-review/fix-all", post(review_fix_all))
         .route("/import", get(import_status).post(import_add).delete(import_clear))
         .route("/import/stop", post(import_stop))
         .route("/import/resume", post(import_resume))
@@ -758,6 +759,8 @@ async fn review_status(State(st): St) -> Response {
     let reviewed: Vec<_> = rows.iter().filter_map(|r| current(&r)).collect();
     let by_user = reviewed.iter().filter(|x| x.by == "user").count();
     let progress = st.reviews.progress.lock().unwrap().clone();
+    let fixable = crate::review::fixable(&rows).len();
+    let fixing = st.reviews.fixing.lock().unwrap().clone();
     Json(json!({
         "canReview": st.pipeline.can_hear(),
         "running": st.reviews.running(),
@@ -765,6 +768,8 @@ async fn review_status(State(st): St) -> Response {
         "pending": pending,
         "reviewed": reviewed.len(),
         "byUser": by_user,
+        "fixable": fixable,
+        "fixing": fixing,
         // Las que no tienen voz separada todavía no se pueden revisar.
         "waitingAi": rows.iter().filter(|r| r.lyric_lines > 0 && r.song.synced_lyrics && !separate::vocals_path(&r.audio).is_file()).count(),
     }))
@@ -796,6 +801,15 @@ async fn review_control(State(st): St, Json(b): Json<ReviewControl>) -> Response
         tracing::info!(ignore_busy = i, "revisión de letras: esperar a que la compu se desocupe");
     }
     review_status(State(st)).await
+}
+
+/// «Arreglar todas»: corre las corridas y sincroniza las de otra versión que
+/// tienen la letra correcta. Lo demás queda para que lo escuche alguien.
+async fn review_fix_all(State(st): St) -> Response {
+    match crate::review::spawn_fix_all(&st) {
+        Ok(_) => review_status(State(st)).await,
+        Err(e) => fail(e, "No se pudieron arreglar las letras"),
+    }
 }
 
 async fn review_stop(State(st): St) -> Response {

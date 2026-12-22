@@ -21,6 +21,16 @@ type Status = {
   reviewed: number;
   byUser: number;
   waitingAi: number;
+  /** Cuántas se pueden arreglar solas («Arreglar todas»). */
+  fixable: number;
+  /** «Arreglar todas» en marcha. */
+  fixing: {
+    total: number;
+    done: number;
+    fixed: number;
+    current: { title: string; artist: string } | null;
+    what: "shift" | "resync" | null;
+  } | null;
   progress: {
     total: number;
     done: number;
@@ -64,9 +74,11 @@ export function ReviewStatus({ onProgress }: { onProgress: () => void }) {
       .then((s) => {
         setSt(s);
         // Cada canción revisada puede sumar una fila a la lista.
-        if (s.progress.done !== done.current) {
+        // Y cada arreglo de «Arreglar todas» (al terminar también).
+        const n = s.progress.done * 1000 + (s.fixing ? s.fixing.done : -1);
+        if (n !== done.current) {
           if (done.current >= 0) onProgress();
-          done.current = s.progress.done;
+          done.current = n;
         }
       })
       .catch(() => {});
@@ -74,9 +86,10 @@ export function ReviewStatus({ onProgress }: { onProgress: () => void }) {
     void load();
   }, []);
   useEffect(() => {
-    const id = setInterval(load, st?.running ? 2000 : 15_000);
+    const busy = st?.running || !!st?.fixing;
+    const id = setInterval(load, busy ? 2000 : 15_000);
     return () => clearInterval(id);
-  }, [st?.running]);
+  }, [st?.running, !!st?.fixing]);
 
   const start = async () => {
     setError(null);
@@ -88,6 +101,16 @@ export function ReviewStatus({ onProgress }: { onProgress: () => void }) {
     }
   };
   const stop = async () => setSt(await call<Status>("/api/admin/lyrics-review", "DELETE"));
+  /** «Arreglar todas»: corre las corridas y sincroniza las de otra versión con la letra correcta. */
+  const fixAll = async () => {
+    setError(null);
+    try {
+      setSt(await call<Status>("/api/admin/lyrics-review/fix-all", "POST"));
+      log("info", "Biblioteca: arreglar todas las letras");
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
   /** Pausar / seguir, o «Seguir ya» sin esperar a que la compu se desocupe. */
   const control = async (body: { paused?: boolean; ignoreBusy?: boolean }) => {
     setError(null);
@@ -170,6 +193,27 @@ export function ReviewStatus({ onProgress }: { onProgress: () => void }) {
           <span className="muted">
             {p.done} de {p.total} · {p.found} con algo por revisar
           </span>
+        </div>
+      )}
+      {(st.fixing || st.fixable > 0) && (
+        <div className="row review-fixall" data-testid="review-fixall">
+          {st.fixing ? (
+            <span aria-live="polite">
+              Arreglando {st.fixing.done} de {st.fixing.total}
+              {st.fixing.current && ` · ${st.fixing.what === "shift" ? "corriendo" : "sincronizando"} «${st.fixing.current.title}»`}
+              {st.fixing.fixed > 0 && ` · ${st.fixing.fixed} ya quedaron bien`}
+            </span>
+          ) : (
+            <>
+              <span className="muted">
+                {st.fixable} {st.fixable === 1 ? "letra se puede arreglar sola" : "letras se pueden arreglar solas"}: las que van corridas y
+                las que tienen los tiempos de otra versión. No toca las que hiciste o marcaste tú.
+              </span>
+              <button type="button" className="btn btn-primary btn-sm" onClick={fixAll} data-testid="review-fix-all">
+                Arreglar {st.fixable === 1 ? "la" : `las ${st.fixable}`}
+              </button>
+            </>
+          )}
         </div>
       )}
       <p className="faint">

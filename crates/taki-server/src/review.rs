@@ -13,7 +13,7 @@ use crate::state::AppState;
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use taki_media::library::{AdminRow, STALE_REVIEW};
+use taki_media::library::{AdminRow, StoredReview, STALE_REVIEW};
 use taki_media::review::{self as rv, Review, Verdict};
 use taki_media::separate;
 
@@ -50,6 +50,9 @@ pub struct Current {
 #[derive(Default)]
 pub struct Reviews {
     running: AtomicBool,
+    fixing_now: AtomicBool,
+    /// «Arreglar todas»: cómo va (para la burbuja y la tarjeta).
+    pub fixing: Mutex<Option<FixAll>>,
     stop: AtomicBool,
     paused: AtomicBool,
     ignore_busy: AtomicBool,
@@ -59,6 +62,9 @@ pub struct Reviews {
 impl Reviews {
     pub fn running(&self) -> bool {
         self.running.load(Ordering::SeqCst)
+    }
+    pub fn fixing(&self) -> bool {
+        self.fixing_now.load(Ordering::SeqCst)
     }
     pub fn stop(&self) {
         self.stop.store(true, Ordering::SeqCst);
@@ -316,5 +322,186 @@ async fn wait_for_room(st: &Arc<AppState>) -> bool {
             return true;
         }
         tokio::time::sleep(census::RECHECK).await;
+    }
+}
+
+// ---------- «Arreglar todas»: los arreglos seguros, sin que nadie escuche ----------
+
+/// Con al menos esta parte de las palabras oídas, los tiempos de otra versión se
+/// pueden rehacer con el audio sin miedo: la letra es la correcta.
+pub const RESYNC_MATCHED: f32 = 0.8;
+
+/// Lo que se puede arreglar solo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AutoFix {
+    /// Toda la letra va corrida lo mismo: se corre (ms).
+    Shift(i64),
+    /// La letra es la correcta pero con los tiempos de otra versión: se sincroniza con el audio.
+    Resync,
+}
+
+impl AutoFix {
+    /// Para la burbuja (`what` de la tarea).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Shift(_) => "shift",
+            Self::Resync => "resync",
+        }
+    }
+}
+
+/// ¿Esta letra se puede arreglar sola? Solo con una revisión de Whisper que valga
+/// para la letra de hoy; nunca una que alguien escuchó o marcó, ni una letra
+/// hecha a mano o sacada del audio. Las equivocadas o que no se entendieron
+/// quedan para que las escuche alguien.
+pub fn auto_fix(review: Option<&StoredReview>, lyrics_fp: &str, lyrics_by: Option<&str>) -> Option<AutoFix> {
+    let x = review.filter(|x| x.current(lyrics_fp) && x.by == "whisper")?;
+    if matches!(lyrics_by, Some("manual" | "audio")) {
+        return None;
+    }
+    match x.review.verdict {
+        Verdict::Shifted => x.review.shift_ms.filter(|ms| *ms != 0).map(AutoFix::Shift),
+        Verdict::OtherVersion if x.review.matched >= RESYNC_MATCHED => Some(AutoFix::Resync),
+        _ => None,
+    }
+}
+
+/// Las que se pueden arreglar solas ahora.
+pub fn fixable(rows: &[AdminRow]) -> Vec<(&AdminRow, AutoFix)> {
+    rows.iter().filter_map(|r| auto_fix(r.review.as_ref(), &r.lyrics_fp, r.lyrics_by.as_deref()).map(|f| (r, f))).collect()
+}
+
+/// Cómo va «Arreglar todas».
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FixAll {
+    pub total: usize,
+    pub done: usize,
+    /// Las que quedaron bien después del arreglo (se revisan otra vez al instante).
+    pub fixed: usize,
+    pub current: Option<Current>,
+    /// Qué arreglo lleva la de ahora (`shift` · `resync`).
+    pub what: Option<&'static str>,
+}
+
+/// Arranca «Arreglar todas» en segundo plano. Devuelve cuántas va a arreglar.
+pub fn spawn_fix_all(st: &Arc<AppState>) -> anyhow::Result<usize> {
+    let rows = st.library.admin_list()?;
+    let todo: Vec<(String, AutoFix)> = fixable(&rows).into_iter().map(|(r, f)| (r.song.id.clone(), f)).collect();
+    if todo.is_empty() || st.reviews.fixing_now.swap(true, Ordering::SeqCst) {
+        return Ok(todo.len());
+    }
+    let total = todo.len();
+    *st.reviews.fixing.lock().unwrap() = Some(FixAll { total, ..Default::default() });
+    tracing::info!(songs = total, "arreglar todas: empieza");
+    let st = st.clone();
+    tokio::spawn(async move {
+        for (id, fix) in todo {
+            if st.reviews.stop.load(Ordering::SeqCst) {
+                break;
+            }
+            let ok = fix_one(&st, &id, fix).await;
+            if let Some(p) = st.reviews.fixing.lock().unwrap().as_mut() {
+                p.done += 1;
+                p.fixed += usize::from(ok);
+            }
+        }
+        let p = st.reviews.fixing.lock().unwrap().take().unwrap_or_default();
+        tracing::info!(done = p.done, fixed = p.fixed, "arreglar todas: terminada");
+        st.reviews.fixing_now.store(false, Ordering::SeqCst);
+    });
+    Ok(total)
+}
+
+/// Arregla una y la vuelve a revisar con lo que ya oyó Whisper. `true` si quedó bien.
+async fn fix_one(st: &AppState, id: &str, fix: AutoFix) -> bool {
+    let Ok(Some(s)) = st.library.song(id) else { return false };
+    if let Some(p) = st.reviews.fixing.lock().unwrap().as_mut() {
+        p.current =
+            Some(Current { id: id.into(), title: s.song.title.clone(), artist: s.song.artist.clone(), since_ms: crate::state::now_ms() });
+        p.what = Some(fix.as_str());
+    }
+    let changed = match fix {
+        AutoFix::Shift(ms) => {
+            let _ = st.lyrics_for(&s).await;
+            let now = st.library.lyrics_offset(id).ok().flatten().unwrap_or(0);
+            match st.library.set_lyrics_offset(id, now + ms) {
+                Ok(_) => {
+                    tracing::info!(id, title = %s.song.title, from_ms = now, to_ms = now + ms, "arreglar todas: letra corrida");
+                    true
+                }
+                Err(e) => {
+                    tracing::warn!(id, error = %format!("{e:#}"), "arreglar todas: no se pudo correr la letra");
+                    false
+                }
+            }
+        }
+        AutoFix::Resync => match st.pipeline.resync_lyrics(&s).await {
+            Ok(Some(o)) if o.saved => {
+                tracing::info!(id, title = %s.song.title, matched = format!("{:.0}%", o.matched * 100.0), "arreglar todas: letra sincronizada con el audio");
+                true
+            }
+            Ok(_) => {
+                tracing::info!(id, title = %s.song.title, "arreglar todas: no calzó con el audio; se queda como estaba");
+                false
+            }
+            Err(e) => {
+                tracing::warn!(id, error = %format!("{e:#}"), "arreglar todas: no se pudo sincronizar");
+                false
+            }
+        },
+    };
+    if !changed {
+        return false;
+    }
+    crate::admin::refresh_room(st, id);
+    match review_song(st, id, true).await {
+        Ok(Some(r)) => r.verdict == Verdict::Ok,
+        Ok(None) => false,
+        Err(e) => {
+            tracing::warn!(id, error = %format!("{e:#}"), "arreglar todas: no se pudo revisar otra vez");
+            false
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stored(verdict: Verdict, matched: f32, shift_ms: Option<i64>, by: &str) -> StoredReview {
+        StoredReview {
+            fp: "fp".into(),
+            review: Review { verdict, matched, shift_ms, on_time: Some(0.5), first_bad_ms: None },
+            by: by.into(),
+            at: String::new(),
+        }
+    }
+
+    #[test]
+    fn only_safe_fixes_are_automatic() {
+        let f = |r: &StoredReview, by: Option<&str>| auto_fix(Some(r), "fp", by);
+        // Corrida: se corre lo que midió Whisper.
+        assert_eq!(f(&stored(Verdict::Shifted, 0.95, Some(800), "whisper"), Some("lrclib")), Some(AutoFix::Shift(800)));
+        // Otra versión con la letra correcta: se sincroniza; con pocas palabras, no.
+        assert_eq!(f(&stored(Verdict::OtherVersion, 0.9, None, "whisper"), Some("lrclib")), Some(AutoFix::Resync));
+        assert_eq!(f(&stored(Verdict::OtherVersion, 0.7, None, "whisper"), Some("lrclib")), None);
+        // Equivocadas, parciales o que no se entendieron: para que las escuche alguien.
+        for v in [Verdict::Wrong, Verdict::Partial, Verdict::Unclear, Verdict::Ok] {
+            assert_eq!(f(&stored(v, 0.9, Some(800), "whisper"), Some("lrclib")), None);
+        }
+    }
+
+    #[test]
+    fn never_touches_what_someone_did() {
+        let r = stored(Verdict::Shifted, 0.95, Some(800), "whisper");
+        // Hecha a mano o sacada del audio.
+        assert_eq!(auto_fix(Some(&r), "fp", Some("manual")), None);
+        assert_eq!(auto_fix(Some(&r), "fp", Some("audio")), None);
+        // Alguien la escuchó y la marcó.
+        assert_eq!(auto_fix(Some(&stored(Verdict::Shifted, 0.95, Some(800), "user")), "fp", Some("lrclib")), None);
+        // La revisión es de otra letra (cambió después).
+        assert_eq!(auto_fix(Some(&r), "otra", Some("lrclib")), None);
+        assert_eq!(auto_fix(None, "fp", Some("lrclib")), None);
     }
 }

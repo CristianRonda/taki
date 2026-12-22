@@ -1324,6 +1324,18 @@ body.dragging-line * {
   margin: 4px 0 0;
   font-size: 14px;
 }
+.review-fixall {
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: nowrap;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--brand) 10%, transparent);
+  font-size: 14px;
+}
+.review-fixall .btn {
+  flex: none;
+}
 .review-run {
   display: grid;
   gap: 6px;

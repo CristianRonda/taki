@@ -4,9 +4,11 @@
 type Stage = "metadata" | "download" | "lyrics" | "instrumental" | "melody";
 type Wait = "paused" | "singing" | "busy" | "importing";
 type Fix = "fromAudio" | "resync" | "reanalyze" | "voices";
+/** Lo que hace «Arreglar todas» con cada una. */
+type AutoFix = "shift" | "resync";
 export type Task = {
-  kind: "queue" | "import" | "separate" | "review" | "export" | "package" | "fix";
-  what?: Fix | null;
+  kind: "queue" | "import" | "separate" | "review" | "fixAll" | "export" | "package" | "fix";
+  what?: Fix | AutoFix | null;
   title: string | null;
   artist: string | null;
   stage: Stage | null;
@@ -23,6 +25,7 @@ export const KIND: Record<Task["kind"], { title: string; short: string }> = {
   import: { title: "Cargando canciones", short: "Cargando" },
   separate: { title: "Quitando la voz con IA", short: "IA" },
   review: { title: "Revisando letras con Whisper", short: "Letras" },
+  fixAll: { title: "Arreglando letras", short: "Arreglos" },
   export: { title: "Armando el paquete", short: "Paquete" },
   package: { title: "Importando el paquete", short: "Paquete" },
   fix: { title: "Arreglando una canción", short: "Arreglo" },
@@ -38,7 +41,7 @@ export const FIX: Record<Fix, { title: string; short: string; doing: string }> =
 
 /** El título de una tarea (los arreglos dicen cuál). */
 export function titleOf(t: Task): string {
-  return t.kind === "fix" && t.what ? FIX[t.what].title : KIND[t.kind].title;
+  return t.kind === "fix" && t.what && t.what in FIX ? FIX[t.what as Fix].title : (KIND[t.kind]?.title ?? "Trabajando");
 }
 
 export const STAGE: Record<Stage, string> = {
@@ -65,8 +68,8 @@ export function progressOf(t: Task): number | null {
 
 /** La línea corta de la pastilla: «Letras · 12 de 107». */
 export function shortLine(t: Task): string {
-  if (t.kind === "fix") return t.what ? FIX[t.what].short : KIND.fix.short;
-  const k = KIND[t.kind].short;
+  if (t.kind === "fix") return t.what && t.what in FIX ? FIX[t.what as Fix].short : KIND.fix.short;
+  const k = KIND[t.kind]?.short ?? "Trabajando";
   if (t.waiting === "busy") return `${k} · esperando`;
   if (t.waiting) return `${k} · en pausa`;
   if (t.kind === "separate" && t.total) return `${k} · quedan ${t.total}`;
@@ -84,7 +87,9 @@ export function detailLine(t: Task): string | null {
     case "separate":
       return song ? `Separando ${song}` : null;
     case "fix":
-      return song ? `${t.what ? FIX[t.what].doing : "Arreglando"} ${song}` : null;
+      return song ? `${t.what && t.what in FIX ? FIX[t.what as Fix].doing : "Arreglando"} ${song}` : null;
+    case "fixAll":
+      return song ? `${t.what === "shift" ? "Corriendo" : "Sincronizando"} ${song}` : null;
     case "export":
     case "package":
       return t.title;
@@ -98,7 +103,7 @@ export function countLine(t: Task): string | null {
   if (t.kind === "queue") return t.total && t.total > 1 ? `${t.total} canciones` : null;
   const parts = [];
   if (t.total) parts.push(`${t.done ?? 0} de ${t.total}`);
-  if (t.found) parts.push(`${t.found} con algo por revisar`);
+  if (t.found) parts.push(t.kind === "fixAll" ? `${t.found} ya quedaron bien` : `${t.found} con algo por revisar`);
   return parts.join(" · ") || null;
 }
 

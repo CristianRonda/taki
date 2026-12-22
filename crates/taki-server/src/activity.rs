@@ -12,9 +12,9 @@ use taki_core::{ItemStatus, PrepStage};
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Task {
-    /// `queue` · `import` · `separate` · `review` · `export` · `package` · `fix`
+    /// `queue` · `import` · `separate` · `review` · `fixAll` · `export` · `package` · `fix`
     pub kind: &'static str,
-    /// Qué arreglo (solo `fix`): `fromAudio` · `resync` · `reanalyze` · `voices`.
+    /// Qué arreglo (`fix`: `fromAudio` · `resync` · `reanalyze` · `voices`; `fixAll`: `shift` · `resync`).
     pub what: Option<&'static str>,
     /// La canción (o el paquete) de ahora.
     pub title: Option<String>,
@@ -168,6 +168,21 @@ pub fn snapshot(st: &AppState) -> Vec<Task> {
             total: Some(p.total),
             found: Some(p.found),
             waiting: p.waiting_for,
+            since_ms: p.current.map(|c| c.since_ms),
+            ..Default::default()
+        });
+    }
+
+    // «Arreglar todas» las letras que se pueden arreglar solas.
+    if let Some(p) = st.reviews.fixing.lock().unwrap().clone() {
+        out.push(Task {
+            kind: "fixAll",
+            what: p.what,
+            title: p.current.as_ref().map(|c| c.title.clone()),
+            artist: p.current.as_ref().map(|c| c.artist.clone()),
+            done: Some(p.done),
+            total: Some(p.total),
+            found: Some(p.fixed),
             since_ms: p.current.map(|c| c.since_ms),
             ..Default::default()
         });
