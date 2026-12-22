@@ -33,6 +33,7 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/songs/{id}/lyrics/pick", post(pick_lyrics))
         .route("/songs/{id}/lyrics/ok", post(lyrics_ok))
         .route("/songs/{id}/lyrics/shift", post(lyrics_shift))
+        .route("/activity", get(activity))
         .route("/lyrics-review", get(review_status).post(review_start).delete(review_stop))
         .route("/import", get(import_status).post(import_add).delete(import_clear))
         .route("/import/stop", post(import_stop))
@@ -807,4 +808,9 @@ async fn lyrics_shift(State(st): St, Path(id): Path<String>, Json(b): Json<Shift
     tracing::info!(id, from_ms = now, to_ms = now + b.ms, "letra corrida desde la revisión");
     lyrics_changed(&st, &id).await;
     one(State(st), Path(id)).await
+}
+
+/// Lo que corre en segundo plano (la burbuja de actividad).
+async fn activity(State(st): St) -> Response {
+    Json(json!({ "tasks": crate::activity::snapshot(&st) })).into_response()
 }

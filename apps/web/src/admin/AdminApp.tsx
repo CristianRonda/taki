@@ -10,6 +10,7 @@ import { GenresManager } from "./GenresManager";
 import { ImportPanel } from "./ImportPanel";
 import { SharePanel } from "./SharePanel";
 import { Cover } from "./Cover";
+import { ActivityBubble } from "../ui/ActivityBubble";
 import { ReviewRow, ReviewStatus } from "./LyricsReview";
 import { LyricsTools } from "./LyricsTools";
 import { VoicesEditor } from "./VoicesEditor";
@@ -182,6 +183,7 @@ export function AdminApp() {
 
   return (
     <div className="admin">
+      <ActivityBubble place="admin" />
       <aside className="admin-nav">
         <a href="/" aria-label="Inicio">
           <Logo size={30} />

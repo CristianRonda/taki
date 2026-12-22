@@ -1,0 +1,37 @@
+import { describe, expect, test } from "bun:test";
+import { detailLine, progressOf, shortLine, type Task } from "./activity";
+
+const task = (t: Partial<Task>): Task => ({
+  kind: "review",
+  title: null,
+  artist: null,
+  stage: null,
+  pct: null,
+  done: null,
+  total: null,
+  found: null,
+  waiting: null,
+  sinceMs: null,
+  ...t,
+});
+
+describe("burbuja de actividad", () => {
+  test("cuántas van, en una línea corta", () => {
+    expect(shortLine(task({ done: 12, total: 107 }))).toBe("Letras · 12 de 107");
+    expect(shortLine(task({ kind: "separate", total: 5 }))).toBe("IA · quedan 5");
+    expect(shortLine(task({ kind: "queue", stage: "download", pct: 40 }))).toBe("Cola · bajando 40 %");
+    expect(shortLine(task({ kind: "import", done: 1, total: 3, waiting: "singing" }))).toBe("Cargando · en pausa");
+  });
+
+  test("el avance sale de cuántas van o del porcentaje", () => {
+    expect(progressOf(task({ done: 1, total: 4 }))).toBe(0.25);
+    expect(progressOf(task({ kind: "queue", pct: 60 }))).toBe(0.6);
+    expect(progressOf(task({ kind: "separate", total: 3 }))).toBeNull();
+    expect(progressOf(task({}))).toBeNull();
+  });
+
+  test("qué hace con la canción de ahora", () => {
+    expect(detailLine(task({ title: "Lo Dudo", artist: "José José" }))).toBe("Escuchando «Lo Dudo» de José José");
+    expect(detailLine(task({ kind: "import", title: "Afuera", stage: "lyrics" }))).toBe("«Afuera»: buscando la letra");
+  });
+});

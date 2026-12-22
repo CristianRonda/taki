@@ -8,6 +8,7 @@ import { CATEGORIES, MODES, modeOf, namesOf } from "../lib/night";
 import { useNow, useTaki, type Taki } from "../lib/useTaki";
 import { Avatar, GenreBackdrop, Icon } from "../ui/bits";
 import { ConnBadge, Logo, Toast } from "../ui/common";
+import { ActivityBubble } from "../ui/ActivityBubble";
 import { TvDoctor } from "./TvDoctor";
 import { TvAwards, TvReveal, TvResults, TvTribune } from "./TvNight";
 import { TvSing } from "./TvSing";
@@ -81,6 +82,8 @@ function TvRoom() {
       {screen}
       <Toast msg={t.lastError} kind="err" />
       {/* Al cantar, el pie de la pantalla ya está lleno (avance y reacciones). */}
+      {/* Lo que corre en segundo plano: solo con la sala tranquila, no en la noche. */}
+      {(!room.open || p.phase === "lobby") && <ActivityBubble place="tv" />}
       {p.phase !== "playing" && <div className="tv-keys">Espacio: pausa · S: saltar · V: vista · D: debug</div>}
     </>
   );

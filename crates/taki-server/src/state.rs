@@ -46,6 +46,8 @@ pub struct AppState {
     pub jobs: crate::jobs::Jobs,
     /// «Revisar letras» con Whisper, en segundo plano.
     pub reviews: crate::review::Reviews,
+    /// Lo demás que corre en segundo plano (para la burbuja de actividad).
+    pub activity: crate::activity::Activity,
 }
 
 pub fn now_ms() -> u64 {
@@ -78,6 +80,7 @@ impl AppState {
             loading_ref: Mutex::new(None),
             imports: crate::import::Imports::load(library.clone()),
             reviews: Default::default(),
+            activity: Default::default(),
             jobs: Default::default(),
             cfg,
             room: Mutex::new(Room::new(code)),
@@ -292,6 +295,7 @@ impl AppState {
         let st = self.clone();
         tokio::spawn(async move {
             st.separate_library().await;
+            *st.activity.separating.lock().unwrap() = None;
             RUNNING.store(false, Ordering::SeqCst);
         });
     }
@@ -305,16 +309,21 @@ impl AppState {
                 Ok(ids) => ids,
                 Err(e) => return tracing::warn!(error = %format!("{e:#}"), "no se pudo leer la biblioteca para separar voces"),
             };
-            let next = ids.into_iter().filter(|id| !failed.contains(id)).find_map(|id| {
-                let s = self.library.song(&id).ok().flatten()?;
-                (!self.pipeline.has_vocals(&s)).then_some(s)
-            });
-            let Some(s) = next else {
+            let todo: Vec<_> = ids
+                .into_iter()
+                .filter(|id| !failed.contains(id))
+                .filter_map(|id| self.library.song(&id).ok().flatten().filter(|s| !self.pipeline.has_vocals(s)))
+                .collect();
+            let left = todo.len();
+            let Some(s) = todo.into_iter().next() else {
+                *self.activity.separating.lock().unwrap() = None;
                 // Ya separadas: las de varias voces que todavía no saben quién canta qué.
                 self.detect_library_voices().await;
                 return;
             };
             let id = s.song.id.clone();
+            *self.activity.separating.lock().unwrap() =
+                Some(crate::activity::Separating { title: s.song.title.clone(), artist: s.song.artist.clone(), since_ms: now_ms(), left });
             // La IA pide la misma compu que está sonando: espera a que nadie cante.
             while self.someone_singing() {
                 tokio::time::sleep(crate::census::RECHECK).await;

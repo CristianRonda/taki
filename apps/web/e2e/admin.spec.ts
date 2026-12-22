@@ -169,11 +169,28 @@ test("se pueden agregar muchas canciones de una vez", async ({ page }) => {
   const panel = page.getByTestId("import-panel");
   await panel
     .getByLabel("Links de YouTube")
-    .fill("https://youtu.be/ImportOne01\nhttps://www.youtube.com/watch?v=ImportTwo02\nno-es-un-link");
-  await panel.getByRole("button", { name: "Agregar 3 canciones" }).click();
-  await expect(panel.getByText("2 canciones entraron a la lista · 1 no parece de YouTube")).toBeVisible();
-  await expect(panel.getByTestId("import-counter")).toHaveText("2 de 2", { timeout: 30_000 });
-  await expect(panel.locator(".import-list li.ready")).toHaveCount(2);
+    .fill(
+      "https://youtu.be/ImportOne01\nhttps://www.youtube.com/watch?v=ImportTwo02\nhttps://youtu.be/ImportTre03\nhttps://youtu.be/ImportFor04\nno-es-un-link",
+    );
+  await panel.getByRole("button", { name: "Agregar 5 canciones" }).click();
+  await expect(panel.getByText("4 canciones entraron a la lista · 1 no parece de YouTube")).toBeVisible();
+  // La burbuja de actividad cuenta la carga; se abre al tocarla y se arrastra a
+  // otro borde, donde se queda aunque se recargue la página.
+  const bubble = page.getByTestId("activity");
+  await expect(bubble).toContainText("Cargando");
+  const pill = (await bubble.getByRole("button", { name: /Actividad/ }).boundingBox())!;
+  await page.mouse.move(pill.x + 20, pill.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(120, 160, { steps: 6 });
+  await page.mouse.up();
+  await bubble.getByRole("button", { name: /Actividad/ }).click();
+  await expect(page.getByTestId("activity-panel")).toContainText("Cargando canciones");
+  await page.screenshot({ path: "test-results/shots/activity.png" });
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem("taki.activity.admin")))!).side).toBe("left");
+  await expect(panel.getByTestId("import-counter")).toHaveText("4 de 4", { timeout: 30_000 });
+  // Al terminar, la burbuja se va sola.
+  await expect(bubble).toHaveCount(0, { timeout: 10_000 });
+  await expect(panel.locator(".import-list li.ready")).toHaveCount(4);
   await panel.getByRole("button", { name: "Quitar las terminadas" }).click();
   await expect(panel.locator(".import-list li")).toHaveCount(0);
   await page.goto("/admin");
