@@ -227,12 +227,18 @@ impl AppState {
             // guardar, para calcularlo cuando llegue la separación).
             Ok(None) if !self.pipeline.has_vocals(s) => 0,
             Ok(None) => {
-                let ms = match self.pipeline.melody(s).await {
-                    Some(track) => taki_core::sync::estimate_offset(&track, &s.lyrics).unwrap_or(0),
-                    None => 0,
+                // Primero lo que mide Whisper (si ya escuchó la canción); si no, los
+                // arranques de voz, que solo sirven para adelantarla.
+                let heard = self.pipeline.heard_saved(s).and_then(|h| taki_media::review::whisper_offset(&s.lyrics, &h.words));
+                let (ms, by) = match heard {
+                    Some(ms) => (ms, "whisper"),
+                    None => match self.pipeline.melody(s).await {
+                        Some(track) => (taki_core::sync::onset_offset(&track, &s.lyrics).unwrap_or(0), "voz"),
+                        None => (0, "nada"),
+                    },
                 };
                 if ms != 0 {
-                    tracing::info!(id = %s.song.id, offset_ms = ms, "letra alineada sola con la voz del audio");
+                    tracing::info!(id = %s.song.id, offset_ms = ms, by, "letra alineada sola con el audio");
                 }
                 if let Err(e) = self.library.set_lyrics_offset(&s.song.id, ms) {
                     tracing::warn!(id = %s.song.id, error = %format!("{e:#}"), "no se pudo guardar el desfase de la letra");
@@ -284,6 +290,34 @@ impl AppState {
     pub fn someone_singing(&self) -> bool {
         let room = self.room();
         matches!(room.phase(), taki_core::Phase::Playing { .. })
+    }
+
+    /// Una sola vez: los desfases que la app puso sola para atrasar la letra
+    /// (por arranques de voz) casi siempre la empeoraban. Se olvidan para que
+    /// se calculen de nuevo con la regla de ahora. Los que alguien ajustó a mano
+    /// no coinciden con ese cálculo y se quedan.
+    pub fn forget_late_auto_offsets(&self) {
+        const DONE: &str = "late_auto_offsets_forgotten";
+        if self.cfg.demo || self.library.setting(DONE).ok().flatten().is_some() {
+            return;
+        }
+        let mut forgotten = 0;
+        for id in self.library.song_ids().unwrap_or_default() {
+            let Ok(Some(s)) = self.library.song(&id) else { continue };
+            let Ok(Some(ms)) = self.library.lyrics_offset(&id) else { continue };
+            if ms <= 0 {
+                continue;
+            }
+            let path = taki_media::melody::path_for(&taki_media::separate::vocals_path(&s.audio));
+            let Some(track) = taki_media::melody::load(&path) else { continue };
+            if taki_core::sync::estimate_offset(&track, &s.lyrics) == Some(ms) && self.library.reset_lyrics_offset(&id).is_ok() {
+                forgotten += 1;
+            }
+        }
+        tracing::info!(forgotten, "desfases automáticos que atrasaban la letra: se vuelven a calcular");
+        if let Err(e) = self.library.set_setting(DONE, "1") {
+            tracing::warn!(error = %format!("{e:#}"), "no se pudo guardar que ya se revisaron los desfases");
+        }
     }
 
     pub fn spawn_separate_library(self: &Arc<Self>) {

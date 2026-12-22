@@ -156,6 +156,20 @@ pub fn review(lines: &[LyricLine], heard: &[Heard]) -> Option<Review> {
     })
 }
 
+/// El desfase que mide Whisper para `lines` (los tiempos tal como vienen, sin
+/// desfase): `Some(0)` si sale a tiempo, `Some(ms)` si toda va corrida (la
+/// mediana: la que menos se equivoca línea por línea) y `None` si no hay cómo
+/// saberlo (no entendió la voz, la letra no calza o hay muy pocas líneas).
+pub fn whisper_offset(lines: &[LyricLine], heard: &[Heard]) -> Option<i64> {
+    let r = review(lines, heard)?;
+    r.on_time?;
+    match r.verdict {
+        Verdict::Ok => Some(0),
+        Verdict::Shifted | Verdict::OtherVersion => Some(r.shift_ms.unwrap_or(0)),
+        Verdict::Partial | Verdict::Wrong | Verdict::Unclear => None,
+    }
+}
+
 /// Menos palabras que esto: Whisper casi no oyó nada.
 const MIN_HEARD: usize = 15;
 /// Palabras distintas sobre el total: con menos, Whisper repitió una frase que
@@ -358,6 +372,17 @@ mod tests {
         let mut edited = l;
         edited[0].text.push('!');
         assert_ne!(a, fingerprint(&edited, 0));
+    }
+
+    #[test]
+    fn whisper_offset_only_when_it_can_tell() {
+        assert_eq!(whisper_offset(&lyric(), &sung(|_| 200)), Some(0));
+        assert_eq!(whisper_offset(&lyric(), &sung(|_| -1_400)), Some(-1_400));
+        assert_eq!(whisper_offset(&lyric(), &sung(|_| 23_000)), Some(23_000));
+        // Whisper no entendió: que decida otro.
+        assert_eq!(whisper_offset(&lyric(), &[]), None);
+        let half: Vec<Heard> = sung(|_| 0).into_iter().filter(|h| h.t_ms < 26_000).collect();
+        assert_eq!(whisper_offset(&lyric(), &half), None);
     }
 
     #[test]

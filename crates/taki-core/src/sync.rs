@@ -55,6 +55,14 @@ pub fn estimate_offset(track: &RefTrack, lines: &[LyricLine]) -> Option<i64> {
     (rounded.abs() >= MIN_SHIFT_MS).then_some(rounded)
 }
 
+/// El desfase por arranques de voz, solo si adelanta la letra. Medido contra
+/// Whisper en 78 canciones reales: cuando corría la letra más tarde, empeoró
+/// 39 de 40 (la voz se detecta cuando ya hay una nota afinada, después de las
+/// consonantes, y eso lo atrasa ~0,4 s); cuando la adelantaba, mejoró 9 de 13.
+pub fn onset_offset(track: &RefTrack, lines: &[LyricLine]) -> Option<i64> {
+    estimate_offset(track, lines).filter(|ms| *ms < 0)
+}
+
 /// Qué tan cerca de un arranque de voz tiene que empezar una línea para contar
 /// como «en su lugar».
 const FIT_MS: i64 = 600;
@@ -173,5 +181,14 @@ mod tests {
                 voice_onsets(&track).len()
             );
         }
+    }
+
+    #[test]
+    fn onset_offset_only_moves_the_lyrics_earlier() {
+        // La voz llega 800 ms después de la línea: no se atrasa la letra.
+        let (track, lines) = song(800);
+        assert_eq!(onset_offset(&track, &lines), None);
+        let (track, lines) = song(-800);
+        assert!(onset_offset(&track, &lines).is_some_and(|ms| ms < 0));
     }
 }
