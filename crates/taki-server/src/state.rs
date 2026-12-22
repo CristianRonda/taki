@@ -296,6 +296,23 @@ impl AppState {
     /// (por arranques de voz) casi siempre la empeoraban. Se olvidan para que
     /// se calculen de nuevo con la regla de ahora. Los que alguien ajustó a mano
     /// no coinciden con ese cálculo y se quedan.
+    /// Una sola vez: las revisiones de letras hechas con los tiempos de Whisper
+    /// sin corregir (cada palabra empezaba en el silencio de antes) se vuelven a
+    /// hacer. Las que alguien marcó «Está bien» se quedan.
+    pub fn forget_old_reviews(&self) {
+        const DONE: &str = "reviews_word_starts_fixed";
+        if self.library.setting(DONE).ok().flatten().is_some() {
+            return;
+        }
+        match self.library.forget_auto_reviews() {
+            Ok(n) => tracing::info!(forgotten = n, "revisiones de letras con los tiempos viejos de Whisper: se vuelven a hacer"),
+            Err(e) => return tracing::warn!(error = %format!("{e:#}"), "no se pudieron borrar las revisiones viejas"),
+        }
+        if let Err(e) = self.library.set_setting(DONE, "1") {
+            tracing::warn!(error = %format!("{e:#}"), "no se pudo guardar que ya se borraron las revisiones viejas");
+        }
+    }
+
     pub fn forget_late_auto_offsets(&self) {
         const DONE: &str = "late_auto_offsets_forgotten";
         if self.cfg.demo || self.library.setting(DONE).ok().flatten().is_some() {

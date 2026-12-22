@@ -627,6 +627,11 @@ impl Library {
         Ok(())
     }
 
+    /// Borra las revisiones que hizo la app sola (las marcadas a mano se quedan).
+    pub fn forget_auto_reviews(&self) -> anyhow::Result<usize> {
+        Ok(self.c().execute("DELETE FROM lyrics_reviews WHERE by <> 'user'", [])?)
+    }
+
     pub fn set_instrumental(&self, id: &str, path: &Path) -> anyhow::Result<()> {
         self.c().execute("UPDATE songs SET instrumental_path=?2 WHERE id=?1", params![id, path.to_string_lossy()])?;
         Ok(())

@@ -102,22 +102,12 @@ pub fn review(lines: &[LyricLine], heard: &[Heard]) -> Option<Review> {
     let pairs = align(&lyric, &heard_words);
     let matched = pairs.iter().filter(|p| p.is_some()).count() as f32 / lyric.len() as f32;
 
-    // Diferencia de cada línea: su primera palabra encontrada (entre las tres
-    // primeras, para no medir con una del final de la línea).
-    let mut diff: Vec<Option<i64>> = vec![None; lines.len()];
-    let mut pos = 0;
-    for (k, p) in pairs.iter().enumerate() {
-        if k > 0 && line_of[k] != line_of[k - 1] {
-            pos = 0;
-        }
-        let li = line_of[k];
-        if let (Some(j), None) = (p, diff[li]) {
-            if pos <= 2 {
-                diff[li] = Some(heard[*j].t_ms as i64 - lines[li].t_ms as i64);
-            }
-        }
-        pos += 1;
-    }
+    // Diferencia de cada línea: dónde la oyó Whisper menos dónde sale.
+    let diff: Vec<Option<i64>> = crate::resync::line_starts(&pairs, &line_of, heard, lines.len())
+        .into_iter()
+        .zip(&lines)
+        .map(|(t, l)| t.map(|t| t - l.t_ms as i64))
+        .collect();
     let found: Vec<(usize, i64)> = diff.iter().enumerate().filter_map(|(i, d)| d.map(|d| (i, d))).collect();
     let first_line = lines[0].t_ms;
 
@@ -222,9 +212,12 @@ pub struct HeardFile {
 impl HeardFile {
     /// También lee el formato de antes (solo la lista de palabras).
     pub fn parse(bytes: &[u8]) -> Option<Self> {
-        serde_json::from_slice(bytes)
+        let mut f: Self = serde_json::from_slice(bytes)
             .ok()
-            .or_else(|| serde_json::from_slice::<Vec<Heard>>(bytes).ok().map(|words| Self { lang: None, words }))
+            .or_else(|| serde_json::from_slice::<Vec<Heard>>(bytes).ok().map(|words| Self { lang: None, words }))?;
+        // Los archivos de antes guardaban el inicio tal como lo da Whisper.
+        crate::resync::tighten(&mut f.words);
+        Some(f)
     }
 }
 
@@ -281,7 +274,7 @@ mod tests {
         for (i, l) in lyric().iter().enumerate() {
             let t0 = l.t_ms as i64 + shift(i);
             for (k, w) in l.text.split_whitespace().enumerate() {
-                out.push(Heard { t_ms: (t0 + k as i64 * 300) as u64, word: w.into() });
+                out.push(Heard { t_ms: (t0 + k as i64 * 300) as u64, word: w.into(), end_ms: None });
             }
         }
         out
@@ -323,7 +316,7 @@ mod tests {
             "otra cosa distinta que nada tiene que ver bailando toda la noche sin parar hasta que salga el sol sobre la ciudad dormida"
                 .split(' ')
                 .enumerate()
-                .map(|(i, w)| Heard { t_ms: 10_000 + i as u64 * 500, word: w.into() })
+                .map(|(i, w)| Heard { t_ms: 10_000 + i as u64 * 500, word: w.into(), end_ms: None })
                 .collect();
         assert_eq!(review(&lyric(), &heard).unwrap().verdict, Verdict::Wrong);
     }
@@ -342,8 +335,9 @@ mod tests {
     #[test]
     fn whisper_hallucinating_is_unclear_not_wrong() {
         // «Gracias por ver el video» 40 veces: Whisper no entendió la voz.
-        let heard: Vec<Heard> =
-            (0..200).map(|i| Heard { t_ms: i * 400, word: ["Gracias", "por", "ver", "el", "video"][i as usize % 5].into() }).collect();
+        let heard: Vec<Heard> = (0..200)
+            .map(|i| Heard { t_ms: i * 400, word: ["Gracias", "por", "ver", "el", "video"][i as usize % 5].into(), end_ms: None })
+            .collect();
         assert_eq!(review(&lyric(), &heard).unwrap().verdict, Verdict::Unclear);
         // Casi nada que comparar.
         assert_eq!(review(&lyric(), &sung(|_| 0)[..5]).unwrap().verdict, Verdict::Unclear);
@@ -387,7 +381,7 @@ mod tests {
 
     #[test]
     fn reads_heard_files_old_and_new() {
-        let w = vec![Heard { t_ms: 1200, word: "hola".into() }];
+        let w = vec![Heard { t_ms: 1200, word: "hola".into(), end_ms: None }];
         let new = HeardFile { lang: Some("es".into()), words: w.clone() };
         assert_eq!(HeardFile::parse(&serde_json::to_vec(&new).unwrap()), Some(new));
         assert_eq!(HeardFile::parse(br#"[{"tMs":1200,"word":"hola"}]"#), Some(HeardFile { lang: None, words: w }));

@@ -233,11 +233,14 @@ impl LocalWhisper {
 /// Palabras del JSON de whisper.cpp (`-ml 1`): sin vacíos ni lo que inventa.
 pub fn parse_words(json: &[u8]) -> Vec<crate::resync::Heard> {
     let Ok(o) = serde_json::from_slice::<CppOut>(json) else { return vec![] };
-    o.transcription
+    let mut words = o
+        .transcription
         .into_iter()
-        .map(|s| crate::resync::Heard { t_ms: s.offsets.from, word: s.text.trim().to_string() })
+        .map(|s| crate::resync::Heard { t_ms: s.offsets.from, word: s.text.trim().to_string(), end_ms: s.offsets.to })
         .filter(|h| !h.word.is_empty() && !is_hallucination(&h.word))
-        .collect()
+        .collect::<Vec<_>>();
+    crate::resync::tighten(&mut words);
+    words
 }
 
 fn tempdir() -> anyhow::Result<PathBuf> {
@@ -259,6 +262,8 @@ struct CppSeg {
 #[derive(Deserialize)]
 struct CppOffsets {
     from: u64,
+    #[serde(default)]
+    to: Option<u64>,
 }
 
 pub fn parse_whisper_cpp(json: &[u8]) -> Option<Lyrics> {

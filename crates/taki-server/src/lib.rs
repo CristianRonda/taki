@@ -93,6 +93,7 @@ pub async fn start(cfg: Config) -> anyhow::Result<Running> {
 
     let report = state.run_doctor(false).await;
     state.forget_late_auto_offsets();
+    state.forget_old_reviews();
     state.spawn_separate_library();
     state.spawn_compact_library();
     // Una carga de canciones que quedó a medias (se cerró Taki): sigue sola.

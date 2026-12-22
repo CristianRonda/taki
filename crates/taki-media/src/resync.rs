@@ -17,8 +17,76 @@ use taki_core::LyricLine;
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Heard {
+    /// Cuándo empieza la palabra (ya corregido con [`tighten`]).
     pub t_ms: u64,
     pub word: String,
+    /// Cuándo termina (los archivos de antes no lo tienen).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_ms: Option<u64>,
+}
+
+/// Dónde empieza cada línea según Whisper: su primera palabra encontrada
+/// (entre las tres primeras, menos un poquito por cada palabra de antes), salvo
+/// que no cuadre con el resto de la línea: Whisper a veces «oye» la primera
+/// palabra en la intro o en otra parte; entonces vale la mediana de todas las
+/// palabras de la línea. Medido contra 86 letras de LRCLIB: la primera línea
+/// lejos (más de 3 s) bajó de 38 canciones a 19.
+pub(crate) fn line_starts(pairs: &[Option<usize>], line_of: &[usize], heard: &[Heard], n_lines: usize) -> Vec<Option<i64>> {
+    /// Más que esto entre la primera palabra y el resto: la primera está mal.
+    const AGREE_MS: i64 = 1_500;
+    let mut first: Vec<Option<i64>> = vec![None; n_lines];
+    let mut all: Vec<Vec<i64>> = vec![vec![]; n_lines];
+    let mut pos = 0i64;
+    for (k, p) in pairs.iter().enumerate() {
+        if k > 0 && line_of[k] != line_of[k - 1] {
+            pos = 0;
+        }
+        if let Some(j) = p {
+            let t = heard[*j].t_ms as i64;
+            let li = line_of[k];
+            all[li].push(t - pos * 350);
+            if pos <= 2 && first[li].is_none() {
+                first[li] = Some(t - pos * 300);
+            }
+        }
+        pos += 1;
+    }
+    all.into_iter()
+        .zip(first)
+        .map(|(mut c, f)| {
+            if c.is_empty() {
+                return None;
+            }
+            c.sort_unstable();
+            let median = c[(c.len() - 1) / 2];
+            Some(f.filter(|f| (f - median).abs() <= AGREE_MS).unwrap_or(median))
+        })
+        .collect()
+}
+
+/// Lo más que dura una palabra cantada al empezar una frase (según sus letras).
+fn word_ms(word: &str) -> u64 {
+    (150 + 75 * word.chars().filter(|c| c.is_alphanumeric()).count() as u64).clamp(300, 1_000)
+}
+
+/// whisper.cpp con `-ml 1` hace que cada palabra empiece donde terminó la
+/// anterior: después de un silencio o de la intro, la palabra «empieza» en el
+/// silencio («Dime» de 0:00 a 0:26,7 cuando se canta en 0:26). El final sí es
+/// confiable: si el tramo es demasiado largo para la palabra, empieza en el
+/// final menos lo que dura. Sin final guardado (archivos de antes), el final es el
+/// inicio de la siguiente, que es como salían. Se puede aplicar varias veces.
+pub fn tighten(words: &mut [Heard]) {
+    let ends: Vec<Option<u64>> = (0..words.len()).map(|i| words[i].end_ms.or_else(|| words.get(i + 1).map(|n| n.t_ms))).collect();
+    for (w, end) in words.iter_mut().zip(ends) {
+        let Some(end) = end.filter(|e| *e > w.t_ms) else { continue };
+        let ms = word_ms(&w.word);
+        // Una palabra cantada puede durar más de un segundo: solo se corrige si
+        // el tramo está claramente inflado por un silencio.
+        if end - w.t_ms > (2 * ms).max(1_500) {
+            w.t_ms = end - ms;
+        }
+        w.end_ms = Some(end);
+    }
 }
 
 /// El resultado: la letra con los tiempos nuevos y qué tanto calzó.
@@ -121,19 +189,8 @@ pub fn resync(lines: &[LyricLine], heard: &[Heard], onsets: &[u64]) -> Resynced 
     let pairs = align(&lyric, &heard_words);
     let matched = if lyric.is_empty() { 0.0 } else { pairs.iter().filter(|p| p.is_some()).count() as f32 / lyric.len() as f32 };
 
-    // Tiempo aproximado de cada línea: su primera palabra encontrada, menos un
-    // poquito por cada palabra de antes que no se encontró.
-    let mut rough: Vec<Option<u64>> = vec![None; lines.len()];
-    let mut pos_in_line = 0;
-    for (k, p) in pairs.iter().enumerate() {
-        if k > 0 && line_of[k] != line_of[k - 1] {
-            pos_in_line = 0;
-        }
-        if let (Some(j), None) = (p, rough[line_of[k]]) {
-            rough[line_of[k]] = Some(heard[*j].t_ms.saturating_sub(pos_in_line as u64 * 300));
-        }
-        pos_in_line += 1;
-    }
+    let rough: Vec<Option<u64>> =
+        line_starts(&pairs, &line_of, heard, lines.len()).into_iter().map(|t| t.map(|t| t.max(0) as u64)).collect();
 
     // Ajuste fino: en orden, cada línea cae en un arranque de voz cercano; las
     // que Whisper amontonó toman los arranques siguientes; las que no se
@@ -175,7 +232,7 @@ mod tests {
         LyricLine { t_ms: t, text: s.into() }
     }
     fn heard(t: u64, w: &str) -> Heard {
-        Heard { t_ms: t, word: w.into() }
+        Heard { t_ms: t, word: w.into(), end_ms: None }
     }
     fn times(r: &Resynced) -> Vec<u64> {
         r.lines.iter().map(|l| l.t_ms).collect()
@@ -251,5 +308,27 @@ mod tests {
         assert!(similar("olvidarte", "olvidar"), "{}", levenshtein("olvidarte", "olvidar"));
         assert!(!similar("amor", "ahora"));
         assert!(!similar("yo", "y"));
+    }
+
+    #[test]
+    fn tighten_moves_words_out_of_the_silence_before_them() {
+        let h = |t: u64, w: &str, end: Option<u64>| Heard { t_ms: t, word: w.into(), end_ms: end };
+        // Como salió de whisper.cpp: «Dime» se come los 26 s de intro.
+        let mut w = vec![h(0, "Dime", Some(26_720)), h(26_720, "quién", Some(28_040)), h(28_040, "fue", Some(28_840))];
+        tighten(&mut w);
+        assert!((25_900..26_720).contains(&w[0].t_ms), "{w:?}");
+        assert_eq!((w[1].t_ms, w[2].t_ms), (26_720, 28_040));
+        // Otra vez no cambia nada.
+        let again = {
+            let mut x = w.clone();
+            tighten(&mut x);
+            x
+        };
+        assert_eq!(again, w);
+        // Archivo de antes, sin finales: el final es el inicio de la siguiente.
+        let mut old = vec![h(1_960, "Yo", None), h(12_100, "sé", None), h(18_000, "que", None), h(18_340, "tienes", None)];
+        tighten(&mut old);
+        let t: Vec<u64> = old.iter().map(|x| x.t_ms).collect();
+        assert!(t[0] > 11_000 && t[1] > 17_000 && t[2] == 18_000, "{t:?}");
     }
 }
