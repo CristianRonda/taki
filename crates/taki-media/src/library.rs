@@ -756,14 +756,20 @@ impl Library {
         if by_id.is_some() {
             return Ok(by_id);
         }
-        if let Some(m) = self.find_same(artist, title, id)? {
-            return Ok(Some(m));
+        // Algunos videos ponen «Título - Artista»: se prueba también al revés.
+        for (artist, title) in [(artist, title), (title, artist)] {
+            if let Some(m) = self.find_same(artist, title, id)? {
+                return Ok(Some(m));
+            }
         }
         // El mismo título y un artista dentro del otro («Selena» y «Selena y
         // Los Dinos», «Jarabe de Palo» y «Jarabe De Palo ft. …»).
-        let t = taki_core::youtube::normalize_title(title);
-        let a = fold(artist);
-        if t.is_empty() || a.is_empty() {
+        let guesses: Vec<(String, String)> = [(artist, title), (title, artist)]
+            .iter()
+            .map(|(a, t)| (fold(a), taki_core::youtube::normalize_title(t)))
+            .filter(|(a, t)| !a.is_empty() && !t.is_empty())
+            .collect();
+        if guesses.is_empty() {
             return Ok(None);
         }
         let c = self.c();
@@ -772,7 +778,8 @@ impl Library {
         for m in rows {
             let m = m?;
             let la = fold(&m.artist);
-            if taki_core::youtube::normalize_title(&m.title) == t && !la.is_empty() && (a.contains(&la) || la.contains(&a)) {
+            let lt = taki_core::youtube::normalize_title(&m.title);
+            if !la.is_empty() && guesses.iter().any(|(a, t)| *t == lt && (a.contains(&la) || la.contains(a))) {
                 return Ok(Some(m));
             }
         }
@@ -929,6 +936,22 @@ mod tests {
             instrumental: None,
             lyrics: vec![LyricLine { t_ms: 1000, text: "hola".into() }],
         }
+    }
+
+    #[test]
+    fn already_have_finds_the_song_by_video_name_or_artist() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::in_memory().unwrap();
+        lib.save_song(&stored(dir.path(), "a1", "Como La Flor", "Selena Y Los Dinos")).unwrap();
+        lib.save_song(&stored(dir.path(), "b2", "Bolero Falaz", "Aterciopelados")).unwrap();
+        // El mismo video.
+        assert_eq!(lib.already_have("a1", "", "").unwrap().unwrap().song_id, "a1");
+        // Otro video, artista dentro del otro.
+        assert_eq!(lib.already_have("zz", "Selena", "Como la Flor (Video Oficial)").unwrap().unwrap().song_id, "a1");
+        // Otro video con «Título - Artista» al revés.
+        assert_eq!(lib.already_have("yy", "Bolero Falaz", "Aterciopelados").unwrap().unwrap().song_id, "b2");
+        // Otra canción con el mismo nombre, de otro artista: no es la misma.
+        assert!(lib.already_have("xx", "Eruca Sativa", "Bolero Falaz").unwrap().is_none());
     }
 
     #[test]
