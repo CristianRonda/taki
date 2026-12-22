@@ -95,7 +95,7 @@ export function TvResults({
                 return (
                   <article key={id} className="score-card pending" style={{ "--pc": p?.color } as CSSProperties}>
                     <div className="row">
-                      <Avatar name={p?.name ?? "?"} color={p?.color} size={56} glow />
+                      <Avatar name={p?.name ?? "?"} color={p?.color} character={p?.character} size={56} glow />
                       <div className="col" style={{ gap: 0 }}>
                         <b style={{ fontSize: 26 }}>{p?.name}</b>
                         <span className="muted">Se revela al cerrar la votación</span>
@@ -129,7 +129,7 @@ export function TvResults({
                 return (
                   <article key={s.player} className="score-card" style={{ "--pc": p?.color } as CSSProperties}>
                     <div className="row">
-                      <Avatar name={p?.name ?? "?"} color={p?.color} size={56} glow />
+                      <Avatar name={p?.name ?? "?"} color={p?.color} character={p?.character} size={56} glow />
                       <div className="col" style={{ gap: 0 }}>
                         <b style={{ fontSize: 26 }}>{p?.name}</b>
                         <span className="muted">{s.votes === 1 ? "1 voto" : `${s.votes} votos`}</span>
@@ -209,7 +209,7 @@ export function TvResults({
               return (
                 <li key={r.player} className={i === 0 && r.songs ? "first" : ""}>
                   <b className="pos">{i + 1}</b>
-                  <Avatar name={p?.name ?? "?"} color={p?.color} size={36} />
+                  <Avatar name={p?.name ?? "?"} color={p?.color} character={p?.character} size={36} />
                   <div className="col grow" style={{ gap: 0, minWidth: 0 }}>
                     <b className="ellipsis">{p?.name}</b>
                     <span className="muted ellipsis" style={{ fontSize: 14 }}>
@@ -283,7 +283,7 @@ function NextUp({ room, next, secondsLeft }: { room: RoomView; next: RoomView["q
       </span>
       <div className="avatars">
         {who.map((p) => (
-          <Avatar key={p.id} name={p.name} color={p.color} size={56} glow />
+          <Avatar key={p.id} name={p.name} color={p.color} character={p.character} size={56} glow />
         ))}
       </div>
       <div className="col grow" style={{ gap: 2, minWidth: 0 }}>
@@ -322,7 +322,7 @@ export function TvReveal({ room, reveal, nextAt, offset }: { room: RoomView; rev
           </span>
           {voter ? (
             <>
-              <Avatar name={voter.name} color={voter.color} size={120} glow />
+              <Avatar name={voter.name} color={voter.color} character={voter.character} size={120} glow />
               <p className="tv-title" style={{ margin: 0 }}>
                 {voter.name}… {award ? `votó por ${owner?.name}` : `le dio a ${owner?.name}…`}
               </p>
@@ -339,7 +339,7 @@ export function TvReveal({ room, reveal, nextAt, offset }: { room: RoomView; rev
         </section>
         <section className="tv-panel">
           <div className="row">
-            <Avatar name={owner?.name ?? "?"} color={owner?.color} size={48} />
+            <Avatar name={owner?.name ?? "?"} color={owner?.color} character={owner?.character} size={48} />
             <div className="col" style={{ gap: 0 }}>
               <h2 style={{ margin: 0, fontSize: 26 }}>{award ? reveal.title : `Votos para ${owner?.name}`}</h2>
               <span className="muted">{reveal.summary}</span>
@@ -350,7 +350,7 @@ export function TvReveal({ room, reveal, nextAt, offset }: { room: RoomView; rev
               const p = playerOf(room, v.voter);
               return (
                 <li key={v.voter} className={i === reveal.shown.length - 1 ? "now" : ""}>
-                  <Avatar name={p?.name ?? "?"} color={p?.color} size={36} />
+                  <Avatar name={p?.name ?? "?"} color={p?.color} character={p?.character} size={36} />
                   <b className="grow">{p?.name}</b>
                   {v.stars > 0 ? <Stars n={v.stars} size={22} /> : <span className="muted">votó</span>}
                 </li>
@@ -415,7 +415,7 @@ export function TvAwards({ room, phase, offset }: { room: RoomView; phase: Award
               <div className="row" style={{ justifyContent: "center", gap: 0 }}>
                 {ps.map((p, i) => (
                   <span key={i} style={{ marginLeft: i ? -18 : 0 }}>
-                    <Avatar name={p?.name ?? "?"} color={p?.color} size={win ? 140 : 92} glow={win} />
+                    <Avatar name={p?.name ?? "?"} color={p?.color} character={p?.character} size={win ? 140 : 92} glow={win} />
                   </span>
                 ))}
               </div>

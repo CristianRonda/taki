@@ -3,12 +3,36 @@ use ts_rs::TS;
 
 pub type Id = String;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+/// El personaje de peluche que elige cada jugador (se pinta con su color).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]
-pub enum Gender {
-    F,
-    M,
+pub enum Character {
+    #[default]
+    Oso,
+    Alpaca,
+    Monstruo,
+    Zorro,
+}
+
+impl Character {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Character::Oso => "oso",
+            Character::Alpaca => "alpaca",
+            Character::Monstruo => "monstruo",
+            Character::Zorro => "zorro",
+        }
+    }
+    /// Lo guardado en la base; lo desconocido (o el género de antes) es el oso.
+    pub fn parse(s: &str) -> Self {
+        match s {
+            "alpaca" => Character::Alpaca,
+            "monstruo" => Character::Monstruo,
+            "zorro" => Character::Zorro,
+            _ => Character::Oso,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -51,7 +75,7 @@ pub struct Player {
     pub id: Id,
     pub name: String,
     pub color: String,
-    pub gender: Gender,
+    pub character: Character,
     pub connected: bool,
     #[ts(type = "number")]
     pub joined_at: u64,

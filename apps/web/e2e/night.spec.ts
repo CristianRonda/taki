@@ -14,6 +14,9 @@ async function join(p: Page, path: string, name: string) {
   await p.goto(path);
   if (name === "Diego") await shot(p, "ph-00-join");
   await p.getByPlaceholder("Ej. Ana").fill(name);
+  // Cada quien elige su personaje (Ana se queda con el oso).
+  if (name === "Diego") await p.getByTestId("char-zorro").click();
+  if (name === "Majo") await p.getByTestId("char-monstruo").click();
   await p.getByRole("button", { name: "Entrar" }).click();
   await expect(p.getByTestId("me")).toContainText(name);
 }

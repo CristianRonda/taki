@@ -6,10 +6,10 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use taki_core::protocol::LibraryMatch;
-use taki_core::{Gender, LyricLine, Song};
+use taki_core::{Character, LyricLine, Song};
 
 /// Versión del esquema. Subirla y agregar el paso en `init` al cambiarlo.
-const SCHEMA_VERSION: i64 = 7;
+const SCHEMA_VERSION: i64 = 8;
 
 #[derive(Debug, Clone)]
 pub struct StoredSong {
@@ -24,7 +24,7 @@ pub struct StoredSong {
 pub struct KnownPlayer {
     pub name: String,
     pub color: String,
-    pub gender: Gender,
+    pub character: Character,
     pub times: u32,
     /// Canciones cantadas en total.
     pub songs: u32,
@@ -274,6 +274,11 @@ impl Library {
             // quién los puso (lrclib, resync = resincronizada con el audio, ia, manual).
             conn.execute_batch("ALTER TABLE songs ADD COLUMN lyrics_src_s REAL; ALTER TABLE songs ADD COLUMN lyrics_by TEXT;")?;
             tracing::info!(target: "taki_media::library", "base de datos actualizada al esquema v7 (origen de la letra)");
+        }
+        if v < 8 {
+            // El personaje que eligió cada jugador (antes solo había versión mujer u hombre).
+            conn.execute_batch("ALTER TABLE players ADD COLUMN character TEXT NOT NULL DEFAULT 'oso';")?;
+            tracing::info!(target: "taki_media::library", "base de datos actualizada al esquema v8 (personaje del jugador)");
         }
         // Los géneros de fábrica: los que falten se agregan (sin pisar los editados).
         for g in taki_core::genre::default_genres() {
@@ -654,15 +659,11 @@ impl Library {
         )? > 0)
     }
 
-    pub fn remember_player(&self, name: &str, color: &str, gender: Gender) -> anyhow::Result<()> {
-        let g = match gender {
-            Gender::F => "f",
-            Gender::M => "m",
-        };
+    pub fn remember_player(&self, name: &str, color: &str, character: Character) -> anyhow::Result<()> {
         self.c().execute(
-            "INSERT INTO players (key,name,color,gender,last_seen) VALUES (?1,?2,?3,?4,?5)
-             ON CONFLICT(key) DO UPDATE SET name=?2, color=?3, gender=?4, times=times+1, last_seen=?5",
-            params![fold(name), name.trim(), color, g, chrono::Local::now().to_rfc3339()],
+            "INSERT INTO players (key,name,color,gender,character,last_seen) VALUES (?1,?2,?3,'f',?4,?5)
+             ON CONFLICT(key) DO UPDATE SET name=?2, color=?3, character=?4, times=times+1, last_seen=?5",
+            params![fold(name), name.trim(), color, character.as_str(), chrono::Local::now().to_rfc3339()],
         )?;
         Ok(())
     }
@@ -680,14 +681,14 @@ impl Library {
     pub fn players(&self, prefix: &str, limit: usize) -> anyhow::Result<Vec<KnownPlayer>> {
         let c = self.c();
         let mut st = c.prepare(
-            "SELECT name,color,gender,times,songs,NULLIF(best_voice,0) FROM players WHERE key LIKE ?1
+            "SELECT name,color,character,times,songs,NULLIF(best_voice,0) FROM players WHERE key LIKE ?1
              ORDER BY times DESC, last_seen DESC LIMIT ?2",
         )?;
         let rows = st.query_map(params![format!("{}%", fold(prefix)), limit as i64], |r| {
             Ok(KnownPlayer {
                 name: r.get(0)?,
                 color: r.get(1)?,
-                gender: if r.get::<_, String>(2)? == "m" { Gender::M } else { Gender::F },
+                character: Character::parse(&r.get::<_, String>(2)?),
                 times: r.get(3)?,
                 songs: r.get(4)?,
                 best_voice: r.get(5)?,
@@ -782,13 +783,20 @@ mod tests {
     #[test]
     fn remembers_players() {
         let lib = Library::in_memory().unwrap();
-        lib.remember_player("Ána", "#FF4FA3", Gender::F).unwrap();
-        lib.remember_player("ana", "#3FD8FF", Gender::F).unwrap();
-        lib.remember_player("Diego", "#C6FF4A", Gender::M).unwrap();
+        lib.remember_player("Ána", "#FF4FA3", Character::Oso).unwrap();
+        lib.remember_player("ana", "#3FD8FF", Character::Oso).unwrap();
+        lib.remember_player("Diego", "#C6FF4A", Character::Zorro).unwrap();
         let p = lib.players("an", 5).unwrap();
         assert_eq!(
             p,
-            vec![KnownPlayer { name: "ana".into(), color: "#3FD8FF".into(), gender: Gender::F, times: 2, songs: 0, best_voice: None }]
+            vec![KnownPlayer {
+                name: "ana".into(),
+                color: "#3FD8FF".into(),
+                character: Character::Oso,
+                times: 2,
+                songs: 0,
+                best_voice: None
+            }]
         );
         lib.player_sang("Ana", Some(7200)).unwrap();
         lib.player_sang("ana", None).unwrap();

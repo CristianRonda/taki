@@ -234,7 +234,7 @@ export function HostMenu({ t, room, meId, send, onSetup }: { t: Taki; room: Room
         <div className="card col">
           {room.players.map((pl) => (
             <div className="row" key={pl.id}>
-              <Avatar name={pl.name} color={pl.color} size={30} />
+              <Avatar name={pl.name} color={pl.color} character={pl.character} size={30} />
               <span className="grow">
                 {pl.name}
                 {pl.id === meId && <span className="muted"> · tú</span>}

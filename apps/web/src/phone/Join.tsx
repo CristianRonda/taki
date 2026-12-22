@@ -1,28 +1,30 @@
 import { playerColors } from "@taki/design-tokens";
-import type { Gender, RoomView } from "@taki/protocol";
+import type { Character, RoomView } from "@taki/protocol";
 import { useEffect, useState } from "react";
 import { getJson } from "../lib/api";
 import { fmtPoints } from "../lib/night";
 import { Avatar } from "../ui/bits";
+import { CHARACTERS, CharacterArt } from "../ui/characters";
 import { Logo } from "../ui/common";
 
-type Known = { name: string; color: string; gender: Gender; times: number; songs: number; bestVoice: number | null };
+type Known = { name: string; color: string; character: Character; times: number; songs: number; bestVoice: number | null };
 
-/** Entrar a la sala: nombre (con sugerencias de noches anteriores), color y avatar. */
+/** Entrar a la sala: nombre (con sugerencias de noches anteriores), color y personaje. */
 export function Join({
   room,
   onJoin,
   error,
 }: {
   room: RoomView | null;
-  onJoin: (name: string, color: string, gender: Gender) => void;
+  onJoin: (name: string, color: string, character: Character) => void;
   error: string | null;
 }) {
   const taken = new Set(room?.players.filter((p) => p.connected).map((p) => p.color.toUpperCase()));
   const firstFree = playerColors.find((c) => !taken.has(c)) ?? playerColors[0];
   const [name, setName] = useState(localStorage.getItem("taki.lastName") ?? "");
   const [color, setColor] = useState<string>(localStorage.getItem("taki.lastColor") ?? firstFree);
-  const [gender, setGender] = useState<Gender>((localStorage.getItem("taki.lastGender") as Gender) ?? "f");
+  const saved = localStorage.getItem("taki.lastCharacter") as Character | null;
+  const [character, setCharacter] = useState<Character>(saved && CHARACTERS.some((c) => c.id === saved) ? saved : "oso");
   const [known, setKnown] = useState<Known[]>([]);
   // «¡Hola de nuevo!»: este celular ya entró antes con un nombre.
   const [back, setBack] = useState<Known | null>(null);
@@ -54,16 +56,16 @@ export function Join({
     if (!name.trim()) return;
     localStorage.setItem("taki.lastName", name.trim());
     localStorage.setItem("taki.lastColor", color);
-    localStorage.setItem("taki.lastGender", gender);
-    onJoin(name.trim(), color, gender);
+    localStorage.setItem("taki.lastCharacter", character);
+    onJoin(name.trim(), color, character);
   };
 
   const enterAs = (k: Known) => {
     const c = taken.has(k.color.toUpperCase()) ? firstFree : k.color;
     localStorage.setItem("taki.lastName", k.name);
     localStorage.setItem("taki.lastColor", c);
-    localStorage.setItem("taki.lastGender", k.gender);
-    onJoin(k.name, c, k.gender);
+    localStorage.setItem("taki.lastCharacter", k.character);
+    onJoin(k.name, c, k.character);
   };
 
   if (back && !form) return <Returning room={room} me={back} error={error} onEnter={enterAs} onNew={() => setForm(true)} />;
@@ -102,7 +104,7 @@ export function Join({
               onClick={() => {
                 setName(k.name);
                 if (!taken.has(k.color.toUpperCase())) setColor(k.color);
-                setGender(k.gender);
+                setCharacter(k.character);
               }}
             >
               <i className="dot" style={{ color: k.color, width: 10, height: 10 }} />
@@ -112,7 +114,7 @@ export function Join({
         </div>
       )}
       <div className="col" style={{ gap: 8 }}>
-        <span className="soft">Tu color (pinta tu letra, tus notas y tu avatar)</span>
+        <span className="soft">Tu color (pinta tu letra, tus notas y tu personaje)</span>
         <div className="colors" role="radiogroup" aria-label="Color">
           {playerColors.map((c) => (
             <button
@@ -130,15 +132,27 @@ export function Join({
         </div>
       </div>
       <div className="col" style={{ gap: 8 }}>
-        <span className="soft">Tu avatar en el escenario</span>
-        <div className="seg" role="radiogroup" aria-label="Avatar">
-          <button type="button" role="radio" aria-checked={gender === "f"} onClick={() => setGender("f")}>
-            Mujer
-          </button>
-          <button type="button" role="radio" aria-checked={gender === "m"} onClick={() => setGender("m")}>
-            Hombre
-          </button>
+        <span className="soft">Tu personaje en el escenario</span>
+        <div className="chars" role="radiogroup" aria-label="Personaje">
+          {CHARACTERS.map((c) => (
+            <button
+              type="button"
+              key={c.id}
+              role="radio"
+              aria-checked={character === c.id}
+              className="char"
+              style={{ "--c": color } as React.CSSProperties}
+              onClick={() => setCharacter(c.id)}
+              data-testid={`char-${c.id}`}
+            >
+              <CharacterArt kind={c.id} color={color} size={120} bust />
+              <b>{c.name}</b>
+            </button>
+          ))}
         </div>
+        <span className="muted" style={{ fontSize: 13 }}>
+          {CHARACTERS.find((c) => c.id === character)?.trait}
+        </span>
       </div>
       {error && (
         <p role="alert" style={{ color: "var(--danger)", margin: 0 }}>
@@ -196,7 +210,7 @@ function Returning({
       </div>
       <h1>¡Hola de nuevo!</h1>
       <section className="card col back-card" style={{ alignItems: "center", textAlign: "center" }}>
-        <Avatar name={me.name} color={me.color} size={84} glow />
+        <Avatar name={me.name} color={me.color} character={me.character} size={84} glow />
         <span className="muted">Este celular te recuerda</span>
         <b style={{ fontSize: 26 }}>¿Eres {me.name}?</b>
         {stats && <span className="soft">{stats}</span>}
@@ -222,7 +236,7 @@ function Returning({
               return (
                 <li key={k.name} role="option" aria-selected={false}>
                   <button type="button" disabled={here || !room} onClick={() => onEnter(k)}>
-                    <Avatar name={k.name} color={k.color} size={36} />
+                    <Avatar name={k.name} color={k.color} character={k.character} size={36} />
                     <span className="col grow" style={{ gap: 0, textAlign: "left" }}>
                       <b>{k.name}</b>
                       <span className="muted" style={{ fontSize: 13 }}>

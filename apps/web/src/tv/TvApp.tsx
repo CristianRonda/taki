@@ -11,6 +11,7 @@ import { ConnBadge, Logo, Toast } from "../ui/common";
 import { TvDoctor } from "./TvDoctor";
 import { TvAwards, TvReveal, TvResults, TvTribune } from "./TvNight";
 import { TvSing } from "./TvSing";
+import { CharacterArt } from "../ui/characters";
 import "./tv.css";
 
 export function TvApp() {
@@ -391,12 +392,35 @@ function TvUpNext({ room, itemId, deadline, offset }: { room: RoomView; itemId: 
   const left = Math.max(0, deadline - (now + offset));
   const frac = left / 20000;
   const singers = it?.singers.map((s) => room.players.find((p) => p.id === s)).filter(Boolean) ?? [];
-  const color = singers[0]?.color ?? "var(--brand)";
   return (
     <main className="tv upnext" style={themeVars(it?.song.genre) as CSSProperties}>
       <GenreBackdrop genre={it?.song.genre} />
-      <div className="col" style={{ alignItems: "center", gap: 24, position: "relative" }}>
-        <span className="tv-hint">{it?.battle ? "Batalla:" : "Le toca a"}</span>
+      <div className="col upnext-body">
+        {/* Foco en el personaje de quien sube, con el conteo alrededor. */}
+        <div className="up-stars">
+          {singers.map((p) => (
+            <div key={p!.id} className="up-star" style={{ "--c": p!.color } as CSSProperties}>
+              <svg className="up-ring" viewBox="0 0 320 320" aria-hidden="true">
+                <circle cx="160" cy="160" r="150" stroke="var(--line)" />
+                <circle
+                  cx="160"
+                  cy="160"
+                  r="150"
+                  stroke={p!.color}
+                  strokeDasharray={942}
+                  strokeDashoffset={942 * (1 - frac)}
+                  transform="rotate(-90 160 160)"
+                  strokeLinecap="round"
+                />
+              </svg>
+              <CharacterArt kind={p!.character} color={p!.color} size={220} className="up-art" />
+            </div>
+          ))}
+        </div>
+        <span className="chip up-count" aria-label={`${Math.ceil(left / 1000)} segundos`}>
+          {Math.ceil(left / 1000)} s
+        </span>
+        <span className="tv-hint up-kicker">{it?.battle ? "Batalla" : "Al escenario"}</span>
         <h1 className="tv-hero" data-testid="up-next">
           {singers.map((p, i) => (
             <span key={p!.id} style={{ color: p!.color }}>
@@ -405,27 +429,13 @@ function TvUpNext({ room, itemId, deadline, offset }: { room: RoomView; itemId: 
             </span>
           ))}
         </h1>
-        <p className="tv-title soft">
-          {it?.song.title} <span className="muted">· {it?.song.artist}</span>
+        <div className="glass up-song">
+          <b>{it?.song.title}</b>
+          <span className="muted">{it?.song.artist}</span>
+        </div>
+        <p className="tv-hint">
+          {namesOf(room, it?.singers ?? [])}: toca «¡Estoy listo!» en tu celular. Si no, pasa la siguiente canción y no pierdes tu turno.
         </p>
-        <svg className="ring" viewBox="0 0 220 220" aria-label={`${Math.ceil(left / 1000)} segundos`}>
-          <circle cx="110" cy="110" r="96" stroke="var(--surface-2)" />
-          <circle
-            cx="110"
-            cy="110"
-            r="96"
-            stroke={color}
-            strokeDasharray={603}
-            strokeDashoffset={603 * (1 - frac)}
-            transform="rotate(-90 110 110)"
-            strokeLinecap="round"
-            style={{ transition: "stroke-dashoffset .2s linear" }}
-          />
-          <text x="110" y="128" textAnchor="middle" fill="var(--ink)" style={{ font: "700 56px var(--font-display)" }}>
-            {Math.ceil(left / 1000)}
-          </text>
-        </svg>
-        <p className="tv-hint">{namesOf(room, it?.singers ?? [])}: toca «¡Estoy listo!» en tu celular. Si no, pasa la siguiente canción.</p>
       </div>
     </main>
   );

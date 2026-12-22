@@ -15,6 +15,7 @@ import { useHoldToDrag } from "./drag";
 import { HostMenu, HostSetup } from "./Host";
 import { Join } from "./Join";
 import { AwardsScreen, MicScreen, MyResults, VoteCard } from "./Night";
+import { CharacterArt } from "../ui/characters";
 import "./phone.css";
 
 export type Send = Taki["client"]["send"];
@@ -46,7 +47,11 @@ export function PhoneApp() {
     <>
       <ConnBadge state={t.state} />
       {!me || !t.room ? (
-        <Join room={t.room} error={joinError} onJoin={(name, color, gender) => t.client.send({ type: "join", name, color, gender })} />
+        <Join
+          room={t.room}
+          error={joinError}
+          onJoin={(name, color, character) => t.client.send({ type: "join", name, color, character })}
+        />
       ) : (
         <Main t={t} room={t.room} meId={me.id} />
       )}
@@ -100,7 +105,7 @@ function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
   return (
     <div className="ph" style={{ "--me": me.color, ...themeVars(genre) } as CSSProperties}>
       <header className="ph-head">
-        <Avatar name={me.name} color={me.color} size={38} />
+        <Avatar name={me.name} color={me.color} character={me.character} size={38} />
         <div className="col grow" style={{ gap: 0, minWidth: 0 }}>
           <b className="ellipsis" data-testid="me">
             {me.name}
@@ -235,7 +240,7 @@ function HostRequestSheet({ room, from, send, onClose }: { room: RoomView; from:
         data-testid="host-request"
       >
         <div className="row" style={{ gap: 12 }}>
-          <Avatar name={who.name} color={who.color} size={48} />
+          <Avatar name={who.name} color={who.color} character={who.character} size={48} />
           <div className="col" style={{ gap: 2 }}>
             <b style={{ fontSize: 20 }}>{who.name} quiere mandar la noche</b>
             <span className="soft">Si se lo das, deja de ser tuyo el menú del anfitrión.</span>
@@ -286,6 +291,11 @@ function YourTurn({
   return (
     <div className="turn col" role="alert" data-testid="your-turn">
       <span className="eyebrow">Sala {room.code}</span>
+      {me && (
+        <div className="turn-star" style={{ "--c": me.color } as React.CSSProperties}>
+          <CharacterArt kind={me.character} color={me.color} size={124} />
+        </div>
+      )}
       <h1>¡Te toca{item.singers.length === 1 && me ? `, ${me.name}` : ""}!</h1>
       <span className="soft">
         {item.song.title} · {item.song.artist}
@@ -357,7 +367,7 @@ function ReactScreen({ room, item, t, meId, isHost }: { room: RoomView; item: Qu
             const p = room.players.find((x) => x.id === s);
             return (
               <span key={s} style={{ marginLeft: i ? -10 : 0 }}>
-                <Avatar name={p?.name ?? "?"} color={p?.color} size={40} />
+                <Avatar name={p?.name ?? "?"} color={p?.color} character={p?.character} size={40} />
               </span>
             );
           })}

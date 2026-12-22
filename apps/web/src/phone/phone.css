@@ -45,6 +45,39 @@
   transform: rotate(-45deg);
   border-radius: 2px;
 }
+.chars {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.char {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px 8px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--surface-1);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  font-size: 13px;
+  transition:
+    transform 0.15s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.char svg {
+  width: 100%;
+  height: auto;
+}
+.char[aria-checked="true"] {
+  border-color: var(--c);
+  box-shadow:
+    0 0 0 1px var(--c),
+    0 0 22px color-mix(in srgb, var(--c) 45%, transparent);
+  transform: translateY(-2px);
+}
 .seg {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -827,4 +860,26 @@
   color: var(--ink);
   font: inherit;
   font-size: 14px;
+}
+
+/* «¡Te toca!»: tu personaje con un halo de tu color. */
+.turn-star {
+  display: grid;
+  place-items: center;
+  width: 190px;
+  height: 190px;
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--c) 35%, transparent), transparent 68%);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 60%, transparent);
+}
+.turn-star svg {
+  margin-top: 8px;
+  animation: turn-bob 2.2s ease-in-out infinite;
+}
+@keyframes turn-bob {
+  50% {
+    transform: translateY(-6px);
+  }
 }

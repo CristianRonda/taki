@@ -133,12 +133,12 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
                 st.broadcast_room();
             }
         }
-        ClientMsg::Join { name, color, gender } => {
-            let res = st.room().join(&name, &color, gender, now);
+        ClientMsg::Join { name, color, character } => {
+            let res = st.room().join(&name, &color, character.unwrap_or_default(), now);
             match res {
                 Ok((p, token)) => {
                     tracing::info!(conn = conn.id, player = %p.name, color = %p.color, "entró a la sala");
-                    if let Err(e) = st.library.remember_player(&p.name, &p.color, p.gender) {
+                    if let Err(e) = st.library.remember_player(&p.name, &p.color, p.character) {
                         tracing::warn!(error = %e, "no se pudo guardar el jugador");
                     }
                     conn.player = Some(p.id);

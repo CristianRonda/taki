@@ -56,7 +56,7 @@ async fn full_night_in_demo_mode() {
     let (mut ana, _) = connect_async(&wsu).await.unwrap();
     send(&mut ana, json!({"type":"hello","role":"phone","token":null})).await;
     until(&mut ana, is("welcome")).await;
-    send(&mut ana, json!({"type":"join","name":"Ana","color":"#FF4FA3","gender":"f"})).await;
+    send(&mut ana, json!({"type":"join","name":"Ana","color":"#FF4FA3","character":"oso"})).await;
     let w = until(&mut ana, |v| v["type"] == "welcome" && !v["me"].is_null()).await;
     let ana_id = w["me"]["playerId"].as_str().unwrap().to_string();
     let ana_token = w["me"]["token"].as_str().unwrap().to_string();
@@ -68,10 +68,10 @@ async fn full_night_in_demo_mode() {
     let (mut diego, _) = connect_async(&wsu).await.unwrap();
     send(&mut diego, json!({"type":"hello","role":"phone"})).await;
     until(&mut diego, is("welcome")).await;
-    send(&mut diego, json!({"type":"join","name":"Diego","color":"#ff4fa3","gender":"m"})).await;
+    send(&mut diego, json!({"type":"join","name":"Diego","color":"#ff4fa3","character":"zorro"})).await;
     let e = until(&mut diego, is("error")).await;
     assert_eq!(e["code"], "color_taken");
-    send(&mut diego, json!({"type":"join","name":"Diego","color":"#3FD8FF","gender":"m"})).await;
+    send(&mut diego, json!({"type":"join","name":"Diego","color":"#3FD8FF","character":"zorro"})).await;
     until(&mut diego, |v| v["type"] == "welcome" && !v["me"].is_null()).await;
 
     // Link malo, link bueno, y el mismo link otra vez → ofrece dúo
@@ -111,7 +111,7 @@ async fn full_night_in_demo_mode() {
     // Majo entra y reacciona; la TV recibe la reacción anónima
     let (mut majo, _) = connect_async(&wsu).await.unwrap();
     send(&mut majo, json!({"type":"hello","role":"phone"})).await;
-    send(&mut majo, json!({"type":"join","name":"Majo","color":"#C6FF4A","gender":"f"})).await;
+    send(&mut majo, json!({"type":"join","name":"Majo","color":"#C6FF4A","character":"oso"})).await;
     until(&mut majo, |v| v["type"] == "welcome" && !v["me"].is_null()).await;
     send(&mut majo, json!({"type":"react","kind":"boo"})).await;
     let r = until(&mut tv, is("reaction")).await;

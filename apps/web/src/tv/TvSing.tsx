@@ -10,7 +10,9 @@ import { Avatar, GenreBackdrop } from "../ui/bits";
 import { fmtTime } from "../ui/common";
 import { REACTIONS, ReactionIcon } from "../ui/reactions";
 import { roleName, whoSings, type Who } from "../lib/parts";
+import { vowelAt } from "./dance3d";
 import { ReactionFx } from "./ReactionFx";
+import type { Vocal } from "./Stage3D";
 
 const Stage3D = lazy(() => import("./Stage3D"));
 
@@ -54,6 +56,7 @@ export function TvSing({ room, itemId, paused, taki }: { room: RoomView; itemId:
   const [t, setT] = useState(0);
   const audio = useRef<HTMLAudioElement>(null);
   const guide = useRef<HTMLAudioElement>(null);
+  const vocal = useRef<Vocal>({ on: false, onset: false, vowel: null });
   const ended = useRef(false);
   const singers = useMemo(
     () => (item?.singers ?? []).map((id) => room.players.find((p) => p.id === id)).filter((p): p is Player => !!p),
@@ -163,6 +166,18 @@ export function TvSing({ room, itemId, paused, taki }: { room: RoomView; itemId:
   const idx = synced ? lines.findLastIndex((l) => l.tMs <= t) : -1;
   const cur = lines[idx];
   const p = lineProgress(lines, idx, t, data?.vocalsUrl ? track : null);
+  // Para la boca de los personajes: ¿hay voz en la pista de referencia y qué vocal suena?
+  {
+    const notes = track?.notes ?? [];
+    const i = track ? Math.floor(t / track.stepMs) : -1;
+    const note = notes[i];
+    const prev = notes[i - 1];
+    vocal.current = {
+      on: notes.length ? note != null : !!cur?.text,
+      onset: note != null && (prev == null || Math.abs(note - prev) >= 1),
+      vowel: vowelAt(cur?.text, p),
+    };
+  }
   const dur = (audio.current?.duration || data?.song.durationS || 0) * 1000;
   const whoAt = (i: number): Who => (item ? whoSings(item, data?.parts, i) : [0]);
   const colorOf = (who: Who) => singers[who[0] ?? 0]?.color ?? "var(--brand)";
@@ -238,6 +253,7 @@ export function TvSing({ room, itemId, paused, taki }: { room: RoomView; itemId:
               voice={taki.voice}
               genre={item?.song.genre}
               beat={beat}
+              vocal={vocal}
             />
           </Suspense>
         </StageGuard>
@@ -382,7 +398,7 @@ function UpNext({ room, itemId }: { room: RoomView; itemId: string }) {
       </span>
       <div className="avatars">
         {who.map((p) => (
-          <Avatar key={p.id} name={p.name} color={p.color} size={44} glow />
+          <Avatar key={p.id} name={p.name} color={p.color} character={p.character} size={44} glow />
         ))}
       </div>
       <div className="col" style={{ gap: 0, minWidth: 0 }}>
@@ -408,7 +424,7 @@ function SingerChip({ p, live, right }: { p?: Player; live?: VoiceLive & { at: n
   const vol = on ? (live.hint === "perfect" ? 6 : live.hint === "good" ? 5 : 3) : 0;
   return (
     <div className={`singer-chip ${right ? "right" : ""}`} data-singer={p.id}>
-      <Avatar name={p.name} color={p.color} size={52} glow />
+      <Avatar name={p.name} color={p.color} character={p.character} size={52} glow />
       <div className="col" style={{ gap: 0 }}>
         <span className="muted" style={{ fontSize: 14 }}>
           {p.name}

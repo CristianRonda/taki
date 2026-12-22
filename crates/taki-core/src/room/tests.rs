@@ -22,9 +22,9 @@ fn song(id: &str) -> Song {
 /// Sala con Ana (anfitriona), Diego y Majo.
 fn room() -> (Room, String, String, String) {
     let mut r = Room::new("LUNA");
-    let (a, _) = r.join("Ana", "#FF4FA3", Gender::F, 1).unwrap();
-    let (d, _) = r.join("Diego", "#3FD8FF", Gender::M, 2).unwrap();
-    let (m, _) = r.join("Majo", "#C6FF4A", Gender::F, 3).unwrap();
+    let (a, _) = r.join("Ana", "#FF4FA3", Character::Oso, 1).unwrap();
+    let (d, _) = r.join("Diego", "#3FD8FF", Character::Zorro, 2).unwrap();
+    let (m, _) = r.join("Majo", "#C6FF4A", Character::Oso, 3).unwrap();
     let t = r.host_token().to_string();
     r.claim_host(&a.id, &t).unwrap();
     (r, a.id, d.id, m.id)
@@ -33,13 +33,13 @@ fn room() -> (Room, String, String, String) {
 #[test]
 fn join_validates_name_color_and_capacity() {
     let mut r = Room::new("LUNA");
-    assert_eq!(r.join("  ", "#FF4FA3", Gender::F, 0).unwrap_err(), CoreError::BadName);
-    assert_eq!(r.join("Ana", "#123456", Gender::F, 0).unwrap_err(), CoreError::BadColor);
-    r.join("Ana", "#ff4fa3", Gender::F, 0).unwrap();
-    assert_eq!(r.join("ana", "#3FD8FF", Gender::F, 0).unwrap_err(), CoreError::NameTaken);
-    assert_eq!(r.join("Vale", "#FF4FA3", Gender::F, 0).unwrap_err(), CoreError::ColorTaken);
+    assert_eq!(r.join("  ", "#FF4FA3", Character::Oso, 0).unwrap_err(), CoreError::BadName);
+    assert_eq!(r.join("Ana", "#123456", Character::Oso, 0).unwrap_err(), CoreError::BadColor);
+    r.join("Ana", "#ff4fa3", Character::Oso, 0).unwrap();
+    assert_eq!(r.join("ana", "#3FD8FF", Character::Oso, 0).unwrap_err(), CoreError::NameTaken);
+    assert_eq!(r.join("Vale", "#FF4FA3", Character::Oso, 0).unwrap_err(), CoreError::ColorTaken);
     for (i, n) in ["B", "C", "D", "E"].iter().enumerate() {
-        r.join(n, crate::PALETTE[i + 1], Gender::M, 0).unwrap();
+        r.join(n, crate::PALETTE[i + 1], Character::Zorro, 0).unwrap();
     }
     assert_eq!(r.players().len(), 5);
 }
@@ -47,12 +47,12 @@ fn join_validates_name_color_and_capacity() {
 #[test]
 fn rejoin_with_token_and_recover_by_name() {
     let mut r = Room::new("LUNA");
-    let (p, tok) = r.join("Vale", "#B892FF", Gender::F, 0).unwrap();
+    let (p, tok) = r.join("Vale", "#B892FF", Character::Oso, 0).unwrap();
     r.set_connected(&p.id, false);
     assert_eq!(r.rejoin(&tok).unwrap().id, p.id);
     r.set_connected(&p.id, false);
     // Perdió el token: entra con el mismo nombre y recupera su lugar.
-    let (again, tok2) = r.join("vale", "#FF7A59", Gender::F, 5).unwrap();
+    let (again, tok2) = r.join("vale", "#FF7A59", Character::Oso, 5).unwrap();
     assert_eq!(again.id, p.id);
     assert_eq!(again.color, "#FF7A59");
     assert!(r.rejoin(&tok).is_none(), "el token viejo deja de servir");
@@ -440,8 +440,8 @@ fn stage_and_camera_belong_to_the_host() {
 #[test]
 fn same_song_twice_shares_preparation() {
     let mut r = Room::new("TEST");
-    let (a, _) = r.join("Ana", "#FF4FA3", Gender::F, 0).unwrap();
-    let (b, _) = r.join("Leo", "#3FD8FF", Gender::M, 0).unwrap();
+    let (a, _) = r.join("Ana", "#FF4FA3", Character::Oso, 0).unwrap();
+    let (b, _) = r.join("Leo", "#3FD8FF", Character::Zorro, 0).unwrap();
     let prep = ItemStatus::Preparing { stage: PrepStage::Download, pct: 0 };
     let s = song("dup");
     r.add_item(Actor::Player(&a.id), s.clone(), prep.clone(), None).unwrap();

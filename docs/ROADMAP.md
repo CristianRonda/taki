@@ -1,6 +1,6 @@
 # Hoja de ruta
 
-## v0.1 (esta versión)
+## v0.1
 
 - [x] Monorepo, logs en todos lados, pantalla Debug y reporte para copiar.
 - [x] Doctor con arreglos de un clic (yt-dlp, ffmpeg) y `taki doctor` en consola.
@@ -31,6 +31,14 @@
 - [x] **Temas por género** (detectados con YouTube y MusicBrainz; el anfitrión los corrige).
 - [x] **Letras con IA** cuando LRCLIB no tiene la canción: Groq (key opcional en el llavero) o whisper.cpp local (lo instala el Doctor).
 - [x] Menú del anfitrión: arrastrar para ordenar, vista y cámara, voz guía, puntaje, pasar el control, Los Premios.
+
+## v0.2 «Vidrio» (esta versión)
+
+- [x] Look nuevo en toda la app: atmósfera de noche rosa y ciruela, tarjetas, hojas y controles de vidrio esmerilado (tokens `glass-*` y `atmo-*`).
+- [x] **Cuatro personajes** para elegir al entrar (oso de anteojos, alpaca, monstruo flaquito y zorro andino), pintados con el color del jugador, en 3D (pelo en capas y fieltro) y en 2D (celular y listas).
+- [x] Baile suave y orgánico: resortes amortiguados por parte del cuerpo, coreografía por género (rock, urbano, balada, salsa, cumbia, pop), tempo medido de la música y coro detectado por energía.
+- [x] Boca que sigue la voz de la pista de referencia, con la vocal de la letra (A, E, I, O, U).
+- [x] Turno siguiente con el personaje al centro y el conteo alrededor, en la TV y en «¡Te toca!».
 
 ## Siguiente
 

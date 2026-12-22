@@ -307,7 +307,7 @@ impl Room {
     // ---------- jugadores ----------
 
     /// Entra a la sala. Devuelve el jugador y su token secreto (para volver a entrar).
-    pub fn join(&mut self, name: &str, color: &str, gender: Gender, now: u64) -> CoreResult<(Player, String)> {
+    pub fn join(&mut self, name: &str, color: &str, character: Character, now: u64) -> CoreResult<(Player, String)> {
         let name = name.trim();
         if name.is_empty() || name.chars().count() > 20 {
             return Err(CoreError::BadName);
@@ -330,7 +330,7 @@ impl Room {
         let player = if let Some(i) = reuse {
             let p = &mut self.players[i];
             p.color = color;
-            p.gender = gender;
+            p.character = character;
             p.connected = true;
             self.tokens.retain(|_, id| *id != p.id);
             p.clone()
@@ -338,7 +338,7 @@ impl Room {
             if self.players.len() >= MAX_PLAYERS {
                 return Err(CoreError::RoomFull);
             }
-            let p = Player { id: new_id(), name: name.to_string(), color, gender, connected: true, joined_at: now };
+            let p = Player { id: new_id(), name: name.to_string(), color, character, connected: true, joined_at: now };
             self.players.push(p.clone());
             p
         };

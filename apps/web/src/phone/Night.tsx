@@ -42,7 +42,7 @@ export function VoteCard({
         return (
           <div key={s} className="col" style={{ gap: 6, alignItems: "center" }}>
             <div className="row" style={{ alignSelf: "stretch" }}>
-              <Avatar name={p?.name ?? "?"} color={p?.color} size={40} />
+              <Avatar name={p?.name ?? "?"} color={p?.color} character={p?.character} size={40} />
               <div className="col" style={{ gap: 0 }}>
                 <b style={{ fontSize: 20 }}>Califica a {p?.name}</b>
                 {live && (

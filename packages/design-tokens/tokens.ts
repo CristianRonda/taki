@@ -1,9 +1,9 @@
 // Generado desde tokens.json — no editar a mano (bun run tokens).
 export const color = {
   "surface-0": "#0B0A14",
-  "surface-1": "#15132A",
-  "surface-2": "#1A1730",
-  "line": "#2A2840",
+  "surface-1": "rgba(255,255,255,.06)",
+  "surface-2": "rgba(255,255,255,.1)",
+  "line": "rgba(255,255,255,.14)",
   "ink": "#F4F2FF",
   "ink-soft": "#CFCBE6",
   "ink-muted": "#A8A3C7",
@@ -81,7 +81,25 @@ export const color = {
   "avatar-ink": "#140F1E",
   "avatar-blush": "#FF8FA8",
   "avatar-mouth": "#4A1426",
-  "avatar-mic": "#C9C5E0"
+  "avatar-mic": "#C9C5E0",
+  "surface-solid": "#15132A",
+  "glass-tint": "rgba(18,12,34,.45)",
+  "glass-tint-strong": "rgba(18,12,34,.66)",
+  "glass-sheen": "linear-gradient(160deg,rgba(255,255,255,.13),rgba(255,255,255,.035) 45%,rgba(255,255,255,.06))",
+  "glass-hi": "rgba(255,255,255,.22)",
+  "atmo-top": "rgba(255,92,170,.55)",
+  "atmo-side": "rgba(120,40,140,.5)",
+  "atmo-deep": "#07060D",
+  "avatar-gear": "#2A2438",
+  "avatar-pad": "#3A3248",
+  "avatar-fur-dark": "#2A1A1E",
+  "avatar-eye": "#FFFDF8",
+  "avatar-tongue": "#FF7A8F",
+  "avatar-thread": "#2A1A22",
+  "avatar-iris-oso": "#8A4B1C",
+  "avatar-iris-alpaca": "#4A2E1A",
+  "avatar-iris-monstruo": "#2F7BFF",
+  "avatar-iris-zorro": "#D08A1E"
 } as const;
 
 /** Colores de jugador, en orden (player-1 … player-6). */

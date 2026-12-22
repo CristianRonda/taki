@@ -26,7 +26,9 @@ pub enum ClientMsg {
     Join {
         name: String,
         color: String,
-        gender: Gender,
+        #[serde(default)]
+        #[ts(optional)]
+        character: Option<Character>,
     },
     ClaimHost {
         host_token: String,

@@ -1,8 +1,38 @@
+import type { Character } from "@taki/protocol";
 import type { CSSProperties } from "react";
 import { themeOf, themeVars } from "../lib/genre";
+import { CharacterArt } from "./characters";
 
-/** Círculo con la inicial y el color del jugador. */
-export function Avatar({ name, color, size = 40, glow = false }: { name: string; color?: string; size?: number; glow?: boolean }) {
+/** El personaje del jugador en un círculo de vidrio con su color (o su inicial, si no hay personaje). */
+export function Avatar({
+  name,
+  color,
+  size = 40,
+  glow = false,
+  character,
+}: {
+  name: string;
+  color?: string;
+  size?: number;
+  glow?: boolean;
+  character?: Character | null;
+}) {
+  if (character && color?.startsWith("#"))
+    return (
+      <span
+        className="avatar avatar-art"
+        aria-hidden="true"
+        style={{
+          width: size,
+          height: size,
+          background: `${color}33`,
+          borderColor: color,
+          boxShadow: glow ? `0 0 ${size / 2}px ${color}` : undefined,
+        }}
+      >
+        <CharacterArt kind={character} color={color} size={size} bust />
+      </span>
+    );
   return (
     <span
       className="avatar"

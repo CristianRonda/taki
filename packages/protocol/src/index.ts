@@ -13,7 +13,7 @@ export type { ItemStatus } from "./generated/ItemStatus";
 export type { PrepStage } from "./generated/PrepStage";
 export type { ReactionKind } from "./generated/ReactionKind";
 export type { ReactionCounts } from "./generated/ReactionCounts";
-export type { Gender } from "./generated/Gender";
+export type { Character } from "./generated/Character";
 export type { Me } from "./generated/Me";
 export type { ServerInfo } from "./generated/ServerInfo";
 export type { ClientRole } from "./generated/ClientRole";
