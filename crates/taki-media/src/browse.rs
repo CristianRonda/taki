@@ -48,7 +48,25 @@ fn paginate<T>(items: Vec<T>, q: &BrowseQuery) -> (Vec<T>, PageInfo) {
 }
 
 pub fn serious(i: &Issue) -> bool {
-    matches!(i, Issue::NoLyrics | Issue::UnsyncedLyrics | Issue::LyricsOtherVersion | Issue::NoisyTitle)
+    is_lyrics(i) || matches!(i, Issue::NoisyTitle)
+}
+
+/// ¿Es un problema de la letra (pestaña «Letras»)? Los demás van en «Datos».
+pub fn is_lyrics(i: &Issue) -> bool {
+    lyrics_rank(i).is_some()
+}
+
+/// Lo más grave primero, para ordenar la pestaña «Letras».
+fn lyrics_rank(i: &Issue) -> Option<u8> {
+    Some(match i {
+        Issue::LyricsWrong => 0,
+        Issue::NoLyrics => 1,
+        Issue::LyricsPartial => 2,
+        Issue::LyricsOtherVersion => 3,
+        Issue::UnsyncedLyrics => 4,
+        Issue::LyricsShifted => 5,
+        _ => return None,
+    })
 }
 
 fn words_match(hay: &str, q: &str) -> bool {
@@ -76,6 +94,8 @@ fn filtered(rows: Vec<(AdminRow, Vec<Issue>)>, q: &BrowseQuery) -> Vec<(AdminRow
                 })
                 && match q.issues.as_deref() {
                     Some("serious") => iss.iter().any(serious),
+                    Some("lyrics") => iss.iter().any(is_lyrics),
+                    Some("data") => iss.iter().any(|i| !is_lyrics(i)),
                     Some(_) => !iss.is_empty(),
                     None => true,
                 }
@@ -93,6 +113,7 @@ pub fn browse(rows: Vec<(AdminRow, Vec<Issue>)>, q: &BrowseQuery) -> (Vec<(Admin
         // Sin año, al final.
         "year" => v.sort_by_key(|r| (r.0.song.year.is_none(), std::cmp::Reverse(r.0.song.year))),
         "plays" => v.sort_by_key(|r| std::cmp::Reverse(r.0.plays)),
+        "issues" if q.issues.as_deref() == Some("lyrics") => v.sort_by_key(|r| r.1.iter().filter_map(lyrics_rank).min().unwrap_or(u8::MAX)),
         "issues" => v.sort_by_key(|r| (!r.1.iter().any(serious), std::cmp::Reverse(r.1.len()))),
         _ => v.sort_by(|a, b| b.0.added_at.cmp(&a.0.added_at)),
     }
@@ -213,6 +234,8 @@ mod tests {
             audio: PathBuf::new(),
             labels: vec![],
             has_parts: false,
+            lyrics_fp: String::new(),
+            review: None,
             lyrics_src_s: None,
             lyrics_by: None,
         };

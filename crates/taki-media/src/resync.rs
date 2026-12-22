@@ -14,7 +14,8 @@ use taki_core::genre::fold;
 use taki_core::LyricLine;
 
 /// Una palabra que oyó Whisper.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Heard {
     pub t_ms: u64,
     pub word: String,
@@ -35,7 +36,7 @@ const MIN_GAP_MS: u64 = 400;
 /// Hasta dónde se mueve una línea para caer en un arranque de voz.
 const SNAP_MS: i64 = 700;
 
-fn words(s: &str) -> Vec<String> {
+pub(crate) fn words(s: &str) -> Vec<String> {
     fold(s).split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(String::from).collect()
 }
 
@@ -68,7 +69,7 @@ fn levenshtein(a: &str, b: &str) -> usize {
 
 /// Alineación de las dos listas de palabras (Needleman–Wunsch): para cada
 /// palabra de la letra, la palabra oída con la que calza (si alguna).
-fn align(lyric: &[String], heard: &[String]) -> Vec<Option<usize>> {
+pub(crate) fn align(lyric: &[String], heard: &[String]) -> Vec<Option<usize>> {
     let (n, m) = (lyric.len(), heard.len());
     // Puntaje: +2 si calzan, −1 por saltarse una palabra de cualquiera de los dos.
     // Saltarse palabras de la letra cuesta; empezar más adelante en el audio no

@@ -9,7 +9,7 @@ use taki_core::protocol::LibraryMatch;
 use taki_core::{Character, LyricLine, Song};
 
 /// Versión del esquema. Subirla y agregar el paso en `init` al cambiarlo.
-const SCHEMA_VERSION: i64 = 8;
+const SCHEMA_VERSION: i64 = 9;
 
 #[derive(Debug, Clone)]
 pub struct StoredSong {
@@ -78,6 +78,47 @@ pub struct AdminRow {
     /// Cuánto duraba la versión de la letra y quién puso sus tiempos.
     pub lyrics_src_s: Option<f64>,
     pub lyrics_by: Option<String>,
+    /// Huella de la letra como se canta hoy (texto, tiempos y desfase).
+    pub lyrics_fp: String,
+    /// La última revisión de la letra (puede ser de una letra anterior: ver `current`).
+    pub review: Option<StoredReview>,
+}
+
+/// Una revisión de letra guardada, con la huella de la letra que se revisó.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredReview {
+    pub fp: String,
+    #[serde(flatten)]
+    pub review: crate::review::Review,
+    /// `whisper` o `user` (alguien la escuchó y dijo que está bien).
+    pub by: String,
+    pub at: String,
+}
+
+impl StoredReview {
+    /// ¿Sigue valiendo para la letra con esta huella?
+    pub fn current(&self, fp: &str) -> bool {
+        self.fp == fp
+    }
+}
+
+/// Lee las columnas `fp,verdict,matched,shift_ms,on_time,first_bad_ms,by,at` desde `i`.
+fn review_cols(r: &rusqlite::Row, i: usize) -> rusqlite::Result<Option<StoredReview>> {
+    let Some(fp) = r.get::<_, Option<String>>(i)? else { return Ok(None) };
+    let Some(verdict) = crate::review::Verdict::parse(&r.get::<_, String>(i + 1)?) else { return Ok(None) };
+    Ok(Some(StoredReview {
+        fp,
+        review: crate::review::Review {
+            verdict,
+            matched: r.get::<_, f64>(i + 2)? as f32,
+            shift_ms: r.get(i + 3)?,
+            on_time: r.get::<_, Option<f64>>(i + 4)?.map(|v| v as f32),
+            first_bad_ms: r.get::<_, Option<i64>>(i + 5)?.map(|v| v.max(0) as u64),
+        },
+        by: r.get(i + 6)?,
+        at: r.get(i + 7)?,
+    }))
 }
 
 /// Algo que revisar en una canción.
@@ -90,6 +131,12 @@ pub enum Issue {
     UnsyncedLyrics,
     /// La letra es de otra versión (en vivo, dúo, remix): no calza con el audio.
     LyricsOtherVersion,
+    /// La revisión encontró que la letra es de otra canción.
+    LyricsWrong,
+    /// La revisión encontró que solo se oye una parte de la letra.
+    LyricsPartial,
+    /// La revisión encontró la letra correcta, pero toda corrida lo mismo.
+    LyricsShifted,
     /// La voz se quitó con el filtro rápido (suena robótica).
     NoAiSeparation,
     /// El título trae ruido del video («Sub. Español», «Letra»…).
@@ -132,6 +179,27 @@ pub fn issues_with(s: &Song, lyric_lines: u32, ai_separated: bool, other_version
     }
     if s.cover.is_none() {
         v.push(Issue::NoCover);
+    }
+    v
+}
+
+/// Los problemas de una fila, contando la revisión de la letra si sigue valiendo:
+/// esa manda sobre la sospecha por la duración (y «está bien» a mano la calla).
+pub fn row_issues(r: &AdminRow, ai_separated: bool, other_version: bool) -> Vec<Issue> {
+    let review = r.review.as_ref().filter(|x| x.current(&r.lyrics_fp));
+    let mut v = issues_with(&r.song, r.lyric_lines, ai_separated, other_version && review.is_none());
+    if r.lyric_lines > 0 && r.song.synced_lyrics {
+        use crate::review::Verdict;
+        let found = match review.map(|x| x.review.verdict) {
+            Some(Verdict::Wrong) => Some(Issue::LyricsWrong),
+            Some(Verdict::Partial) => Some(Issue::LyricsPartial),
+            Some(Verdict::OtherVersion) => Some(Issue::LyricsOtherVersion),
+            Some(Verdict::Shifted) => Some(Issue::LyricsShifted),
+            Some(Verdict::Ok) | None => None,
+        };
+        if let Some(i) = found {
+            v.insert(0, i);
+        }
     }
     v
 }
@@ -279,6 +347,24 @@ impl Library {
             // El personaje que eligió cada jugador (antes solo había versión mujer u hombre).
             conn.execute_batch("ALTER TABLE players ADD COLUMN character TEXT NOT NULL DEFAULT 'oso';")?;
             tracing::info!(target: "taki_media::library", "base de datos actualizada al esquema v8 (personaje del jugador)");
+        }
+        if v < 9 {
+            // Revisión de letras: qué encontró Whisper (o «está bien» a mano) para
+            // la letra con esa huella. Si la letra cambia, la huella ya no calza.
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS lyrics_reviews (
+                    id TEXT PRIMARY KEY,
+                    fp TEXT NOT NULL,
+                    verdict TEXT NOT NULL,
+                    matched REAL NOT NULL,
+                    shift_ms INTEGER,
+                    on_time REAL,
+                    first_bad_ms INTEGER,
+                    by TEXT NOT NULL,
+                    at TEXT NOT NULL
+                 );",
+            )?;
+            tracing::info!(target: "taki_media::library", "base de datos actualizada al esquema v9 (revisión de letras)");
         }
         // Los géneros de fábrica: los que falten se agregan (sin pisar los editados).
         for g in taki_core::genre::default_genres() {
@@ -474,6 +560,7 @@ impl Library {
     pub fn delete(&self, id: &str) -> anyhow::Result<Option<PathBuf>> {
         let audio: Option<String> = self.c().query_row("SELECT audio_path FROM songs WHERE id=?1", [id], |r| r.get(0)).optional()?;
         self.c().execute("DELETE FROM songs WHERE id=?1", [id])?;
+        self.c().execute("DELETE FROM lyrics_reviews WHERE id=?1", [id])?;
         Ok(audio.map(PathBuf::from))
     }
 
@@ -481,11 +568,18 @@ impl Library {
     pub fn admin_list(&self) -> anyhow::Result<Vec<AdminRow>> {
         let c = self.c();
         let mut st = c.prepare(&format!(
-            "SELECT {SONG_COLS},play_count,best_score,best_by,added_at,lyrics_json,lyrics_offset_ms,audio_path,labels,parts_json,lyrics_src_s,lyrics_by FROM songs ORDER BY added_at DESC"
+            "SELECT {SONG_COLS},play_count,best_score,best_by,added_at,lyrics_json,lyrics_offset_ms,audio_path,labels,parts_json,lyrics_src_s,lyrics_by,
+                    rv.fp,rv.verdict,rv.matched,rv.shift_ms,rv.on_time,rv.first_bad_ms,rv.by,rv.at
+             FROM songs LEFT JOIN (SELECT id AS rid,fp,verdict,matched,shift_ms,on_time,first_bad_ms,by,at FROM lyrics_reviews) rv
+               ON rv.rid = songs.id ORDER BY added_at DESC"
         ))?;
         let rows = st.query_map([], |r| {
             let lyrics: Vec<LyricLine> = serde_json::from_str(&r.get::<_, String>(18)?).unwrap_or_default();
+            let offset: Option<i64> = r.get(19)?;
+            let review = review_cols(r, 25)?;
             Ok(AdminRow {
+                lyrics_fp: crate::review::fingerprint(&lyrics, offset.unwrap_or(0)),
+                review,
                 song: row_song(r)?,
                 plays: r.get(14)?,
                 best_score: r.get(15)?,
@@ -507,6 +601,27 @@ impl Library {
     /// Cuánto se mueve la letra de esa canción (ms). `None`: todavía no se calculó.
     pub fn lyrics_offset(&self, id: &str) -> anyhow::Result<Option<i64>> {
         Ok(self.c().query_row("SELECT lyrics_offset_ms FROM songs WHERE id=?1", [id], |r| r.get::<_, Option<i64>>(0)).optional()?.flatten())
+    }
+
+    /// Lo que se encontró la última vez que se revisó la letra.
+    pub fn lyrics_review(&self, id: &str) -> anyhow::Result<Option<StoredReview>> {
+        Ok(self
+            .c()
+            .query_row("SELECT fp,verdict,matched,shift_ms,on_time,first_bad_ms,by,at FROM lyrics_reviews WHERE id=?1", [id], |r| {
+                review_cols(r, 0)
+            })
+            .optional()?
+            .flatten())
+    }
+
+    /// Guarda una revisión (`by`: `whisper`, o `user` si alguien la escuchó y está bien).
+    pub fn save_lyrics_review(&self, id: &str, fp: &str, r: &crate::review::Review, by: &str) -> anyhow::Result<()> {
+        self.c().execute(
+            "INSERT OR REPLACE INTO lyrics_reviews (id,fp,verdict,matched,shift_ms,on_time,first_bad_ms,by,at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,datetime('now'))",
+            params![id, fp, r.verdict.as_str(), r.matched, r.shift_ms, r.on_time, r.first_bad_ms.map(|t| t as i64), by],
+        )?;
+        Ok(())
     }
 
     pub fn set_instrumental(&self, id: &str, path: &Path) -> anyhow::Result<()> {
@@ -888,6 +1003,47 @@ mod tests {
         assert!(!lib.delete_genre("pop").unwrap(), "los de fábrica no se borran");
         assert!(lib.delete_genre("rock-andino").unwrap());
         assert_eq!(lib.song("s1").unwrap().unwrap().song.style, None);
+    }
+
+    #[test]
+    fn lyrics_review_counts_only_for_the_lyrics_it_reviewed() {
+        use crate::review::{fingerprint, Review, Verdict};
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::in_memory().unwrap();
+        let s = stored(dir.path(), "abc", "Una", "Alguien");
+        lib.save_song(&s).unwrap();
+        let row = |lib: &Library| lib.admin_list().unwrap().remove(0);
+        assert_eq!(row(&lib).review, None);
+
+        // Whisper: va 23 s tarde.
+        let fp = fingerprint(&s.lyrics, 0);
+        let shifted =
+            Review { verdict: Verdict::Shifted, matched: 0.97, shift_ms: Some(23_000), on_time: Some(0.0), first_bad_ms: Some(1000) };
+        lib.save_lyrics_review("abc", &fp, &shifted, "whisper").unwrap();
+        let r = row(&lib);
+        assert_eq!(r.lyrics_fp, fp);
+        assert_eq!(r.review.as_ref().map(|x| &x.review), Some(&shifted));
+        assert_eq!(row_issues(&r, true, false)[0], Issue::LyricsShifted);
+        // Una revisión vigente manda sobre la sospecha por la duración.
+        assert!(!row_issues(&r, true, true).contains(&Issue::LyricsOtherVersion));
+
+        // Se corrió la letra: la revisión ya no vale (vuelve a estar pendiente).
+        lib.set_lyrics_offset("abc", 23_000).unwrap();
+        let r = row(&lib);
+        assert!(!r.review.as_ref().unwrap().current(&r.lyrics_fp));
+        assert!(!row_issues(&r, true, false).contains(&Issue::LyricsShifted));
+        assert_eq!(lib.lyrics_review("abc").unwrap().unwrap().by, "whisper");
+
+        // «Está bien» a mano para la letra de hoy: sin problemas de letra.
+        let ok = Review { verdict: Verdict::Ok, matched: 0.97, shift_ms: None, on_time: None, first_bad_ms: None };
+        lib.save_lyrics_review("abc", &fingerprint(&s.lyrics, 23_000), &ok, "user").unwrap();
+        let r = row(&lib);
+        assert!(r.review.as_ref().unwrap().current(&r.lyrics_fp));
+        assert!(!row_issues(&r, true, true).iter().any(|i| matches!(i, Issue::LyricsOtherVersion | Issue::LyricsShifted)));
+
+        // Al borrar la canción se va su revisión.
+        lib.delete("abc").unwrap();
+        assert_eq!(lib.lyrics_review("abc").unwrap(), None);
     }
 
     #[test]

@@ -100,6 +100,18 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await phone.getByRole("tab", { name: /Cola/ }).click();
   await expect(phone.getByRole("combobox", { name: /Tu voz/ })).toBeVisible();
 
+  // Con problemas: la letra va en su pestaña y lo que falta (portada…) en «Datos».
+  // Sin Whisper (demo) «Revisar letras» dice qué falta instalar.
+  await page.getByRole("button", { name: /^Con problemas/ }).click();
+  await expect(page.getByRole("tab", { name: /Letras/ })).toHaveAttribute("aria-selected", "true");
+  const review = page.getByTestId("review-status");
+  await expect(review).toContainText("hace falta Whisper");
+  await expect(review.getByTestId("review-start")).toBeDisabled();
+  await page.screenshot({ path: "test-results/shots/issues-lyrics.png" });
+  await page.getByRole("tab", { name: /Datos/ }).click();
+  await expect(page.getByTestId("admin-songs")).toContainText("Título corregido");
+  await page.screenshot({ path: "test-results/shots/issues-data.png" });
+
   // Agrupada por disco y por década; filtros por año y por nombre
   await page.getByRole("button", { name: "Discos" }).click();
   await expect(page.getByRole("button", { name: /Disco de prueba/ })).toBeVisible();

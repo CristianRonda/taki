@@ -14,7 +14,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use taki_core::genre::{genre_id, GenreDef, THEMES};
 use taki_media::browse::{self, BrowseQuery};
-use taki_media::library::{issues_with, AdminRow, Issue, SongEdit};
+use taki_media::library::{row_issues, AdminRow, Issue, SongEdit};
 use taki_media::separate;
 
 type St = State<Arc<AppState>>;
@@ -31,6 +31,9 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/songs/{id}/lyrics/candidates", get(lyrics_candidates))
         .route("/songs/{id}/lyrics/from-audio", post(lyrics_from_audio))
         .route("/songs/{id}/lyrics/pick", post(pick_lyrics))
+        .route("/songs/{id}/lyrics/ok", post(lyrics_ok))
+        .route("/songs/{id}/lyrics/shift", post(lyrics_shift))
+        .route("/lyrics-review", get(review_status).post(review_start).delete(review_stop))
         .route("/import", get(import_status).post(import_add).delete(import_clear))
         .route("/import/stop", post(import_stop))
         .route("/import/resume", post(import_resume))
@@ -72,7 +75,7 @@ fn rows_with_issues(st: &AppState) -> anyhow::Result<Vec<(AdminRow, Vec<Issue>)>
         .into_iter()
         .map(|r| {
             let ai = separate::vocals_path(&r.audio).is_file();
-            let i = issues_with(&r.song, r.lyric_lines, ai, needs_resync(&r));
+            let i = row_issues(&r, ai, needs_resync(&r));
             (r, i)
         })
         .collect())
@@ -101,7 +104,9 @@ fn row_json(r: &AdminRow, queued: &[String]) -> Value {
         "audioMissing": !r.audio.is_file(),
         "inQueue": queued.contains(&r.song.id),
         "hasParts": r.has_parts,
-        "issues": issues_with(&r.song, r.lyric_lines, ai, needs_resync(r)),
+        "issues": row_issues(r, ai, needs_resync(r)),
+        "review": r.review.as_ref().filter(|x| x.current(&r.lyrics_fp)),
+        "reviewPending": crate::review::pending(r),
         "lyricsSourceS": r.lyrics_src_s,
         "lyricsBy": r.lyrics_by,
     });
@@ -122,12 +127,14 @@ async fn list(State(st): St, Query(q): Query<BrowseQuery>) -> Response {
     };
     let all = rows.len();
     let serious = rows.iter().filter(|(_, i)| i.iter().any(browse::serious)).count();
+    let lyrics = rows.iter().filter(|(_, i)| i.iter().any(browse::is_lyrics)).count();
+    let data = rows.iter().filter(|(_, i)| i.iter().any(|x| !browse::is_lyrics(x))).count();
     let (page, info) = browse::browse(rows, &q);
     let qd = queued(&st);
     Json(json!({
         "songs": page.iter().map(|(r, _)| row_json(r, &qd)).collect::<Vec<_>>(),
         "page": info,
-        "counts": { "all": all, "serious": serious },
+        "counts": { "all": all, "serious": serious, "lyrics": lyrics, "data": data },
     }))
     .into_response()
 }
@@ -267,6 +274,13 @@ async fn one(State(st): St, Path(id): Path<String>) -> Response {
     }
 }
 
+/// La letra cambió: la sala la ve igual y, si Whisper ya había escuchado la
+/// canción, la revisión se pone al día al instante.
+async fn lyrics_changed(st: &AppState, id: &str) {
+    refresh_room(st, id);
+    crate::review::quick(st, id).await;
+}
+
 /// La canción cambió en la biblioteca: si está en la cola, la sala la ve igual.
 fn refresh_room(st: &AppState, id: &str) {
     if let Ok(Some(s)) = st.library.song(id) {
@@ -330,7 +344,7 @@ async fn reanalyze(State(st): St, Path(id): Path<String>) -> Response {
     }
     // Si le falta la voz separada con IA, entra a la fila de la IA.
     st.spawn_separate_library();
-    refresh_room(&st, &id);
+    lyrics_changed(&st, &id).await;
     let mut notes = r.notes;
     if notes.is_empty() {
         notes.push("Todo estaba en orden: no había nada que corregir".into());
@@ -420,7 +434,7 @@ async fn resync_lyrics(State(st): St, Path(id): Path<String>) -> Response {
     let Ok(Some(s)) = st.library.song(&id) else { return err(StatusCode::NOT_FOUND, "Esa canción ya no está en la biblioteca") };
     match st.pipeline.resync_lyrics(&s).await {
         Ok(Some(r)) => {
-            refresh_room(&st, &id);
+            lyrics_changed(&st, &id).await;
             let pct = (r.matched * 100.0).round();
             let msg = if r.saved {
                 format!("Listo: la letra quedó sincronizada con el audio ({pct}% de las palabras se oyen)")
@@ -664,7 +678,7 @@ async fn lyrics_from_audio(State(st): St, Path(id): Path<String>) -> Response {
     let Ok(Some(s)) = st.library.song(&id) else { return err(StatusCode::NOT_FOUND, "Esa canción ya no está en la biblioteca") };
     match st.pipeline.lyrics_from_audio(&s).await {
         Ok(Some(n)) if n > 0 => {
-            refresh_room(&st, &id);
+            lyrics_changed(&st, &id).await;
             Json(json!({ "saved": true, "message": format!("Listo: {n} líneas sacadas de lo que se canta en el audio") })).into_response()
         }
         Ok(Some(_)) => {
@@ -696,7 +710,7 @@ struct PickBody {
 async fn pick_lyrics(State(st): St, Path(id): Path<String>, Json(b): Json<PickBody>) -> Response {
     match st.pipeline.use_lrclib_lyrics(&id, b.lrclib_id).await {
         Ok(msg) => {
-            refresh_room(&st, &id);
+            lyrics_changed(&st, &id).await;
             Json(json!({ "message": msg })).into_response()
         }
         Err(e) => fail(e, "No se pudo usar esa letra"),
@@ -721,6 +735,76 @@ async fn put_lyrics(State(st): St, Path(id): Path<String>, Json(b): Json<LyricsB
         return fail(e, "No se pudo guardar la letra");
     }
     tracing::info!(id, lines = b.lines.len(), "letra editada a mano");
-    refresh_room(&st, &id);
+    lyrics_changed(&st, &id).await;
     Json(json!({ "saved": true })).into_response()
+}
+
+// ---------- revisión de letras ----------
+
+/// Cómo va «Revisar letras» y cuántas quedan.
+async fn review_status(State(st): St) -> Response {
+    let rows = match st.library.admin_list() {
+        Ok(r) => r,
+        Err(e) => return fail(e, "No se pudo leer la biblioteca"),
+    };
+    let pending = rows.iter().filter(|r| crate::review::pending(r)).count();
+    let current = |r: &&AdminRow| r.review.as_ref().filter(|x| x.current(&r.lyrics_fp)).cloned();
+    let reviewed: Vec<_> = rows.iter().filter_map(|r| current(&r)).collect();
+    let by_user = reviewed.iter().filter(|x| x.by == "user").count();
+    let progress = st.reviews.progress.lock().unwrap().clone();
+    Json(json!({
+        "canReview": st.pipeline.can_hear(),
+        "running": st.reviews.running(),
+        "progress": progress,
+        "pending": pending,
+        "reviewed": reviewed.len(),
+        "byUser": by_user,
+        // Las que no tienen voz separada todavía no se pueden revisar.
+        "waitingAi": rows.iter().filter(|r| r.lyric_lines > 0 && r.song.synced_lyrics && !separate::vocals_path(&r.audio).is_file()).count(),
+    }))
+    .into_response()
+}
+
+async fn review_start(State(st): St) -> Response {
+    match crate::review::spawn(&st) {
+        Ok(()) => review_status(State(st)).await,
+        Err(msg) => err(StatusCode::BAD_REQUEST, msg),
+    }
+}
+
+async fn review_stop(State(st): St) -> Response {
+    st.reviews.stop();
+    review_status(State(st)).await
+}
+
+/// «Está bien»: alguien la escuchó y se canta bien.
+async fn lyrics_ok(State(st): St, Path(id): Path<String>) -> Response {
+    match crate::review::mark_ok(&st, &id).await {
+        Ok(true) => one(State(st), Path(id)).await,
+        Ok(false) => err(StatusCode::NOT_FOUND, "Esa canción ya no está en la biblioteca"),
+        Err(e) => fail(e, "No se pudo marcar la letra"),
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct ShiftBody {
+    ms: i64,
+}
+
+/// «Correr N s»: toda la letra sale antes (negativo) o después.
+async fn lyrics_shift(State(st): St, Path(id): Path<String>, Json(b): Json<ShiftBody>) -> Response {
+    /// Más que esto ya no es la misma versión.
+    const MAX_MS: i64 = 120_000;
+    if b.ms == 0 || b.ms.abs() > MAX_MS {
+        return err(StatusCode::BAD_REQUEST, "Ese desfase no tiene sentido");
+    }
+    let Ok(Some(s)) = st.library.song(&id) else { return err(StatusCode::NOT_FOUND, "Esa canción ya no está en la biblioteca") };
+    let _ = st.lyrics_for(&s).await;
+    let now = st.library.lyrics_offset(&id).ok().flatten().unwrap_or(0);
+    if let Err(e) = st.library.set_lyrics_offset(&id, now + b.ms) {
+        return fail(e, "No se pudo correr la letra");
+    }
+    tracing::info!(id, from_ms = now, to_ms = now + b.ms, "letra corrida desde la revisión");
+    lyrics_changed(&st, &id).await;
+    one(State(st), Path(id)).await
 }

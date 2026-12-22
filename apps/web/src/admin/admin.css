@@ -669,3 +669,173 @@
   background: var(--surface-2);
   color: var(--ink-muted);
 }
+
+/* Con problemas: pestañas Letras / Datos */
+.issue-tabs {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.issue-tabs button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 220px;
+  padding: 12px 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background: var(--surface-1);
+  color: var(--ink-soft);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.issue-tabs button b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+}
+.issue-tabs button .muted {
+  font-size: 13px;
+}
+.issue-tabs button.on {
+  background: color-mix(in srgb, var(--brand) 16%, var(--surface-1));
+  border-color: color-mix(in srgb, var(--brand) 55%, transparent);
+  color: var(--ink);
+}
+.issue-tabs .count {
+  min-width: 22px;
+  border-radius: var(--radius-pill);
+  padding: 1px 7px;
+  font-size: 12px;
+  text-align: center;
+  background: var(--surface-2);
+  color: var(--ink-muted);
+}
+.issue-tabs .on .count:not(.zero) {
+  background: var(--danger);
+  color: var(--on-brand);
+}
+
+/* Revisar letras */
+.review-status {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.review-status > .row {
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+.review-status p {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+.review-run {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.review-run .bar {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.review-run .bar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--brand), var(--lime));
+  transition: width 0.6s ease;
+}
+.review-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.review-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  grid-template-areas:
+    "cover what fix"
+    "cover listen fix";
+  gap: 6px 16px;
+  align-items: center;
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background: var(--glass-sheen), var(--surface-1);
+}
+.review-row .cover {
+  grid-area: cover;
+  margin: 0;
+  align-self: start;
+}
+.review-what {
+  grid-area: what;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.review-found {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.review-fix {
+  grid-area: fix;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 360px;
+}
+.listen {
+  grid-area: listen;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.listen-lyric {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  font-size: 15px;
+}
+.listen-lyric b,
+.listen-lyric .muted {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.listen-lyric .clock {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+}
+@media (max-width: 1100px) {
+  .review-row {
+    grid-template-columns: 56px minmax(0, 1fr);
+    grid-template-areas:
+      "cover what"
+      "cover listen"
+      "fix fix";
+  }
+  .review-fix {
+    justify-content: flex-start;
+    max-width: none;
+  }
+}

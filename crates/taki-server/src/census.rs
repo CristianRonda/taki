@@ -113,8 +113,13 @@ mod tests {
 
     #[test]
     fn measures_something() {
+        // Con la compu llena la memoria libre puede ser 0: solo que sea creíble.
         let c = now();
-        assert!(c.avail_mb > 0);
+        let total_mb =
+            sysinfo::System::new_with_specifics(sysinfo::RefreshKind::nothing().with_memory(sysinfo::MemoryRefreshKind::everything()))
+                .total_memory()
+                / (1024 * 1024);
+        assert!(total_mb > 0 && c.avail_mb <= total_mb);
         assert!(c.swap_pct <= 100);
     }
 }

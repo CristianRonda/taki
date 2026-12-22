@@ -3,7 +3,34 @@
 import type { GenreDef, Song } from "@taki/protocol";
 
 export type Issue =
-  "noLyrics" | "unsyncedLyrics" | "lyricsOtherVersion" | "noAiSeparation" | "noisyTitle" | "noGenre" | "noYear" | "noAlbum" | "noCover";
+  | "noLyrics"
+  | "unsyncedLyrics"
+  | "lyricsOtherVersion"
+  | "lyricsWrong"
+  | "lyricsPartial"
+  | "lyricsShifted"
+  | "noAiSeparation"
+  | "noisyTitle"
+  | "noGenre"
+  | "noYear"
+  | "noAlbum"
+  | "noCover";
+
+/** Lo que encontró «Revisar letras» (taki-media/src/review.rs). */
+export type Verdict = "ok" | "shifted" | "otherVersion" | "partial" | "wrong";
+export type LyricsReview = {
+  verdict: Verdict;
+  /** Parte de las palabras de la letra que se oyen en el audio (0–1). */
+  matched: number;
+  /** Cuánto correr toda la letra (ms; positivo = que salga después). */
+  shiftMs: number | null;
+  /** Parte de las líneas que hoy salen a tiempo (0–1). */
+  onTime: number | null;
+  /** Desde dónde conviene escuchar (ms). */
+  firstBadMs: number | null;
+  /** `whisper`, o `user` si alguien la escuchó y dijo que está bien. */
+  by: string;
+};
 
 export type AdminSong = Song & {
   plays: number;
@@ -17,6 +44,9 @@ export type AdminSong = Song & {
   audioMissing: boolean;
   inQueue: boolean;
   issues: Issue[];
+  /** La revisión de la letra de hoy (null: no se revisó o la letra cambió). */
+  review: LyricsReview | null;
+  reviewPending: boolean;
 };
 
 export type PageInfo = { page: number; size: number; total: number; pages: number };
@@ -31,6 +61,21 @@ export const ISSUES: Record<Issue, { label: string; hint: string; serious: boole
     serious: true,
   },
   unsyncedLyrics: { label: "Letra sin tiempos", hint: "La letra avanza aproximada, no al ritmo.", serious: true },
+  lyricsWrong: {
+    label: "Letra equivocada",
+    hint: "Casi nada de esta letra se oye en el audio: es de otra canción. Elige otra letra o sácala del audio.",
+    serious: true,
+  },
+  lyricsPartial: {
+    label: "Letra a medias",
+    hint: "Solo una parte de la letra se oye en el audio. Sincronízala con el audio o elige otra letra.",
+    serious: true,
+  },
+  lyricsShifted: {
+    label: "Letra corrida",
+    hint: "La letra es la correcta pero toda sale antes o después de que se cante. Se arregla corriéndola.",
+    serious: true,
+  },
   lyricsOtherVersion: {
     label: "Letra de otra versión",
     hint: "Los tiempos son de otra grabación (en vivo, dúo, remix). Toca «Sincronizar con el audio» o «Elegir otra letra».",
@@ -55,7 +100,7 @@ export type Filters = {
   year: string;
   artist: string;
   album: string;
-  issues: "" | "any" | "serious";
+  issues: "" | "any" | "serious" | "lyrics" | "data";
 };
 
 export const NO_FILTERS: Filters = { q: "", sort: "recent", genre: "", decade: "", year: "", artist: "", album: "", issues: "" };
@@ -75,4 +120,34 @@ export function decades(now = new Date().getFullYear()) {
   for (let d = Math.floor(now / 10) * 10; d >= 1950; d -= 10)
     out.push({ value: String(d), label: d < 2000 ? `Los ${d % 100}` : `Los ${d}` });
   return out;
+}
+
+/** Problemas de la letra (pestaña «Letras»); los demás van en «Datos». */
+export const LYRICS_ISSUES: Issue[] = ["lyricsWrong", "noLyrics", "lyricsPartial", "lyricsOtherVersion", "unsyncedLyrics", "lyricsShifted"];
+
+/** «1,4 s», «23 s». */
+export function fmtSeconds(ms: number) {
+  const s = Math.abs(ms) / 1000;
+  return `${s >= 10 ? Math.round(s) : s.toFixed(1).replace(".", ",")} s`;
+}
+
+/** Lo que encontró la revisión, en una frase para quien la va a escuchar. */
+export function reviewText(r: LyricsReview): string {
+  const pct = (v: number) => `${Math.round(v * 100)} %`;
+  switch (r.verdict) {
+    case "wrong":
+      return `Solo se oye el ${pct(r.matched)} de esta letra en el audio.`;
+    case "partial":
+      return `Se oye el ${pct(r.matched)} de la letra${r.onTime != null ? ` y sale a tiempo el ${pct(r.onTime)} de las líneas` : ""}.`;
+    case "shifted":
+      return r.shiftMs == null
+        ? "Toda la letra va corrida."
+        : r.shiftMs > 0
+          ? `Toda la letra sale ${fmtSeconds(r.shiftMs)} antes de que se cante.`
+          : `Toda la letra sale ${fmtSeconds(r.shiftMs)} después de que se canta.`;
+    case "otherVersion":
+      return `La letra es la correcta, pero solo el ${pct(r.onTime ?? 0)} de las líneas sale a tiempo: los tiempos son de otra versión.`;
+    case "ok":
+      return r.by === "user" ? "La escuchaste y está bien." : "Se canta bien.";
+  }
 }

@@ -23,6 +23,7 @@ pub mod melody;
 pub mod package;
 pub mod pipeline;
 pub mod resync;
+pub mod review;
 pub mod separate;
 pub mod tools;
 pub mod transcribe;

@@ -1,7 +1,7 @@
 // /admin — La biblioteca: revisar, corregir, volver a analizar y borrar canciones,
 // agrupadas como en una app de música, y los géneros que se reconocen solos.
 // Solo funciona en la compu donde corre Taki (el servidor rechaza a los celulares).
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { getJson } from "../lib/api";
 import { themeVars } from "../lib/genre";
 import { log } from "../lib/logger";
@@ -9,6 +9,8 @@ import { fmtTime, Logo } from "../ui/common";
 import { GenresManager } from "./GenresManager";
 import { ImportPanel } from "./ImportPanel";
 import { SharePanel } from "./SharePanel";
+import { Cover } from "./Cover";
+import { ReviewRow, ReviewStatus } from "./LyricsReview";
 import { LyricsTools } from "./LyricsTools";
 import { VoicesEditor } from "./VoicesEditor";
 import {
@@ -23,6 +25,8 @@ import {
   type PageInfo,
 } from "./library";
 import "./admin.css";
+
+type Counts = { all: number; serious: number; lyrics: number; data: number };
 
 type View = "songs" | "issues" | "artist" | "album" | "decade" | "genre" | "genres" | "import" | "share";
 
@@ -59,7 +63,8 @@ export function AdminApp() {
   const [page, setPage] = useState(1);
   const [songs, setSongs] = useState<AdminSong[] | null>(null);
   const [info, setInfo] = useState<PageInfo | null>(null);
-  const [counts, setCounts] = useState({ all: 0, serious: 0 });
+  const [counts, setCounts] = useState<Counts>({ all: 0, serious: 0, lyrics: 0, data: 0 });
+  const [issueTab, setIssueTab] = useState<"lyrics" | "data">("lyrics");
   const [groups, setGroups] = useState<Group[] | null>(null);
   const [groupLabel, setGroupLabel] = useState<string | null>(null);
   const [genres, setGenres] = useState<LibraryGenre[]>([]);
@@ -87,7 +92,7 @@ export function AdminApp() {
   useEffect(() => {
     if (MANAGE.includes(view)) {
       // Sin lista en estas pantallas, pero el menú igual dice cuántas hay.
-      getJson<{ counts: { all: number; serious: number } }>(songsUrl(NO_FILTERS, 1))
+      getJson<{ counts: Counts }>(songsUrl(NO_FILTERS, 1))
         .then((r) => setCounts(r.counts))
         .catch(() => {});
       return;
@@ -108,11 +113,11 @@ export function AdminApp() {
           view === "issues"
             ? {
                 ...filters,
-                issues: filters.issues || ("any" as const),
+                issues: issueTab,
                 sort: filters.sort === "recent" ? ("issues" as const) : filters.sort,
               }
             : filters;
-        getJson<{ songs: AdminSong[]; page: PageInfo; counts: { all: number; serious: number } }>(songsUrl(f, page))
+        getJson<{ songs: AdminSong[]; page: PageInfo; counts: Counts }>(songsUrl(f, page))
           .then((r) => {
             setSongs(r.songs);
             setInfo(r.page);
@@ -123,7 +128,7 @@ export function AdminApp() {
       }
     }, 150);
     return () => clearTimeout(t);
-  }, [view, filters, page, isGroupView, tick]);
+  }, [view, filters, page, isGroupView, tick, issueTab]);
 
   // La IA separa voces en segundo plano: refrescar de vez en cuando.
   useEffect(() => {
@@ -299,6 +304,36 @@ export function AdminApp() {
         )}
 
         {view === "issues" && (
+          <div className="issue-tabs" role="tablist" aria-label="Qué revisar">
+            {(
+              [
+                ["lyrics", "Letras", counts.lyrics, "Lo que se nota al cantar"],
+                ["data", "Datos", counts.data, "Título, género, año, disco y portada"],
+              ] as const
+            ).map(([id, label, n, sub]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={issueTab === id}
+                className={issueTab === id ? "on" : ""}
+                onClick={() => {
+                  setIssueTab(id);
+                  setPage(1);
+                }}
+              >
+                <b>
+                  {label} <span className={`count ${n ? "" : "zero"}`}>{n}</span>
+                </b>
+                <span className="muted">{sub}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {view === "issues" && issueTab === "lyrics" && <ReviewStatus onProgress={reload} />}
+
+        {view === "issues" && issueTab === "data" && (
           <div className="row bulk">
             <button type="button" className="btn btn-primary btn-sm" onClick={analyzeAll} disabled={!!bulk} data-testid="reanalyze-all">
               {bulk ? `Analizando ${bulk.done} de ${bulk.total}…` : "Volver a analizar todas"}
@@ -315,7 +350,16 @@ export function AdminApp() {
         {view === "import" && <ImportPanel onChange={reload} />}
         {view === "share" && <SharePanel genres={genres} onChange={reload} />}
 
-        {!MANAGE.includes(view) && !isGroupView && (
+        {view === "issues" && issueTab === "lyrics" && songs && (
+          <ul className="review-list" data-testid="review-list">
+            {songs.map((s) => (
+              <ReviewRow key={s.id} s={s} onOpen={() => setOpen(s)} onChange={reload} />
+            ))}
+            {songs.length === 0 && <li className="muted">Ninguna letra con problemas por ahora.</li>}
+          </ul>
+        )}
+
+        {!MANAGE.includes(view) && !isGroupView && !(view === "issues" && issueTab === "lyrics") && (
           <div className="song-grid" data-testid="admin-songs">
             {songs?.map((s) => (
               <SongCard key={s.id} s={s} genre={genreName(s.style)} onOpen={() => setOpen(s)} />
@@ -396,37 +440,6 @@ function Pager({ info, onPage }: { info: PageInfo; onPage: (p: number) => void }
         Siguiente ›
       </button>
     </nav>
-  );
-}
-
-/** Portada de la canción (o del grupo). Si no hay, o no carga, va el degradado
- *  del ritmo: es un dato que falta, no un error, así que se ve bonito igual.
- *  Sin ritmo: el tema por defecto (Neón Taki). */
-function Cover({
-  src,
-  label,
-  theme,
-  round,
-  genre,
-  size,
-}: {
-  src: string | null;
-  label: string;
-  theme?: string | null;
-  round?: boolean;
-  genre?: boolean;
-  size?: number;
-}) {
-  const [broken, setBroken] = useState(false);
-  const box = size ? ({ width: size, height: size } as CSSProperties) : {};
-  if (src && !genre && !broken)
-    return <img className={`cover ${round ? "round" : ""}`} src={src} alt="" style={box} loading="lazy" onError={() => setBroken(true)} />;
-  // En la vista de géneros el tema ya viene del contenedor; si no, el de la canción.
-  const vars = genre ? {} : (themeVars(theme) as CSSProperties);
-  return (
-    <span className={`cover blank ${round ? "round" : ""}`} style={{ ...vars, ...box }} aria-hidden="true">
-      {label.trim().charAt(0).toUpperCase() || "♪"}
-    </span>
   );
 }
 

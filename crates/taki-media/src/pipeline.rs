@@ -86,6 +86,10 @@ pub trait MediaSource: Send + Sync {
     async fn heard(&self, _vocals: &Path) -> anyhow::Result<Option<Vec<crate::resync::Heard>>> {
         Ok(None)
     }
+    /// ¿Está instalado lo que hace falta para `heard`?
+    fn can_hear(&self) -> bool {
+        false
+    }
     /// Lo que se canta en `vocals`, en frases con su tiempo (Whisper local).
     async fn phrases(&self, _vocals: &Path) -> anyhow::Result<Option<Vec<(u64, String)>>> {
         Ok(None)
@@ -277,6 +281,9 @@ impl MediaSource for YoutubeSource {
     async fn compact(&self, file: &Path, duration_s: u32, track: separate::Track) -> anyhow::Result<u64> {
         let Some(ff) = self.ffmpeg() else { return Ok(0) };
         separate::compact(&ff, file, duration_s, track).await
+    }
+    fn can_hear(&self) -> bool {
+        LocalWhisper::find(&self.paths.bin()).is_some() && self.ffmpeg().is_some()
     }
     async fn heard(&self, vocals: &Path) -> anyhow::Result<Option<Vec<crate::resync::Heard>>> {
         let (Some(w), Some(ff)) = (LocalWhisper::find(&self.paths.bin()), self.ffmpeg()) else { return Ok(None) };
@@ -923,7 +930,7 @@ impl Pipeline {
             return Ok(None);
         }
         let t0 = Instant::now();
-        let Some(heard) = self.source.heard(&vocals).await? else { return Ok(None) };
+        let Some(heard) = self.heard(s).await? else { return Ok(None) };
         let onsets: Vec<u64> = match self.melody(s).await {
             Some(track) => taki_core::sync::voice_onsets(&track).into_iter().map(|o| o.max(0) as u64).collect(),
             None => vec![],
@@ -958,6 +965,43 @@ impl Pipeline {
         self.library.set_voices(&s.song.id, &names, &parts)?;
         tracing::info!(id = %s.song.id, voices, ms = t.elapsed().as_millis() as u64, "voces reconocidas por línea");
         Ok(Some(parts))
+    }
+
+    /// Lo que oyó Whisper en la voz separada, si ya se guardó (y la voz no
+    /// cambió después).
+    pub fn heard_saved(&self, s: &StoredSong) -> Option<Vec<crate::resync::Heard>> {
+        let vocals = separate::vocals_path(&s.audio);
+        let path = crate::review::heard_path(&vocals);
+        let newer = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+        if newer(&path)? < newer(&vocals)? {
+            return None;
+        }
+        serde_json::from_slice(&std::fs::read(&path).ok()?).ok()
+    }
+
+    /// Cada palabra que se oye en la voz separada, con su tiempo. La primera vez
+    /// la escucha Whisper (~25 s) y se guarda al lado. `None`: falta la voz
+    /// separada o Whisper.
+    pub async fn heard(&self, s: &StoredSong) -> anyhow::Result<Option<Vec<crate::resync::Heard>>> {
+        if let Some(h) = self.heard_saved(s) {
+            return Ok(Some(h));
+        }
+        let vocals = separate::vocals_path(&s.audio);
+        if !vocals.is_file() {
+            return Ok(None);
+        }
+        let t0 = Instant::now();
+        let Some(h) = self.source.heard(&vocals).await? else { return Ok(None) };
+        if let Err(e) = std::fs::write(crate::review::heard_path(&vocals), serde_json::to_vec(&h)?) {
+            tracing::warn!(id = %s.song.id, error = %format!("{e:#}"), "no se pudo guardar lo que oyó Whisper");
+        }
+        tracing::info!(id = %s.song.id, words = h.len(), ms = t0.elapsed().as_millis() as u64, "Whisper escuchó la voz");
+        Ok(Some(h))
+    }
+
+    /// ¿Hay Whisper en esta compu para revisar letras?
+    pub fn can_hear(&self) -> bool {
+        self.source.can_hear()
     }
 
     /// ¿Esta canción ya tiene la voz separada con IA?

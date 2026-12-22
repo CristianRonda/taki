@@ -44,6 +44,8 @@ pub struct AppState {
     pub imports: crate::import::Imports,
     /// Paquetes `.taki` que se están armando o importando.
     pub jobs: crate::jobs::Jobs,
+    /// «Revisar letras» con Whisper, en segundo plano.
+    pub reviews: crate::review::Reviews,
 }
 
 pub fn now_ms() -> u64 {
@@ -75,6 +77,7 @@ impl AppState {
             persisted: Mutex::new(Default::default()),
             loading_ref: Mutex::new(None),
             imports: crate::import::Imports::load(library.clone()),
+            reviews: Default::default(),
             jobs: Default::default(),
             cfg,
             room: Mutex::new(Room::new(code)),
