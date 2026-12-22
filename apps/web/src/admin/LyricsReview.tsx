@@ -137,21 +137,70 @@ export function ReviewStatus({ onProgress }: { onProgress: () => void }) {
 }
 
 /** Una canción de la lista, con lo que encontró y cómo arreglarla. */
-export function ReviewRow({ s, onOpen, onChange }: { s: AdminSong; onOpen: () => void; onChange: () => void }) {
+/** Cuánto se queda el resultado en la tarjeta antes de irse. */
+const SETTLE_MS = 5000;
+const LEAVE_MS = 450;
+
+export function ReviewRow({
+  s,
+  onOpen,
+  onChange,
+  onHold,
+  resolved = false,
+}: {
+  s: AdminSong;
+  onOpen: () => void;
+  onChange: () => void;
+  /** Mientras está en `true`, la lista la sigue mostrando aunque ya no tenga problemas. */
+  onHold?: (hold: boolean) => void;
+  /** Ya no está en la lista (se arregló): al final se va entera, no solo el mensaje. */
+  resolved?: boolean;
+}) {
   const issue = LYRICS_ISSUES.find((i) => s.issues.includes(i));
   const r = s.review;
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
+  const [done, setDone] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const timers = useRef<number[]>([]);
+  const li = useRef<HTMLLIElement>(null);
+  const resolvedRef = useRef(resolved);
+  resolvedRef.current = resolved;
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
   if (!issue) return null;
 
-  const act = async (what: string, url: string, body?: unknown) => {
+  const later = (ms: number, f: () => void) => timers.current.push(window.setTimeout(f, ms));
+  const act = async (what: string, url: string, body?: unknown, ok?: string) => {
+    timers.current.forEach(clearTimeout);
+    timers.current = [];
     setBusy(what);
     setMsg(null);
+    setLeaving(false);
     try {
       const res = await call<{ message?: string; saved?: boolean }>(url, "POST", body);
-      if (res.message) setMsg({ text: res.message, err: res.saved === false });
       log("info", `Biblioteca: revisión de letra · ${what}`, { id: s.id });
+      if (res.saved === false) {
+        setMsg({ text: res.message ?? "No se pudo arreglar", err: true });
+        return;
+      }
+      // Se queda unos segundos con el resultado y luego se va suave.
+      setMsg({ text: res.message ?? ok ?? "Listo" });
+      setDone(true);
+      onHold?.(true);
       onChange();
+      later(SETTLE_MS, () => {
+        // La altura de ahora, para que el hueco se cierre suave al irse.
+        li.current?.style.setProperty("--row-h", `${li.current.offsetHeight}px`);
+        setLeaving(true);
+        later(LEAVE_MS, () => {
+          onHold?.(false);
+          if (!resolvedRef.current) {
+            setMsg(null);
+            setDone(false);
+            setLeaving(false);
+          }
+        });
+      });
     } catch (e) {
       setMsg({ text: (e as Error).message, err: true });
     } finally {
@@ -162,7 +211,12 @@ export function ReviewRow({ s, onOpen, onChange }: { s: AdminSong; onOpen: () =>
   const canFix = s.aiSeparated && s.lyricLines > 0;
 
   return (
-    <li className="review-row" data-song={s.id} data-testid="review-row">
+    <li
+      className={`review-row${done ? " done" : ""}${leaving ? (resolved ? " leaving" : " msg-leaving") : ""}`}
+      data-song={s.id}
+      data-testid="review-row"
+      ref={li}
+    >
       <Cover src={s.cover} label={s.title} theme={s.genre} size={56} />
       <div className="review-what">
         <b className="ellipsis">{s.title}</b>
@@ -171,7 +225,11 @@ export function ReviewRow({ s, onOpen, onChange }: { s: AdminSong; onOpen: () =>
           <span className="tag bad">{ISSUES[issue].label}</span>
           <span>{r ? reviewText(r) : ISSUES[issue].hint}</span>
         </span>
-        {msg && <span className={msg.err ? "err-text" : "ok-text"}>{msg.text}</span>}
+        {msg && (
+          <span className={`review-msg ${msg.err ? "err-text" : "ok-text"}`} role="status">
+            {msg.text}
+          </span>
+        )}
       </div>
       {s.lyricLines > 0 && s.syncedLyrics && <ListenCheck s={s} />}
       <div className="review-fix">
@@ -180,7 +238,14 @@ export function ReviewRow({ s, onOpen, onChange }: { s: AdminSong; onOpen: () =>
             type="button"
             className={`btn btn-sm ${r.verdict === "shifted" ? "btn-primary" : "btn-ghost"}`}
             disabled={!!busy}
-            onClick={() => act("correr", `${base}/shift`, { ms: r.shiftMs })}
+            onClick={() =>
+              act(
+                "correr",
+                `${base}/shift`,
+                { ms: r.shiftMs },
+                `Listo: la letra se corrió ${r.shiftMs! > 0 ? "+" : "−"}${fmtSeconds(r.shiftMs!)}`,
+              )
+            }
           >
             {busy === "correr" ? "Corriendo…" : `Correr ${r.shiftMs > 0 ? "+" : "−"}${fmtSeconds(r.shiftMs)}`}
           </button>
@@ -200,7 +265,12 @@ export function ReviewRow({ s, onOpen, onChange }: { s: AdminSong; onOpen: () =>
           {issue === "lyricsWrong" || issue === "noLyrics" ? "Elegir otra letra" : "Más arreglos"}
         </button>
         {s.lyricLines > 0 && (
-          <button type="button" className="btn btn-ghost btn-sm" disabled={!!busy} onClick={() => act("está bien", `${base}/ok`)}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={!!busy}
+            onClick={() => act("está bien", `${base}/ok`, undefined, "Listo: ya no vuelve a salir en la revisión")}
+          >
             Está bien
           </button>
         )}

@@ -750,11 +750,12 @@
   transition: width 0.6s ease;
 }
 .review-list {
+  --review-gap: 10px;
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 10px;
+  gap: var(--review-gap);
 }
 .review-row {
   display: grid;
@@ -768,6 +769,70 @@
   border-radius: var(--radius-lg);
   border: 1px solid var(--line);
   background: var(--glass-sheen), var(--surface-1);
+}
+/* Arreglada: se queda unos segundos con el resultado y se va suave. */
+.review-row {
+  transition:
+    opacity 0.45s ease,
+    transform 0.45s ease,
+    border-color 0.3s ease;
+}
+.review-row.done {
+  border-color: color-mix(in srgb, var(--success) 45%, var(--line));
+}
+.review-row.done .review-fix {
+  opacity: 0.45;
+  transition: opacity 0.3s ease;
+}
+.review-row.leaving {
+  max-height: 0;
+  margin-bottom: calc(-1 * var(--review-gap));
+  padding-block: 0;
+  border-width: 0;
+  overflow: hidden;
+  opacity: 0;
+  transform: scale(0.98);
+  pointer-events: none;
+  animation: review-row-out 0.45s ease;
+}
+/* Primero se desvanece y después se cierra el hueco. */
+@keyframes review-row-out {
+  from {
+    max-height: var(--row-h);
+    margin-bottom: 0;
+    padding-block: 12px;
+    border-width: 1px;
+    opacity: 1;
+    transform: none;
+  }
+  55% {
+    max-height: var(--row-h);
+    margin-bottom: 0;
+    padding-block: 12px;
+    border-width: 1px;
+    opacity: 0;
+  }
+}
+.review-msg {
+  transition: opacity 0.45s ease;
+  animation: review-msg-in 0.3s ease;
+}
+.review-row.msg-leaving .review-msg {
+  opacity: 0;
+}
+@keyframes review-msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .review-row,
+  .review-row.leaving,
+  .review-msg {
+    transition: none;
+    animation: none;
+  }
 }
 .review-row .cover {
   grid-area: cover;

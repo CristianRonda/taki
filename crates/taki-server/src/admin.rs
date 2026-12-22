@@ -335,6 +335,8 @@ async fn remove(State(st): St, Path(id): Path<String>) -> Response {
 }
 
 async fn reanalyze(State(st): St, Path(id): Path<String>) -> Response {
+    let Ok(Some(s)) = st.library.song(&id) else { return err(StatusCode::NOT_FOUND, "Esa canción ya no está en la biblioteca") };
+    let _busy = st.activity.fix("reanalyze", &s.song.title, &s.song.artist);
     let r = match st.pipeline.reanalyze(&id).await {
         Ok(r) => r,
         Err(e) => return fail(e, "No se pudo volver a analizar la canción"),
@@ -406,6 +408,7 @@ struct DetectBody {
 /// «Reconocer las voces»: la IA vuelve a decidir quién canta cada línea.
 async fn detect_voices(State(st): St, Path(id): Path<String>, body: Option<Json<DetectBody>>) -> Response {
     let Ok(Some(mut s)) = st.library.song(&id) else { return err(StatusCode::NOT_FOUND, "Esa canción ya no está en la biblioteca") };
+    let _busy = st.activity.fix("voices", &s.song.title, &s.song.artist);
     let names: Vec<String> =
         body.map(|b| b.0.voices).unwrap_or_default().into_iter().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).collect();
     if !names.is_empty() {
@@ -433,6 +436,7 @@ async fn detect_voices(State(st): St, Path(id): Path<String>, body: Option<Json<
 /// «Sincronizar con el audio»: Whisper escucha la voz y pone cada línea en su lugar.
 async fn resync_lyrics(State(st): St, Path(id): Path<String>) -> Response {
     let Ok(Some(s)) = st.library.song(&id) else { return err(StatusCode::NOT_FOUND, "Esa canción ya no está en la biblioteca") };
+    let _busy = st.activity.fix("resync", &s.song.title, &s.song.artist);
     match st.pipeline.resync_lyrics(&s).await {
         Ok(Some(r)) => {
             lyrics_changed(&st, &id).await;
@@ -677,6 +681,7 @@ async fn import_resume(State(st): St) -> Response {
 /// «Sacar la letra del audio»: la letra sale de lo que se canta en la grabación.
 async fn lyrics_from_audio(State(st): St, Path(id): Path<String>) -> Response {
     let Ok(Some(s)) = st.library.song(&id) else { return err(StatusCode::NOT_FOUND, "Esa canción ya no está en la biblioteca") };
+    let _busy = st.activity.fix("fromAudio", &s.song.title, &s.song.artist);
     match st.pipeline.lyrics_from_audio(&s).await {
         Ok(Some(n)) if n > 0 => {
             lyrics_changed(&st, &id).await;

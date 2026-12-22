@@ -73,6 +73,16 @@ export function AdminApp() {
   const [open, setOpen] = useState<AdminSong | null>(null);
   const [tick, setTick] = useState(0);
   const reload = () => setTick((t) => t + 1);
+  // Tarjetas de «Letras» recién arregladas: se quedan unos segundos aunque la
+  // lista ya no las traiga, en el lugar donde estaban.
+  const [held, setHeld] = useState<Map<string, { song: AdminSong; at: number }>>(new Map());
+  const hold = (song: AdminSong, at: number, on: boolean) =>
+    setHeld((m) => {
+      const next = new Map(m);
+      if (on) next.set(song.id, { song, at: Math.max(0, at) });
+      else next.delete(song.id);
+      return next;
+    });
 
   const isGroupView = !!GROUP_FILTER[view] && !groupLabel;
   const onError = (e: Error) =>
@@ -354,10 +364,17 @@ export function AdminApp() {
 
         {view === "issues" && issueTab === "lyrics" && songs && (
           <ul className="review-list" data-testid="review-list">
-            {songs.map((s) => (
-              <ReviewRow key={s.id} s={s} onOpen={() => setOpen(s)} onChange={reload} />
+            {withHeld(songs, held).map(({ song: s, resolved }) => (
+              <ReviewRow
+                key={s.id}
+                s={s}
+                resolved={resolved}
+                onOpen={() => setOpen(s)}
+                onChange={reload}
+                onHold={(on) => hold(s, songs.indexOf(s), on)}
+              />
             ))}
-            {songs.length === 0 && <li className="muted">Ninguna letra con problemas por ahora.</li>}
+            {songs.length === 0 && held.size === 0 && <li className="muted">Ninguna letra con problemas por ahora.</li>}
           </ul>
         )}
 
@@ -716,4 +733,13 @@ function SongPanel({
       </button>
     </aside>
   );
+}
+
+/** La lista de «Letras» más las tarjetas que se están yendo, donde estaban. */
+function withHeld(songs: AdminSong[], held: Map<string, { song: AdminSong; at: number }>) {
+  const out = songs.map((song) => ({ song, resolved: false }));
+  const ids = new Set(songs.map((s) => s.id));
+  const gone = [...held.values()].filter((h) => !ids.has(h.song.id)).sort((a, b) => a.at - b.at);
+  for (const h of gone) out.splice(Math.min(h.at, out.length), 0, { song: h.song, resolved: true });
+  return out;
 }

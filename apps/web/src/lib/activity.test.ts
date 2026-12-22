@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { detailLine, progressOf, shortLine, type Task } from "./activity";
+import { detailLine, progressOf, shortLine, titleOf, type Task } from "./activity";
 
 const task = (t: Partial<Task>): Task => ({
   kind: "review",
@@ -34,4 +34,24 @@ describe("burbuja de actividad", () => {
     expect(detailLine(task({ title: "Lo Dudo", artist: "José José" }))).toBe("Escuchando «Lo Dudo» de José José");
     expect(detailLine(task({ kind: "import", title: "Afuera", stage: "lyrics" }))).toBe("«Afuera»: buscando la letra");
   });
+});
+
+test("un arreglo pedido desde el admin dice cuál es y de qué canción", () => {
+  const t: Task = {
+    kind: "fix",
+    what: "fromAudio",
+    title: "Lo Dudo",
+    artist: "José José",
+    stage: null,
+    pct: null,
+    done: null,
+    total: null,
+    found: null,
+    waiting: null,
+    sinceMs: 1,
+  };
+  expect(titleOf(t)).toBe("Sacando la letra del audio");
+  expect(shortLine(t)).toBe("Letra del audio");
+  expect(detailLine(t)).toBe("Escuchando «Lo Dudo» de José José");
+  expect(progressOf(t)).toBeNull();
 });

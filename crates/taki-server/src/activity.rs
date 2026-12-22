@@ -1,18 +1,21 @@
 //! Lo que Taki está haciendo en segundo plano, en un solo lugar, para la
 //! burbuja de actividad (admin y TV): canciones que se preparan para la cola,
-//! carga de canciones, separación de voz con IA, revisión de letras y paquetes.
+//! carga de canciones, separación de voz con IA, revisión de letras, paquetes y
+//! los arreglos de una canción que se pidieron desde el admin.
 
 use crate::state::AppState;
 use serde::Serialize;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use taki_core::{ItemStatus, PrepStage};
 
 /// Una tarea en marcha.
 #[derive(Debug, Clone, Default, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Task {
-    /// `queue` · `import` · `separate` · `review` · `export` · `package`
+    /// `queue` · `import` · `separate` · `review` · `export` · `package` · `fix`
     pub kind: &'static str,
+    /// Qué arreglo (solo `fix`): `fromAudio` · `resync` · `reanalyze` · `voices`.
+    pub what: Option<&'static str>,
     /// La canción (o el paquete) de ahora.
     pub title: Option<String>,
     pub artist: Option<String>,
@@ -40,13 +43,61 @@ pub struct Separating {
     pub left: usize,
 }
 
+/// Un arreglo de una canción que alguien pidió desde el admin (sacar la letra
+/// del audio, sincronizarla, volver a analizar, reconocer las voces).
+#[derive(Debug, Clone)]
+struct Fix {
+    n: u64,
+    what: &'static str,
+    title: String,
+    artist: String,
+    since_ms: u64,
+}
+
 #[derive(Default)]
 pub struct Activity {
     pub separating: Mutex<Option<Separating>>,
+    fixes: Arc<Mutex<Vec<Fix>>>,
+    next: std::sync::atomic::AtomicU64,
+}
+
+/// Mientras vive, el arreglo sale en la burbuja. Se quita solo al terminar,
+/// salga bien, falle o se corte la conexión.
+pub struct FixGuard {
+    fixes: Arc<Mutex<Vec<Fix>>>,
+    n: u64,
+}
+
+impl Drop for FixGuard {
+    fn drop(&mut self) {
+        self.fixes.lock().unwrap().retain(|f| f.n != self.n);
+    }
+}
+
+impl Activity {
+    pub fn fix(&self, what: &'static str, title: &str, artist: &str) -> FixGuard {
+        let n = self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let f = Fix { n, what, title: title.to_string(), artist: artist.to_string(), since_ms: crate::state::now_ms() };
+        self.fixes.lock().unwrap().push(f);
+        FixGuard { fixes: self.fixes.clone(), n }
+    }
 }
 
 pub fn snapshot(st: &AppState) -> Vec<Task> {
     let mut out = vec![];
+
+    // Arreglos de una canción pedidos desde el admin: primero, porque
+    // alguien acaba de tocar el botón y está esperando.
+    for f in st.activity.fixes.lock().unwrap().iter() {
+        out.push(Task {
+            kind: "fix",
+            what: Some(f.what),
+            title: Some(f.title.clone()),
+            artist: Some(f.artist.clone()),
+            since_ms: Some(f.since_ms),
+            ..Default::default()
+        });
+    }
 
     // Canciones de la cola que todavía se preparan (las pidieron desde un celular).
     let preparing: Vec<_> = st
@@ -136,4 +187,23 @@ pub fn snapshot(st: &AppState) -> Vec<Task> {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fix_shows_while_it_runs() {
+        let a = Activity::default();
+        let one = a.fix("fromAudio", "Lo Dudo", "José José");
+        {
+            let _two = a.fix("resync", "Bolero Falaz", "Aterciopelados");
+            assert_eq!(a.fixes.lock().unwrap().len(), 2);
+        }
+        let left: Vec<_> = a.fixes.lock().unwrap().iter().map(|f| f.what).collect();
+        assert_eq!(left, ["fromAudio"]);
+        drop(one);
+        assert!(a.fixes.lock().unwrap().is_empty());
+    }
 }

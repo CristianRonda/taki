@@ -3,8 +3,10 @@
 
 type Stage = "metadata" | "download" | "lyrics" | "instrumental" | "melody";
 type Wait = "singing" | "busy" | "importing";
+type Fix = "fromAudio" | "resync" | "reanalyze" | "voices";
 export type Task = {
-  kind: "queue" | "import" | "separate" | "review" | "export" | "package";
+  kind: "queue" | "import" | "separate" | "review" | "export" | "package" | "fix";
+  what?: Fix | null;
   title: string | null;
   artist: string | null;
   stage: Stage | null;
@@ -23,7 +25,21 @@ export const KIND: Record<Task["kind"], { title: string; short: string }> = {
   review: { title: "Revisando letras con Whisper", short: "Letras" },
   export: { title: "Armando el paquete", short: "Paquete" },
   package: { title: "Importando el paquete", short: "Paquete" },
+  fix: { title: "Arreglando una canción", short: "Arreglo" },
 };
+
+/** Los arreglos pedidos desde el detalle de una canción. */
+export const FIX: Record<Fix, { title: string; short: string; doing: string }> = {
+  fromAudio: { title: "Sacando la letra del audio", short: "Letra del audio", doing: "Escuchando" },
+  resync: { title: "Sincronizando con el audio", short: "Sincronizando", doing: "Sincronizando" },
+  reanalyze: { title: "Volviendo a analizar", short: "Analizando", doing: "Analizando" },
+  voices: { title: "Reconociendo las voces", short: "Voces", doing: "Escuchando" },
+};
+
+/** El título de una tarea (los arreglos dicen cuál). */
+export function titleOf(t: Task): string {
+  return t.kind === "fix" && t.what ? FIX[t.what].title : KIND[t.kind].title;
+}
 
 export const STAGE: Record<Stage, string> = {
   metadata: "buscando los datos",
@@ -48,6 +64,7 @@ export function progressOf(t: Task): number | null {
 
 /** La línea corta de la pastilla: «Letras · 12 de 107». */
 export function shortLine(t: Task): string {
+  if (t.kind === "fix") return t.what ? FIX[t.what].short : KIND.fix.short;
   const k = KIND[t.kind].short;
   if (t.waiting) return `${k} · en pausa`;
   if (t.kind === "separate" && t.total) return `${k} · quedan ${t.total}`;
@@ -64,6 +81,8 @@ export function detailLine(t: Task): string | null {
       return song ? `Escuchando ${song}` : null;
     case "separate":
       return song ? `Separando ${song}` : null;
+    case "fix":
+      return song ? `${t.what ? FIX[t.what].doing : "Arreglando"} ${song}` : null;
     case "export":
     case "package":
       return t.title;

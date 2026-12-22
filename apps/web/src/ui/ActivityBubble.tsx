@@ -5,7 +5,7 @@
 // recuerda dónde quedó (aparte en el admin y en la TV). Sin nada que hacer, no
 // aparece.
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { countLine, detailLine, elapsed, KIND, progressOf, shortLine, WAIT, type Task } from "../lib/activity";
+import { countLine, detailLine, elapsed, progressOf, shortLine, titleOf, WAIT, type Task } from "../lib/activity";
 import "./activity.css";
 
 type Spot = { side: "left" | "right"; y: number };
@@ -180,14 +180,14 @@ export function ActivityBubble({ place }: { place: "admin" | "tv" }) {
       </button>
       {open && (
         <section className="activity-panel" aria-label="Lo que Taki está haciendo" data-testid="activity-panel">
-          {tasks.map((t) => {
+          {tasks.map((t, i) => {
             const v = progressOf(t);
             const detail = detailLine(t);
             const count = countLine(t);
             return (
-              <article key={t.kind} className="activity-task">
+              <article key={`${t.kind}-${t.what ?? ""}-${t.title ?? ""}-${t.sinceMs ?? i}`} className="activity-task">
                 <header>
-                  <b>{KIND[t.kind].title}</b>
+                  <b>{titleOf(t)}</b>
                   {t.sinceMs != null && !t.waiting && <span className="faint">{elapsed(t.sinceMs, now)}</span>}
                 </header>
                 {detail && <p className="ellipsis">{detail}</p>}
