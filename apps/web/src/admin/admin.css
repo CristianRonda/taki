@@ -407,13 +407,15 @@
   border-radius: var(--radius-sm);
   background: var(--surface-2);
 }
-.admin .sheet-bg {
+.sheet-bg.admin-sheet {
   position: fixed;
   inset: 0;
   z-index: 30;
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--surface-0) 70%, transparent);
+  background: color-mix(in srgb, var(--atmo-deep) 72%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 .lyrics-editor {
   width: min(1040px, 96vw);
@@ -423,8 +425,10 @@
   gap: 12px;
   padding: 20px 22px;
   border-radius: var(--radius-lg);
-  background: var(--surface-1);
+  /* Sólido debajo del brillo: encima de la biblioteca no se debe leer lo de atrás. */
+  background: var(--glass-sheen), var(--surface-solid);
   border: 1px solid var(--line);
+  box-shadow: var(--glass-shadow);
 }
 .editor-player {
   display: flex;

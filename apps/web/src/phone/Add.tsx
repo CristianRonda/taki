@@ -375,7 +375,7 @@ export function DuplicateSheet({
 
 /** Botón del color del género: escucha 15 s de la canción (y se vuelve a tocar para parar). */
 function PreviewButton({ s }: { s: Song }) {
-  const p = usePreview();
+  const p = usePreview(s.id);
   const on = p.id === s.id;
   const C = 2 * Math.PI * 16;
   return (

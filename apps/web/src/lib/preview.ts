@@ -62,7 +62,11 @@ export function togglePreview(id: string, durationS: number) {
   }, 100);
 }
 
-export function usePreview() {
+/** El estado de la muestra. Con `id`: al desmontarse el botón de esa canción
+ *  (salir de la pantalla), si es la que suena, se calla. Solo la suya: si se
+ *  callara cualquiera, al filtrar la lista mientras suena una, los botones que
+ *  salen la cortarían (y el siguiente toque en «Parar» la volvía a prender). */
+export function usePreview(id?: string) {
   const [s, setS] = useState(state);
   useEffect(() => {
     listeners.add(setS);
@@ -70,7 +74,11 @@ export function usePreview() {
       listeners.delete(setS);
     };
   }, []);
-  // Al salir de la pantalla, que no quede sonando.
-  useEffect(() => () => stopPreview(), []);
+  useEffect(
+    () => () => {
+      if (id !== undefined && state.id === id) stopPreview();
+    },
+    [id],
+  );
   return s;
 }

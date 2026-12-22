@@ -4,6 +4,7 @@
 // la toca sola.
 import type { LyricLine } from "@taki/protocol";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { getJson } from "../lib/api";
 import { log } from "../lib/logger";
 import { Waveform } from "./Waveform";
@@ -349,8 +350,11 @@ function Shell({ title, onClose, children }: { title: string; onClose: () => voi
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, [onClose]);
-  return (
-    <div className="sheet-bg">
+  // Va al <body> con un portal: el panel de la canción es de vidrio
+  // (backdrop-filter) y eso haría que el `position: fixed` se mida contra el
+  // panel y no contra la pantalla (el modal salía corrido a un lado).
+  return createPortal(
+    <div className="sheet-bg admin-sheet">
       <section className="lyrics-editor" role="dialog" aria-label="Editar letra" data-testid="lyrics-editor">
         <header className="row" style={{ gap: 10 }}>
           <div className="col grow" style={{ gap: 2 }}>
@@ -362,7 +366,8 @@ function Shell({ title, onClose, children }: { title: string; onClose: () => voi
         </header>
         {children}
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

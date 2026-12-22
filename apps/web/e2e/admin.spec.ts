@@ -31,6 +31,9 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await page.goto("/admin");
   const card = page.locator("[data-song='AdminSong01']");
   await expect(card).toBeVisible();
+  // Las demo no tienen portada: va el degradado de su ritmo, no un cuadro gris.
+  await expect(card.locator(".cover.blank")).toHaveCSS("background-image", /gradient/);
+  await page.screenshot({ path: "test-results/shots/library.png" });
   await card.click();
   const panel = page.getByTestId("song-panel");
   await expect(panel.getByTestId("delete-song")).toBeDisabled();
@@ -59,6 +62,11 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   const editor = page.getByTestId("lyrics-editor");
   await expect(editor.getByTestId("waveform")).toBeVisible();
   await expect(editor.getByText(/Arrastra una marca/)).toBeVisible({ timeout: 10_000 });
+  // Sale al centro de la pantalla, no encerrado en el panel de vidrio de la canción.
+  const box = (await editor.boundingBox())!;
+  const view = page.viewportSize()!;
+  expect(Math.abs(box.x + box.width / 2 - view.width / 2)).toBeLessThan(30);
+  await page.screenshot({ path: "test-results/shots/lyrics-editor.png" });
   const first = editor.getByLabel("Texto de la línea 1");
   await first.fill("Primera línea corregida");
   await editor.getByLabel("Tiempo de la línea 1").fill("0:01.5");
