@@ -207,18 +207,38 @@ pub struct HeardFile {
     /// El idioma que se le pidió a Whisper (`None`: lo adivinó él).
     pub lang: Option<String>,
     pub words: Vec<Heard>,
+    /// Cómo se sacaron los tiempos: ver [`HEARD_VERSION`]. 0 en los de antes.
+    #[serde(default)]
+    pub v: u32,
 }
+
+/// Sube cuando cambia cómo se sacan los tiempos de las palabras: las guardadas
+/// con una versión anterior se vuelven a escuchar. 2: tiempos DTW de whisper.cpp.
+pub const HEARD_VERSION: u32 = 2;
 
 impl HeardFile {
     /// También lee el formato de antes (solo la lista de palabras).
     pub fn parse(bytes: &[u8]) -> Option<Self> {
         let mut f: Self = serde_json::from_slice(bytes)
             .ok()
-            .or_else(|| serde_json::from_slice::<Vec<Heard>>(bytes).ok().map(|words| Self { lang: None, words }))?;
+            .or_else(|| serde_json::from_slice::<Vec<Heard>>(bytes).ok().map(|words| Self { lang: None, words, v: 0 }))?;
         // Los archivos de antes guardaban el inicio tal como lo da Whisper.
-        crate::resync::tighten(&mut f.words);
+        if f.v < 2 {
+            crate::resync::tighten(&mut f.words);
+        }
         Some(f)
     }
+
+    /// ¿Se escuchó con la forma de sacar tiempos de hoy?
+    pub fn current(&self) -> bool {
+        self.v >= HEARD_VERSION
+    }
+}
+
+/// ¿Ya hay lo que oyó Whisper en esta voz, con la versión de hoy? (Sin leer
+/// todo el archivo: la versión va al final, pero los archivos son chicos.)
+pub fn heard_current(vocals: &std::path::Path) -> bool {
+    std::fs::read(heard_path(vocals)).ok().and_then(|b| HeardFile::parse(&b)).is_some_and(|f| f.current())
 }
 
 /// Dónde se guarda lo que oyó Whisper en esa voz separada (`<id>.vocals.words.json`).
@@ -382,9 +402,9 @@ mod tests {
     #[test]
     fn reads_heard_files_old_and_new() {
         let w = vec![Heard { t_ms: 1200, word: "hola".into(), end_ms: None }];
-        let new = HeardFile { lang: Some("es".into()), words: w.clone() };
+        let new = HeardFile { lang: Some("es".into()), words: w.clone(), v: HEARD_VERSION };
         assert_eq!(HeardFile::parse(&serde_json::to_vec(&new).unwrap()), Some(new));
-        assert_eq!(HeardFile::parse(br#"[{"tMs":1200,"word":"hola"}]"#), Some(HeardFile { lang: None, words: w }));
+        assert_eq!(HeardFile::parse(br#"[{"tMs":1200,"word":"hola"}]"#), Some(HeardFile { lang: None, words: w, v: 0 }));
         assert_eq!(HeardFile::parse(b"no"), None);
     }
 

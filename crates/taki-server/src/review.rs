@@ -13,7 +13,7 @@ use crate::state::AppState;
 use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use taki_media::library::AdminRow;
+use taki_media::library::{AdminRow, STALE_REVIEW};
 use taki_media::review::{self as rv, Review, Verdict};
 use taki_media::separate;
 
@@ -152,11 +152,23 @@ pub fn spawn(st: &Arc<AppState>) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// Las pendientes: primero las que ya se escucharon y después las más cantadas.
+/// ¿Hay que rehacerla primero? Las que tenían un problema con los tiempos de
+/// antes y las que ya se habían resincronizado con ellos.
+fn urgent(r: &AdminRow) -> bool {
+    r.review.as_ref().is_some_and(|x| x.by == STALE_REVIEW && x.review.verdict != Verdict::Ok) || resynced_before(r)
+}
+
+/// La letra la puso «Sincronizar con el audio» con los tiempos de antes: se
+/// vuelve a sincronizar sola (no la tocó nadie a mano después).
+fn resynced_before(r: &AdminRow) -> bool {
+    r.lyrics_by.as_deref() == Some("resync") && r.review.as_ref().is_none_or(|x| x.by == STALE_REVIEW)
+}
+
+/// Las pendientes: primero las que tenían problemas, después las que ya se
+/// escucharon (salen al instante) y después las más cantadas.
 fn queue(st: &AppState) -> anyhow::Result<Vec<AdminRow>> {
     let mut rows: Vec<AdminRow> = st.library.admin_list()?.into_iter().filter(pending).collect();
-    // Las que Whisper ya escuchó salen al instante: esas primero.
-    rows.sort_by_key(|r| (!rv::heard_path(&separate::vocals_path(&r.audio)).is_file(), std::cmp::Reverse(r.plays)));
+    rows.sort_by_cached_key(|r| (!urgent(r), !rv::heard_current(&separate::vocals_path(&r.audio)), std::cmp::Reverse(r.plays)));
     Ok(rows)
 }
 
@@ -184,7 +196,7 @@ async fn run(st: &Arc<AppState>) {
             return;
         };
         // Comparar con lo que ya se escuchó no cuesta nada; Whisper sí: solo él espera.
-        let heard = rv::heard_path(&separate::vocals_path(&row.audio)).is_file();
+        let heard = rv::heard_current(&separate::vocals_path(&row.audio));
         if !heard && !wait_for_room(st).await {
             return;
         }
@@ -197,6 +209,9 @@ async fn run(st: &Arc<AppState>) {
                 since_ms: crate::state::now_ms(),
             });
         });
+        if resynced_before(&row) {
+            resync_again(st, &id).await;
+        }
         match review_song(st, &id, false).await {
             Ok(Some(r)) => st.reviews.set(|p| {
                 p.done += 1;
@@ -215,6 +230,20 @@ async fn run(st: &Arc<AppState>) {
                 failed.insert(id);
             }
         }
+    }
+}
+
+/// Vuelve a sincronizar con el audio una letra que se había sincronizado con
+/// los tiempos de antes. Si no calza, se queda como estaba.
+async fn resync_again(st: &AppState, id: &str) {
+    let Ok(Some(s)) = st.library.song(id) else { return };
+    match st.pipeline.resync_lyrics(&s).await {
+        Ok(Some(o)) if o.saved => {
+            crate::admin::refresh_room(st, id);
+            tracing::info!(id, title = %s.song.title, "letra resincronizada otra vez, con los tiempos DTW");
+        }
+        Ok(_) => tracing::info!(id, "no se pudo resincronizar otra vez: se queda como estaba"),
+        Err(e) => tracing::warn!(id, error = %format!("{e:#}"), "no se pudo resincronizar otra vez"),
     }
 }
 

@@ -17,7 +17,7 @@ use taki_core::LyricLine;
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Heard {
-    /// Cuándo empieza la palabra (ya corregido con [`tighten`]).
+    /// Cuándo empieza la palabra (DTW, o corregido con [`tighten`] si no hay DTW).
     pub t_ms: u64,
     pub word: String,
     /// Cuándo termina (los archivos de antes no lo tienen).
@@ -69,6 +69,7 @@ fn word_ms(word: &str) -> u64 {
     (150 + 75 * word.chars().filter(|c| c.is_alphanumeric()).count() as u64).clamp(300, 1_000)
 }
 
+/// Solo para tiempos sin DTW (archivos de antes, o si DTW falla).
 /// whisper.cpp con `-ml 1` hace que cada palabra empiece donde terminó la
 /// anterior: después de un silencio o de la intro, la palabra «empieza» en el
 /// silencio («Dime» de 0:00 a 0:26,7 cuando se canta en 0:26). El final sí es
@@ -101,8 +102,6 @@ pub struct Resynced {
 pub const MIN_MATCH: f32 = 0.35;
 /// Separación mínima entre el inicio de dos líneas.
 const MIN_GAP_MS: u64 = 400;
-/// Hasta dónde se mueve una línea para caer en un arranque de voz.
-const SNAP_MS: i64 = 700;
 
 pub(crate) fn words(s: &str) -> Vec<String> {
     fold(s).split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(String::from).collect()
@@ -192,34 +191,34 @@ pub fn resync(lines: &[LyricLine], heard: &[Heard], onsets: &[u64]) -> Resynced 
     let rough: Vec<Option<u64>> =
         line_starts(&pairs, &line_of, heard, lines.len()).into_iter().map(|t| t.map(|t| t.max(0) as u64)).collect();
 
-    // Ajuste fino: en orden, cada línea cae en un arranque de voz cercano; las
-    // que Whisper amontonó toman los arranques siguientes; las que no se
-    // encontraron se reparten entre las vecinas.
+    // En orden. Con los tiempos DTW cada línea ya cae donde se canta: pegarla
+    // al arranque de voz más cercano la empeoraba (medido en 26 canciones contra
+    // letras hechas a mano: de 0,19 s a 0,30 s de error típico). La voz solo
+    // ayuda con las que Whisper amontonó en el mismo segundo: esas toman los
+    // arranques siguientes. Las que no se encontraron se reparten entre las
+    // vecinas según su posición.
     let next_onset = |after: u64, before: Option<u64>| onsets.iter().copied().find(|&o| o >= after && before.is_none_or(|b| o < b));
     let mut out: Vec<u64> = Vec::with_capacity(lines.len());
-    let mut prev: Option<u64> = None;
+    let mut prev: Option<(usize, u64)> = None;
     for i in 0..lines.len() {
-        let floor = prev.map_or(0, |p| p + MIN_GAP_MS);
-        // El próximo tiempo conocido más adelante (para no pasarse).
-        let ahead = rough[i + 1..].iter().flatten().copied().find(|&t| t > floor);
+        let floor = prev.map_or(0, |(_, p)| p + MIN_GAP_MS);
+        // El próximo tiempo conocido más adelante (para no pasarse) y su línea.
+        let ahead = rough.iter().enumerate().skip(i + 1).find_map(|(j, t)| t.filter(|&t| t > floor).map(|t| (j, t)));
+        let spread = || match (prev, ahead) {
+            (Some((pi, p)), Some((ai, a))) if a > p => p + (a - p) * (i - pi) as u64 / (ai - pi) as u64,
+            (Some((_, p)), _) => p + 2_000,
+            (None, Some((ai, a))) => a.saturating_sub(2_000 * (ai - i) as u64),
+            (None, None) => lines[i].t_ms,
+        };
         let t = match rough[i] {
-            Some(t) if t >= floor => onsets
-                .iter()
-                .copied()
-                .filter(|&o| o >= floor && (o as i64 - t as i64).abs() <= SNAP_MS)
-                .min_by_key(|&o| (o as i64 - t as i64).abs())
-                .unwrap_or(t),
+            Some(t) if t >= floor => t,
             // Amontonada con la anterior: el siguiente arranque de voz.
-            Some(_) | None => next_onset(floor, ahead.map(|a| a.saturating_sub(MIN_GAP_MS / 2))).unwrap_or_else(|| match (prev, ahead) {
-                (Some(p), Some(a)) if a > p => p + (a - p) / 2,
-                (Some(p), _) => p + 2_000,
-                (None, Some(a)) => a.saturating_sub(2_000),
-                (None, None) => lines[i].t_ms,
-            }),
+            Some(_) => next_onset(floor, ahead.map(|(_, a)| a.saturating_sub(MIN_GAP_MS / 2))).unwrap_or_else(spread),
+            None => spread(),
         };
         let t = t.max(floor);
         out.push(t);
-        prev = Some(t);
+        prev = Some((i, t));
     }
     Resynced { lines: lines.iter().zip(out).map(|(l, t)| LyricLine { t_ms: t, text: l.text.clone() }).collect(), matched }
 }
@@ -278,6 +277,7 @@ mod tests {
     #[test]
     fn spreads_lines_that_whisper_piled_on_the_same_second() {
         // Whisper puso las tres líneas en el segundo 60; la voz arranca en 60, 63 y 66.
+        // La primera se queda donde la oyó Whisper; las amontonadas toman los arranques.
         let lines = [line(0, "Ahora voy a marcharme"), line(0, "Pues tú lo decidiste"), line(0, "Lo comprendo y me alejo")];
         let h = [
             heard(60_000, "ahora"),
@@ -292,7 +292,24 @@ mod tests {
             heard(60_000, "alejo"),
         ];
         let r = resync(&lines, &h, &[59_900, 63_000, 66_100]);
-        assert_eq!(times(&r), [59_900, 63_000, 66_100]);
+        assert_eq!(times(&r), [60_000, 63_000, 66_100]);
+    }
+
+    #[test]
+    fn lines_not_heard_go_between_their_neighbours() {
+        // La del medio no se oyó: va entre las vecinas, no a un arranque de voz cualquiera.
+        let lines = [line(0, "Tengo la camisa negra"), line(0, "lalala lololo"), line(0, "hoy mi amor está de luto")];
+        let h = [
+            heard(10_000, "tengo"),
+            heard(10_400, "la"),
+            heard(10_800, "camisa"),
+            heard(11_300, "negra"),
+            heard(20_000, "hoy"),
+            heard(20_300, "mi"),
+            heard(20_600, "amor"),
+        ];
+        let r = resync(&lines, &h, &[12_000]);
+        assert_eq!(times(&r), [10_000, 15_000, 20_000]);
     }
 
     #[test]

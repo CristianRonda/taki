@@ -315,6 +315,27 @@ impl AppState {
         }
     }
 
+    /// Las palabras ahora se escuchan con tiempos DTW (mucho más precisos): las
+    /// revisiones hechas con los de antes quedan por rehacer. `true` si recién
+    /// se marcaron (hay que arrancar la revisión).
+    pub fn mark_reviews_for_dtw(&self) -> bool {
+        const DONE: &str = "reviews_dtw_marked";
+        if self.cfg.demo || self.library.setting(DONE).ok().flatten().is_some() {
+            return false;
+        }
+        match self.library.mark_auto_reviews_stale() {
+            Ok(n) => tracing::info!(stale = n, "revisiones de letras con los tiempos de antes: se vuelven a hacer con DTW"),
+            Err(e) => {
+                tracing::warn!(error = %format!("{e:#}"), "no se pudieron marcar las revisiones viejas");
+                return false;
+            }
+        }
+        if let Err(e) = self.library.set_setting(DONE, "1") {
+            tracing::warn!(error = %format!("{e:#}"), "no se pudo guardar que ya se marcaron las revisiones viejas");
+        }
+        true
+    }
+
     pub fn forget_late_auto_offsets(&self) {
         const DONE: &str = "late_auto_offsets_forgotten";
         if self.cfg.demo || self.library.setting(DONE).ok().flatten().is_some() {

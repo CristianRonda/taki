@@ -97,14 +97,30 @@ LRCLIB elige la versión sincronizada de duración más parecida al video
 (`lyrics::pick_track`) y se guarda cuánto duraba (`songs.lyrics_src_s`). Si
 difiere más de 8 s o 6 % (`lyrics::other_version`), la letra es de otra
 grabación (en vivo, dúo, remix): con la voz ya separada, `taki_media::resync`
-la vuelve a poner en su lugar. Whisper (whisper.cpp local, `-ml 1 -sow --dtw`)
-da cada palabra con su tiempo; se alinean las palabras de la letra con las
-oídas (Needleman–Wunsch con palabras parecidas) y cada línea se ajusta al
-arranque de voz más cercano (Whisper a veces amontona una estrofa en el mismo
-segundo). Si se oye menos del 35 % de la letra, no se usa y queda marcada
+la vuelve a poner en su lugar. Whisper (whisper.cpp local, `-ml 1 -sow -nfa
+--dtw … -ojf`) da cada palabra con su tiempo; se alinean las palabras de la
+letra con las oídas (Needleman–Wunsch con palabras parecidas) y cada línea
+empieza en su primera palabra encontrada. Solo las que Whisper amontonó en el
+mismo segundo toman los arranques de voz siguientes; las que no se oyen se
+reparten entre sus vecinas. Si se oye menos del 35 % de la letra, no se usa y queda marcada
 «Letra de otra versión» en la Biblioteca, donde también se puede elegir otra
 versión de LRCLIB o marcar los tiempos tocando (`songs.lyrics_by`: lrclib,
 ia, resync, manual).
+
+**Tiempos de cada palabra: DTW.** Sin DTW, whisper.cpp con `-ml 1` hace
+empezar cada palabra donde terminó la anterior: una nota larga («fuiste
+tuuuu») o un silencio quedan dentro de la palabra siguiente, que sale segundos
+antes (`resync::tighten` lo corregía a medias). Con DTW (`t_dtw` de cada token,
+solo en el JSON completo `-ojf`) cada palabra empieza donde suena, 0,3 s antes
+de lo que marca (`DTW_LEAD_MS`). Ojo: DTW no funciona con «flash attention» y
+whisper.cpp lo apaga sin avisar: por eso `-nfa`. Medido en 26 canciones contra
+letras de LRCLIB en las que coinciden 3 o más personas: error típico por línea
+de 0,44 s a 0,19 s; líneas a menos de 1 s, de 75 % a 87 %.
+Lo que oyó Whisper se guarda con versión (`HeardFile::v`): los archivos de
+antes se vuelven a escuchar, y al pasar a DTW las revisiones automáticas
+quedaron «por rehacer» (`by = whisper-old`) y la revisión arrancó sola, primero
+con las que tenían problemas; las letras puestas por «Sincronizar con el audio»
+con los tiempos de antes se vuelven a sincronizar solas.
 
 ### ¿La letra calza? (automático)
 

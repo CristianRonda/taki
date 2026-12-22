@@ -171,7 +171,9 @@ impl LocalWhisper {
             anyhow::bail!("ffmpeg falló: {}", String::from_utf8_lossy(&conv.stderr).trim());
         }
         let out_base = dir.join("palabras");
-        // Una palabra por segmento (-ml 1 -sow) y tiempos por token más precisos (DTW).
+        // Una palabra por segmento (-ml 1 -sow) y tiempos por token más precisos
+        // (DTW). DTW no funciona con «flash attention» (whisper.cpp lo apaga sin
+        // avisar): por eso -nfa. Los tiempos DTW vienen en el JSON completo (-ojf).
         let preset = dtw_preset(&self.model);
         let res = Command::new(&self.exe)
             .kill_on_drop(true)
@@ -179,7 +181,7 @@ impl LocalWhisper {
             .arg(&self.model)
             .arg("-f")
             .arg(&wav)
-            .args(["-l", lang.unwrap_or("auto"), "-ml", "1", "-sow", "--dtw", &preset, "-oj", "-of"])
+            .args(["-l", lang.unwrap_or("auto"), "-ml", "1", "-sow", "-nfa", "--dtw", &preset, "-ojf", "-of"])
             .arg(&out_base)
             .output()
             .await?;
@@ -230,16 +232,36 @@ impl LocalWhisper {
     }
 }
 
+/// DTW marca cada palabra un poco tarde (cuando ya sonó su primera sílaba):
+/// medido contra letras sincronizadas a mano, restar esto la deja en su lugar.
+const DTW_LEAD_MS: u64 = 300;
+
 /// Palabras del JSON de whisper.cpp (`-ml 1`): sin vacíos ni lo que inventa.
+/// Con DTW (`-ojf`, `t_dtw` en cada token) el inicio sale de ahí: es donde
+/// empieza a sonar la palabra. Sin DTW, el inicio de whisper.cpp viene pegado
+/// al final de la palabra anterior y se corrige con [`crate::resync::tighten`].
+/// Medido en 25 canciones contra letras hechas a mano: con DTW el error típico
+/// de cada línea baja de 0,42 s a 0,20 s.
 pub fn parse_words(json: &[u8]) -> Vec<crate::resync::Heard> {
     let Ok(o) = serde_json::from_slice::<CppOut>(json) else { return vec![] };
+    let dtw = o.transcription.iter().flat_map(|s| &s.tokens).any(|t| t.t_dtw >= 0);
     let mut words = o
         .transcription
         .into_iter()
-        .map(|s| crate::resync::Heard { t_ms: s.offsets.from, word: s.text.trim().to_string(), end_ms: s.offsets.to })
+        .map(|s| {
+            // El primer token de verdad (no `[_BEG_]` ni similares) con tiempo DTW.
+            let start = s.tokens.iter().find(|t| !t.text.trim().is_empty() && !t.text.trim_start().starts_with('[') && t.t_dtw >= 0);
+            let t_ms = match start {
+                Some(t) if dtw => (t.t_dtw as u64 * 10).saturating_sub(DTW_LEAD_MS),
+                _ => s.offsets.from,
+            };
+            crate::resync::Heard { t_ms, word: s.text.trim().to_string(), end_ms: s.offsets.to.map(|e| e.max(t_ms)) }
+        })
         .filter(|h| !h.word.is_empty() && !is_hallucination(&h.word))
         .collect::<Vec<_>>();
-    crate::resync::tighten(&mut words);
+    if !dtw {
+        crate::resync::tighten(&mut words);
+    }
     words
 }
 
@@ -258,6 +280,20 @@ struct CppOut {
 struct CppSeg {
     offsets: CppOffsets,
     text: String,
+    /// Solo con `-ojf`.
+    #[serde(default)]
+    tokens: Vec<CppToken>,
+}
+#[derive(Deserialize)]
+struct CppToken {
+    #[serde(default)]
+    text: String,
+    /// Centésimas de segundo; −1 si no se calculó.
+    #[serde(default = "no_dtw")]
+    t_dtw: i64,
+}
+fn no_dtw() -> i64 {
+    -1
 }
 #[derive(Deserialize)]
 struct CppOffsets {
@@ -301,6 +337,17 @@ mod tests {
         let w = parse_words(j.as_bytes());
         assert_eq!(w.len(), 1);
         assert_eq!((w[0].t_ms, w[0].word.as_str()), (5200, "Pero"));
+    }
+
+    #[test]
+    fn uses_dtw_times_when_there_are() {
+        // «Amor» después de una nota larga: whisper.cpp lo pega al final de la
+        // anterior (34,18 s); DTW lo oye donde se canta (38,14 s).
+        let j = r#"{"transcription":[
+            {"offsets":{"from":33630,"to":34180},"text":" tú","tokens":[{"text":"[_BEG_]","t_dtw":-1},{"text":" tú","t_dtw":3320}]},
+            {"offsets":{"from":34180,"to":38120},"text":" Amor","tokens":[{"text":" Am","t_dtw":3814},{"text":"or","t_dtw":3830}]}]}"#;
+        let w = parse_words(j.as_bytes());
+        assert_eq!(w.iter().map(|h| h.t_ms).collect::<Vec<_>>(), [33_200 - DTW_LEAD_MS, 38_140 - DTW_LEAD_MS]);
     }
 
     #[test]

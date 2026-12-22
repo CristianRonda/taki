@@ -1017,7 +1017,8 @@ impl Pipeline {
         if newer(&path)? < newer(&vocals)? {
             return None;
         }
-        crate::review::HeardFile::parse(&std::fs::read(&path).ok()?)
+        // Las escuchadas con tiempos de antes se vuelven a escuchar.
+        crate::review::HeardFile::parse(&std::fs::read(&path).ok()?).filter(|h| h.current())
     }
 
     /// Cada palabra que se oye en la voz separada, con su tiempo: la guardada
@@ -1038,7 +1039,7 @@ impl Pipeline {
         }
         let t0 = Instant::now();
         let Some(words) = self.source.heard(&vocals, lang).await? else { return Ok(None) };
-        let h = crate::review::HeardFile { lang: lang.map(Into::into), words };
+        let h = crate::review::HeardFile { lang: lang.map(Into::into), words, v: crate::review::HEARD_VERSION };
         if let Err(e) = std::fs::write(crate::review::heard_path(&vocals), serde_json::to_vec(&h)?) {
             tracing::warn!(id = %s.song.id, error = %format!("{e:#}"), "no se pudo guardar lo que oyó Whisper");
         }

@@ -283,7 +283,7 @@ async fn lyrics_changed(st: &AppState, id: &str) {
 }
 
 /// La canción cambió en la biblioteca: si está en la cola, la sala la ve igual.
-fn refresh_room(st: &AppState, id: &str) {
+pub(crate) fn refresh_room(st: &AppState, id: &str) {
     if let Ok(Some(s)) = st.library.song(id) {
         st.room().update_song(&s.song);
         st.broadcast_room();

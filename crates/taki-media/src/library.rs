@@ -96,10 +96,14 @@ pub struct StoredReview {
     pub at: String,
 }
 
+/// Revisión hecha con los tiempos de Whisper de antes (ver
+/// `Library::mark_auto_reviews_stale`): se muestra, pero hay que rehacerla.
+pub const STALE_REVIEW: &str = "whisper-old";
+
 impl StoredReview {
     /// ¿Sigue valiendo para la letra con esta huella?
     pub fn current(&self, fp: &str) -> bool {
-        self.fp == fp
+        self.fp == fp && self.by != STALE_REVIEW
     }
 }
 
@@ -625,6 +629,12 @@ impl Library {
             params![id, fp, r.verdict.as_str(), r.matched, r.shift_ms, r.on_time, r.first_bad_ms.map(|t| t as i64), by],
         )?;
         Ok(())
+    }
+
+    /// Las revisiones que hizo la app sola quedan «viejas» (`by = whisper-old`):
+    /// se siguen mostrando hasta que se vuelvan a hacer. Las marcadas a mano se quedan.
+    pub fn mark_auto_reviews_stale(&self) -> anyhow::Result<usize> {
+        Ok(self.c().execute("UPDATE lyrics_reviews SET by='whisper-old' WHERE by='whisper'", [])?)
     }
 
     /// Borra las revisiones que hizo la app sola (las marcadas a mano se quedan).
