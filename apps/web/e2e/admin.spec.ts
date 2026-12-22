@@ -58,7 +58,10 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await tools.getByTestId("resync-lyrics").click();
   await expect(tools.locator(".err-text")).toContainText("Whisper");
   await tools.getByRole("button", { name: "Elegir otra letra" }).click();
-  await expect(tools).toContainText("LRCLIB no tiene otras versiones");
+  const pick = page.getByTestId("pick-lyrics");
+  await expect(pick).toContainText("LRCLIB no tiene otras versiones");
+  await page.keyboard.press("Escape");
+  await expect(pick).toBeHidden();
   await tools.getByTestId("edit-lyrics").click();
   const editor = page.getByTestId("lyrics-editor");
   await expect(editor.getByTestId("waveform")).toBeVisible();

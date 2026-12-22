@@ -157,6 +157,31 @@ a {
 .field::placeholder {
   color: var(--ink-faint);
 }
+/* Selectores: sin la flecha del sistema (pegada al borde y distinta en cada
+   navegador). Chevrón propio dibujado con dos degradados, con aire a la derecha.
+   select[class]: le gana a `.field`, que pone el fondo entero. */
+select,
+select[class] {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 44px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ink-muted) 50%), linear-gradient(135deg, var(--ink-muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 21px) 50%,
+    calc(100% - 16px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+select:hover,
+select[class]:hover {
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%);
+}
+select option {
+  background: var(--surface-solid);
+  color: var(--ink);
+}
 .bar {
   height: 6px;
   border-radius: 99px;

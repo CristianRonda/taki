@@ -1,6 +1,7 @@
 // Herramientas de la letra en la Biblioteca: sincronizarla con el audio (IA),
 // sacarla de lo que se canta, elegir otra versión de LRCLIB o editarla a mano.
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { getJson } from "../lib/api";
 import { log } from "../lib/logger";
 import { fmtTime } from "../ui/common";
@@ -88,24 +89,22 @@ export function LyricsTools({
         <button type="button" className="btn btn-sm" onClick={fromAudio} disabled={busy} data-testid="lyrics-from-audio">
           Sacar la letra del audio
         </button>
-        <button
-          type="button"
-          className="btn btn-sm"
-          onClick={() => setMode(mode === "pick" ? null : "pick")}
-          aria-expanded={mode === "pick"}
-        >
+        <button type="button" className="btn btn-sm" onClick={() => setMode("pick")} aria-haspopup="dialog">
           {hasLyrics ? "Elegir otra letra" : "Buscar la letra"}
         </button>
       </div>
       {msg && <span className={msg.err ? "err-text" : "ok-text"}>{msg.text}</span>}
       {mode === "pick" && (
-        <PickLyrics
+        <PickLyricsDialog
           songId={songId}
+          title={title}
           durationS={durationS}
-          onDone={(text) => {
+          onClose={(text) => {
             setMode(null);
-            setMsg({ text });
-            onChange();
+            if (text) {
+              setMsg({ text });
+              onChange();
+            }
           }}
         />
       )}
@@ -123,6 +122,45 @@ export function LyricsTools({
         />
       )}
     </div>
+  );
+}
+
+/** «Elegir otra letra» en un modal, como el editor. `text`: lo que cambió (si eligió una). */
+export function PickLyricsDialog({
+  songId,
+  title,
+  durationS,
+  onClose,
+}: {
+  songId: string;
+  title: string;
+  durationS: number;
+  onClose: (text?: string) => void;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return createPortal(
+    <div className="sheet-bg admin-sheet" onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <section className="pick-lyrics" role="dialog" aria-label="Elegir otra letra" data-testid="pick-lyrics">
+        <header className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+          <div className="col" style={{ gap: 2 }}>
+            <span className="eyebrow">Elegir otra letra</span>
+            <b style={{ fontSize: 20 }}>{title}</b>
+            <span className="muted" style={{ fontSize: 14 }}>
+              Versiones de LRCLIB, las de duración más parecida al video primero.
+            </span>
+          </div>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => onClose()}>
+            Cerrar
+          </button>
+        </header>
+        <PickLyrics songId={songId} durationS={durationS} onDone={(text) => onClose(text)} />
+      </section>
+    </div>,
+    document.body,
   );
 }
 

@@ -1,7 +1,7 @@
 // /admin — La biblioteca: revisar, corregir, volver a analizar y borrar canciones,
 // agrupadas como en una app de música, y los géneros que se reconocen solos.
 // Solo funciona en la compu donde corre Taki (el servidor rechaza a los celulares).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getJson } from "../lib/api";
 import { themeVars } from "../lib/genre";
 import { log } from "../lib/logger";
@@ -11,6 +11,8 @@ import { ImportPanel } from "./ImportPanel";
 import { SharePanel } from "./SharePanel";
 import { Cover } from "./Cover";
 import { ActivityBubble } from "../ui/ActivityBubble";
+import { ListSkeleton } from "../ui/Skeleton";
+import { Segmented } from "../ui/Segmented";
 import { ReviewRow, ReviewStatus } from "./LyricsReview";
 import { LyricsTools } from "./LyricsTools";
 import { VoicesEditor } from "./VoicesEditor";
@@ -85,6 +87,15 @@ export function AdminApp() {
     });
 
   const isGroupView = !!GROUP_FILTER[view] && !groupLabel;
+  // Lo que se ve en la lista es de la última respuesta: la vista cambia junto
+  // con sus datos (sin mezclar la lista vieja con la vista nueva). Si la nueva
+  // tarda, un esqueleto; si llega rápido, entra con un fundido.
+  const listKey = JSON.stringify([view, issueTab, filters, page, groupLabel]);
+  const [shown, setShown] = useState<{ key: string; view: View; tab: "lyrics" | "data"; group: boolean } | null>(null);
+  const shownKey = useRef<string | null>(null);
+  const lastQ = useRef("");
+  const [slow, setSlow] = useState(false);
+  const stale = shown?.key !== listKey;
   const onError = (e: Error) =>
     setError(
       e.message.includes("403") ? "La biblioteca solo se maneja desde la compu donde corre Taki." : "No se pudo leer la biblioteca.",
@@ -108,37 +119,56 @@ export function AdminApp() {
         .catch(() => {});
       return;
     }
-    const t = setTimeout(() => {
-      if (isGroupView) {
-        const p = new URLSearchParams({ by: view, page: String(page), size: "24" });
-        if (filters.q) p.set("q", filters.q);
-        getJson<{ groups: Group[]; page: PageInfo }>(`/api/admin/groups?${p}`)
-          .then((r) => {
-            setGroups(r.groups);
-            setInfo(r.page);
-            setError(null);
-          })
-          .catch(onError);
-      } else {
-        const f =
-          view === "issues"
-            ? {
-                ...filters,
-                issues: issueTab,
-                sort: filters.sort === "recent" ? ("issues" as const) : filters.sort,
-              }
-            : filters;
-        getJson<{ songs: AdminSong[]; page: PageInfo; counts: Counts }>(songsUrl(f, page))
-          .then((r) => {
-            setSongs(r.songs);
-            setInfo(r.page);
-            setCounts(r.counts);
-            setError(null);
-          })
-          .catch(onError);
-      }
-    }, 150);
-    return () => clearTimeout(t);
+    const key = listKey;
+    const now = { key, view, tab: issueTab, group: isGroupView };
+    const arrived = () => {
+      shownKey.current = key;
+      setShown(now);
+      setSlow(false);
+    };
+    const slowT = shownKey.current !== key ? setTimeout(() => setSlow(true), 250) : undefined;
+    // La pausa corta es solo al escribir en el buscador; cambiar de vista va directo.
+    const typing = filters.q !== lastQ.current;
+    lastQ.current = filters.q;
+    const t = setTimeout(
+      () => {
+        if (isGroupView) {
+          const p = new URLSearchParams({ by: view, page: String(page), size: "24" });
+          if (filters.q) p.set("q", filters.q);
+          getJson<{ groups: Group[]; page: PageInfo }>(`/api/admin/groups?${p}`)
+            .then((r) => {
+              setGroups(r.groups);
+              setInfo(r.page);
+              setError(null);
+              arrived();
+            })
+            .catch(onError);
+        } else {
+          const f =
+            view === "issues"
+              ? {
+                  ...filters,
+                  issues: issueTab,
+                  sort: filters.sort === "recent" ? ("issues" as const) : filters.sort,
+                }
+              : filters;
+          getJson<{ songs: AdminSong[]; page: PageInfo; counts: Counts }>(songsUrl(f, page))
+            .then((r) => {
+              setSongs(r.songs);
+              setInfo(r.page);
+              setCounts(r.counts);
+              setError(null);
+              arrived();
+            })
+            .catch(onError);
+        }
+      },
+      typing ? 150 : 0,
+    );
+    return () => {
+      clearTimeout(t);
+      clearTimeout(slowT);
+    };
   }, [view, filters, page, isGroupView, tick, issueTab]);
 
   // La IA separa voces en segundo plano: refrescar de vez en cuando.
@@ -316,30 +346,24 @@ export function AdminApp() {
         )}
 
         {view === "issues" && (
-          <div className="issue-tabs" role="tablist" aria-label="Qué revisar">
-            {(
-              [
-                ["lyrics", "Letras", counts.lyrics, "Lo que se nota al cantar"],
-                ["data", "Datos", counts.data, "Título, género, año, disco y portada"],
-              ] as const
-            ).map(([id, label, n, sub]) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={issueTab === id}
-                className={issueTab === id ? "on" : ""}
-                onClick={() => {
-                  setIssueTab(id);
-                  setPage(1);
-                }}
-              >
-                <b>
-                  {label} <span className={`count ${n ? "" : "zero"}`}>{n}</span>
-                </b>
-                <span className="muted">{sub}</span>
-              </button>
-            ))}
+          <div className="issue-tabs">
+            <Segmented
+              label="Qué revisar"
+              value={issueTab}
+              onChange={(id) => {
+                setIssueTab(id);
+                setPage(1);
+              }}
+              options={[
+                { id: "lyrics", label: "Letras", badge: counts.lyrics },
+                { id: "data", label: "Datos", badge: counts.data },
+              ]}
+            />
+            <span className="muted">
+              {issueTab === "lyrics"
+                ? "Lo que se nota al cantar: letra equivocada, a medias o corrida"
+                : "Título, género, año, disco y portada"}
+            </span>
           </div>
         )}
 
@@ -358,70 +382,90 @@ export function AdminApp() {
 
         {error && <div className="card err-card">{error}</div>}
 
-        {view === "genres" && <GenresManager genres={genres} onChange={reload} />}
-        {view === "import" && <ImportPanel onChange={reload} />}
-        {view === "share" && <SharePanel genres={genres} onChange={reload} />}
-
-        {view === "issues" && issueTab === "lyrics" && songs && (
-          <ul className="review-list" data-testid="review-list">
-            {withHeld(songs, held).map(({ song: s, resolved }) => (
-              <ReviewRow
-                key={s.id}
-                s={s}
-                resolved={resolved}
-                onOpen={() => setOpen(s)}
-                onChange={reload}
-                onHold={(on) => hold(s, songs.indexOf(s), on)}
-              />
-            ))}
-            {songs.length === 0 && held.size === 0 && <li className="muted">Ninguna letra con problemas por ahora.</li>}
-          </ul>
+        {MANAGE.includes(view) && (
+          <div key={view} className="view-in">
+            {view === "genres" && <GenresManager genres={genres} onChange={reload} />}
+            {view === "import" && <ImportPanel onChange={reload} />}
+            {view === "share" && <SharePanel genres={genres} onChange={reload} />}
+          </div>
         )}
 
-        {!MANAGE.includes(view) && !isGroupView && !(view === "issues" && issueTab === "lyrics") && (
-          <div className="song-grid" data-testid="admin-songs">
-            {songs?.map((s) => (
-              <SongCard key={s.id} s={s} genre={genreName(s.style)} onOpen={() => setOpen(s)} />
-            ))}
-            {songs && songs.length === 0 && (
-              <div className="muted">
-                {counts.all === 0
-                  ? "Todavía no hay canciones. Agrega una desde el celular y aparece aquí."
-                  : view === "issues"
-                    ? "Todo en orden: ninguna canción tiene problemas."
-                    : "Nada con esos filtros."}
+        {!MANAGE.includes(view) &&
+          (stale && slow ? (
+            <ListSkeleton kind={view === "issues" && issueTab === "lyrics" ? "rows" : isGroupView ? "tiles" : "cards"} />
+          ) : (
+            shown && (
+              <div key={shown.view + shown.tab} className={`view-in${stale ? " stale" : ""}`}>
+                {(() => {
+                  const { view: sv, tab: st, group: sg } = shown;
+                  return (
+                    <>
+                      {sv === "issues" && st === "lyrics" && songs && (
+                        <ul className="review-list" data-testid="review-list">
+                          {withHeld(songs, held).map(({ song: s, resolved }) => (
+                            <ReviewRow
+                              key={s.id}
+                              s={s}
+                              resolved={resolved}
+                              onOpen={() => setOpen(s)}
+                              onChange={reload}
+                              onHold={(on) => hold(s, songs.indexOf(s), on)}
+                            />
+                          ))}
+                          {songs.length === 0 && held.size === 0 && <li className="muted">Ninguna letra con problemas por ahora.</li>}
+                        </ul>
+                      )}
+
+                      {!sg && !(sv === "issues" && st === "lyrics") && (
+                        <div className="song-grid" data-testid="admin-songs">
+                          {songs?.map((s) => (
+                            <SongCard key={s.id} s={s} genre={genreName(s.style)} onOpen={() => setOpen(s)} />
+                          ))}
+                          {songs && songs.length === 0 && (
+                            <div className="muted">
+                              {counts.all === 0
+                                ? "Todavía no hay canciones. Agrega una desde el celular y aparece aquí."
+                                : sv === "issues"
+                                  ? "Todo en orden: ninguna canción tiene problemas."
+                                  : "Nada con esos filtros."}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {sg && (
+                        <div className="group-grid">
+                          {groups?.map((g) => (
+                            <button
+                              key={g.key || g.label}
+                              type="button"
+                              className="group-tile"
+                              onClick={() => openGroup(g)}
+                              style={sv === "genre" ? themeVars(g.theme === "neon" ? null : g.theme) : undefined}
+                            >
+                              <Cover
+                                src={g.cover}
+                                label={g.label}
+                                theme={g.theme === "neon" ? null : g.theme}
+                                round={sv === "artist"}
+                                genre={sv === "genre"}
+                              />
+                              <b className="ellipsis">{g.label}</b>
+                              <span className="muted ellipsis">
+                                {g.sub ? `${g.sub} · ` : ""}
+                                {g.songs} {g.songs === 1 ? "canción" : "canciones"}
+                              </span>
+                            </button>
+                          ))}
+                          {groups && groups.length === 0 && <div className="muted">Nada con esa búsqueda.</div>}
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
-            )}
-          </div>
-        )}
-
-        {isGroupView && (
-          <div className="group-grid">
-            {groups?.map((g) => (
-              <button
-                key={g.key || g.label}
-                type="button"
-                className="group-tile"
-                onClick={() => openGroup(g)}
-                style={view === "genre" ? themeVars(g.theme === "neon" ? null : g.theme) : undefined}
-              >
-                <Cover
-                  src={g.cover}
-                  label={g.label}
-                  theme={g.theme === "neon" ? null : g.theme}
-                  round={view === "artist"}
-                  genre={view === "genre"}
-                />
-                <b className="ellipsis">{g.label}</b>
-                <span className="muted ellipsis">
-                  {g.sub ? `${g.sub} · ` : ""}
-                  {g.songs} {g.songs === 1 ? "canción" : "canciones"}
-                </span>
-              </button>
-            ))}
-            {groups && groups.length === 0 && <div className="muted">Nada con esa búsqueda.</div>}
-          </div>
-        )}
+            )
+          ))}
 
         {!MANAGE.includes(view) && info && info.pages > 1 && <Pager info={info} onPage={setPage} />}
       </main>

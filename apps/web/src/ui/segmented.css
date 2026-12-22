@@ -1,0 +1,76 @@
+/* Control segmentado (Segmented.tsx): riel de vidrio hundido y una pieza de
+   vidrio clara que se desliza. Colores solo de tokens. */
+.segmented {
+  position: relative;
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--surface-0) 70%, transparent);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 3px color-mix(in srgb, var(--atmo-deep) 60%, transparent);
+  isolation: isolate;
+}
+.segmented-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  z-index: -1;
+  border-radius: var(--radius-pill);
+  background: var(--glass-sheen), color-mix(in srgb, var(--ink) 16%, var(--surface-2));
+  border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--glass-hi),
+    0 3px 10px color-mix(in srgb, var(--atmo-deep) 55%, transparent);
+  transition:
+    transform 0.32s cubic-bezier(0.32, 0.72, 0, 1),
+    width 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+}
+.segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+.segmented button:hover {
+  color: var(--ink-soft);
+}
+.segmented button.on {
+  color: var(--ink);
+}
+.segmented button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+.segmented-badge {
+  min-width: 20px;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  color: var(--ink-muted);
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
+}
+.segmented .on .segmented-badge:not(.zero) {
+  background: var(--danger);
+  color: var(--on-brand);
+}
+@media (prefers-reduced-motion: reduce) {
+  .segmented-thumb {
+    transition: none;
+  }
+}

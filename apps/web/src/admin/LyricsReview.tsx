@@ -5,6 +5,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { LyricLine } from "@taki/protocol";
 import { getJson } from "../lib/api";
+import { Icon } from "../ui/bits";
+import { LyricsEditor } from "./LyricsEditor";
+import { PickLyricsDialog } from "./LyricsTools";
 import { log } from "../lib/logger";
 import { stopPreview } from "../lib/preview";
 import { Cover } from "./Cover";
@@ -137,6 +140,13 @@ export function ReviewStatus({ onProgress }: { onProgress: () => void }) {
 }
 
 /** Una canción de la lista, con lo que encontró y cómo arreglarla. */
+const CLOCK = "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0";
+const WAVE = "M3 12h2M7 8v8M11 4v16M15 8v8M19 11v2";
+const PENCIL = "M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4";
+const LIST = "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01";
+const MORE = "M5 12h.01M12 12h.01M19 12h.01";
+const CHECK = "M5 12.5l4.5 4.5L19 7";
+
 /** Cuánto se queda el resultado en la tarjeta antes de irse. */
 const SETTLE_MS = 5000;
 const LEAVE_MS = 450;
@@ -162,6 +172,7 @@ export function ReviewRow({
   const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
   const [done, setDone] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [dialog, setDialog] = useState<null | "edit" | "pick">(null);
   const timers = useRef<number[]>([]);
   const li = useRef<HTMLLIElement>(null);
   const resolvedRef = useRef(resolved);
@@ -170,37 +181,37 @@ export function ReviewRow({
   if (!issue) return null;
 
   const later = (ms: number, f: () => void) => timers.current.push(window.setTimeout(f, ms));
-  const act = async (what: string, url: string, body?: unknown, ok?: string) => {
+  /** Se queda unos segundos con el resultado y luego se va suave. */
+  const settle = (text: string) => {
     timers.current.forEach(clearTimeout);
     timers.current = [];
+    setLeaving(false);
+    setMsg({ text });
+    setDone(true);
+    onHold?.(true);
+    onChange();
+    later(SETTLE_MS, () => {
+      // La altura de ahora, para que el hueco se cierre suave al irse.
+      li.current?.style.setProperty("--row-h", `${li.current.offsetHeight}px`);
+      setLeaving(true);
+      later(LEAVE_MS, () => {
+        onHold?.(false);
+        if (!resolvedRef.current) {
+          setMsg(null);
+          setDone(false);
+          setLeaving(false);
+        }
+      });
+    });
+  };
+  const act = async (what: string, url: string, body?: unknown, ok?: string) => {
     setBusy(what);
     setMsg(null);
-    setLeaving(false);
     try {
       const res = await call<{ message?: string; saved?: boolean }>(url, "POST", body);
       log("info", `Biblioteca: revisión de letra · ${what}`, { id: s.id });
-      if (res.saved === false) {
-        setMsg({ text: res.message ?? "No se pudo arreglar", err: true });
-        return;
-      }
-      // Se queda unos segundos con el resultado y luego se va suave.
-      setMsg({ text: res.message ?? ok ?? "Listo" });
-      setDone(true);
-      onHold?.(true);
-      onChange();
-      later(SETTLE_MS, () => {
-        // La altura de ahora, para que el hueco se cierre suave al irse.
-        li.current?.style.setProperty("--row-h", `${li.current.offsetHeight}px`);
-        setLeaving(true);
-        later(LEAVE_MS, () => {
-          onHold?.(false);
-          if (!resolvedRef.current) {
-            setMsg(null);
-            setDone(false);
-            setLeaving(false);
-          }
-        });
-      });
+      if (res.saved === false) setMsg({ text: res.message ?? "No se pudo arreglar", err: true });
+      else settle(res.message ?? ok ?? "Listo");
     } catch (e) {
       setMsg({ text: (e as Error).message, err: true });
     } finally {
@@ -236,8 +247,10 @@ export function ReviewRow({
         {r?.shiftMs != null && (
           <button
             type="button"
-            className={`btn btn-sm ${r.verdict === "shifted" ? "btn-primary" : "btn-ghost"}`}
+            className={`icon-btn wide${r.verdict === "shifted" ? " primary" : ""}`}
             disabled={!!busy}
+            data-tip={`Correr toda la letra ${fmtSeconds(r.shiftMs)} ${r.shiftMs > 0 ? "después" : "antes"}`}
+            aria-label={`Correr toda la letra ${fmtSeconds(r.shiftMs)} ${r.shiftMs > 0 ? "después" : "antes"}`}
             onClick={() =>
               act(
                 "correr",
@@ -247,34 +260,67 @@ export function ReviewRow({
               )
             }
           >
-            {busy === "correr" ? "Corriendo…" : `Correr ${r.shiftMs > 0 ? "+" : "−"}${fmtSeconds(r.shiftMs)}`}
+            {busy === "correr" ? <span className="spin" /> : <Icon d={CLOCK} size={18} />}
+            {`${r.shiftMs > 0 ? "+" : "−"}${fmtSeconds(r.shiftMs)}`}
           </button>
         )}
         {canFix && !["lyricsWrong", "noLyrics", "lyricsUnclear"].includes(issue) && (
           <button
             type="button"
-            className={`btn btn-sm ${r?.verdict === "shifted" || issue === "lyricsUnclear" ? "btn-ghost" : "btn-primary"}`}
+            className={`icon-btn${r?.verdict === "shifted" ? "" : " primary"}`}
             disabled={!!busy}
+            data-tip="Sincronizar con el audio"
+            aria-label="Sincronizar con el audio"
             onClick={() => act("sincronizar", `${base}/resync`)}
-            title="Whisper escucha la voz y pone cada línea donde se canta"
           >
-            {busy === "sincronizar" ? "Sincronizando…" : "Sincronizar con el audio"}
+            {busy === "sincronizar" ? <span className="spin" /> : <Icon d={WAVE} size={18} />}
           </button>
         )}
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onOpen}>
-          {issue === "lyricsWrong" || issue === "noLyrics" ? "Elegir otra letra" : "Más arreglos"}
+        <button type="button" className="icon-btn" data-tip="Editar letra" aria-label="Editar letra" onClick={() => setDialog("edit")}>
+          <Icon d={PENCIL} size={18} />
+        </button>
+        <button
+          type="button"
+          className={`icon-btn${issue === "lyricsWrong" || issue === "noLyrics" ? " primary" : ""}`}
+          data-tip="Elegir otra letra"
+          aria-label="Elegir otra letra"
+          onClick={() => setDialog("pick")}
+        >
+          <Icon d={LIST} size={18} />
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
+          data-tip="Más arreglos de la canción"
+          aria-label="Más arreglos de la canción"
+          onClick={onOpen}
+        >
+          <Icon d={MORE} size={18} />
         </button>
         {s.lyricLines > 0 && (
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
+            className="icon-btn ok"
             disabled={!!busy}
+            data-tip="Está bien: no vuelve a salir"
+            aria-label="Está bien"
             onClick={() => act("está bien", `${base}/ok`, undefined, "Listo: ya no vuelve a salir en la revisión")}
           >
-            Está bien
+            <Icon d={CHECK} size={18} />
           </button>
         )}
       </div>
+      {dialog === "edit" && (
+        <LyricsEditor songId={s.id} title={s.title} onClose={(saved) => (setDialog(null), saved && settle("Letra guardada"))} />
+      )}
+      {dialog === "pick" && (
+        <PickLyricsDialog
+          songId={s.id}
+          title={s.title}
+          durationS={s.durationS}
+          onClose={(text) => (setDialog(null), text && settle(text))}
+        />
+      )}
     </li>
   );
 }
