@@ -59,9 +59,12 @@ body::after {
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
 }
-:root .sheet,
 :root .toast {
   background: var(--glass-sheen), var(--glass-tint-strong);
+}
+/* Las hojas van encima de listas con texto: brillo de vidrio sobre fondo sólido. */
+:root .sheet {
+  background: var(--glass-sheen), var(--surface-solid);
 }
 /* Vidrio liviano para filas, chips y controles (sin sombra grande). */
 :root .chip,

@@ -231,21 +231,30 @@ struct SearchQ {
     /// Página (desde 1).
     #[serde(default)]
     page: Option<usize>,
+    /// Canciones por página (el buscador del celular pide pocas para no hacer scroll).
+    #[serde(default)]
+    size: Option<usize>,
 }
 
-/// Canciones por página en el celular.
+/// Canciones por página si no se dice cuántas.
 const PHONE_PAGE: usize = 30;
 
+/// Cuántas por página: lo pedido, entre 1 y 50.
+fn page_size(size: Option<usize>) -> usize {
+    size.unwrap_or(PHONE_PAGE).clamp(1, 50)
+}
+
 /// `more`: hay otra página. Se pide una de más para saberlo.
-fn phone_page(mut songs: Vec<taki_media::library::ListedSong>) -> Value {
-    let more = songs.len() > PHONE_PAGE;
-    songs.truncate(PHONE_PAGE);
+fn phone_page(mut songs: Vec<taki_media::library::ListedSong>, size: usize) -> Value {
+    let more = songs.len() > size;
+    songs.truncate(size);
     json!({ "songs": songs, "more": more })
 }
 
 async fn library_search(State(st): St, Query(q): Query<SearchQ>) -> ApiResult<Json<Value>> {
     let page = q.page.unwrap_or(1).max(1);
-    Ok(Json(phone_page(st.library.search_page(&q.q, PHONE_PAGE + 1, (page - 1) * PHONE_PAGE)?)))
+    let size = page_size(q.size);
+    Ok(Json(phone_page(st.library.search_page(&q.q, size + 1, (page - 1) * size)?, size)))
 }
 
 async fn players(State(st): St, Query(q): Query<SearchQ>) -> ApiResult<Json<Value>> {
@@ -316,12 +325,15 @@ struct GenreQ {
     g: String,
     #[serde(default)]
     page: Option<usize>,
+    #[serde(default)]
+    size: Option<usize>,
 }
 
 async fn library_by_genre(State(st): St, Query(q): Query<GenreQ>) -> ApiResult<Json<Value>> {
     let g = Some(q.g.as_str()).filter(|g| !g.is_empty());
     let page = q.page.unwrap_or(1).max(1);
-    Ok(Json(phone_page(st.library.by_genre_page(g, PHONE_PAGE + 1, (page - 1) * PHONE_PAGE)?)))
+    let size = page_size(q.size);
+    Ok(Json(phone_page(st.library.by_genre_page(g, size + 1, (page - 1) * size)?, size)))
 }
 
 async fn groq_get() -> Json<Value> {

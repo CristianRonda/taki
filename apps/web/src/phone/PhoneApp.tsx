@@ -102,29 +102,33 @@ function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
   else if (p.phase === "results") focus = <MyResults t={t} room={room} meId={meId} playedId={p.playedId} votesClose={p.votesClose} />;
   else if (p.phase === "awards") focus = <AwardsScreen room={room} phase={p} meId={meId} send={send} isHost={isHost} />;
 
+  // Cantando, la pantalla es toda del micrófono (sin la cabecera de la sala).
+  const onMic = p.phase === "playing" && singing && !(isHost && (!room.open || setup));
   return (
-    <div className="ph" style={{ "--me": me.color, ...themeVars(genre) } as CSSProperties}>
-      <header className="ph-head">
-        <Avatar name={me.name} color={me.color} character={me.character} size={38} />
-        <div className="col grow" style={{ gap: 0, minWidth: 0 }}>
-          <b className="ellipsis" data-testid="me">
-            {me.name}
-            {isHost && (
-              <span className="host-tag">
-                <Icon d={CROWN} size={13} color="var(--gold)" width={2.4} /> Anfitrión
-              </span>
-            )}
-          </b>
-          <span className="muted" style={{ fontSize: 13 }}>
-            Sala {room.code} · {room.players.length} {room.players.length === 1 ? "persona" : "personas"}
-          </span>
-        </div>
-        {turns != null && !singing && (
-          <span className="chip turn-chip" data-testid="turn-chip">
-            {turns === 0 ? "¡Sigues tú!" : `Te toca en ${turns}`}
-          </span>
-        )}
-      </header>
+    <div className={`ph ${onMic ? "ph-mic" : ""}`} style={{ "--me": me.color, ...themeVars(genre) } as CSSProperties}>
+      {!onMic && (
+        <header className="ph-head">
+          <Avatar name={me.name} color={me.color} character={me.character} size={38} />
+          <div className="col grow" style={{ gap: 0, minWidth: 0 }}>
+            <b className="ellipsis" data-testid="me">
+              {me.name}
+              {isHost && (
+                <span className="host-tag">
+                  <Icon d={CROWN} size={13} color="var(--gold)" width={2.4} /> Anfitrión
+                </span>
+              )}
+            </b>
+            <span className="muted" style={{ fontSize: 13 }}>
+              Sala {room.code} · {room.players.length} {room.players.length === 1 ? "persona" : "personas"}
+            </span>
+          </div>
+          {turns != null && !singing && (
+            <span className="chip turn-chip" data-testid="turn-chip">
+              {turns === 0 ? "¡Sigues tú!" : `Te toca en ${turns}`}
+            </span>
+          )}
+        </header>
+      )}
 
       {focus ?? (
         <>

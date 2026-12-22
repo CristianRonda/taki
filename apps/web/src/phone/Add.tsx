@@ -2,6 +2,7 @@
 // por artista, canción o género, y la hoja de «¡Esta ya la tenemos!».
 import type { RoomView, ServerInfo, Song } from "@taki/protocol";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { getJson } from "../lib/api";
 import { togglePreview, usePreview } from "../lib/preview";
 import { THEMES, themeOf } from "../lib/genre";
@@ -14,9 +15,12 @@ type Listed = Song & { plays: number; bestScore: number | null; bestBy: string |
 type GenreCount = { genre: string | null; label: string | null; songs: number };
 type Filter = "all" | "artists" | "songs" | "genres";
 
+/** Canciones por página en el buscador: pocas, para no hacer scroll. */
+const PAGE_SIZE = 8;
+
 export function AddSong({ room, meId, send, info }: { room: RoomView; meId: string; send: Send; info: ServerInfo | null }) {
-  const [url, setUrl] = useState("");
   const [partner, setPartner] = useState<string | null>(null);
+  const [linkOpen, setLinkOpen] = useState(false);
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [artist, setArtist] = useState<string | null>(null);
@@ -24,35 +28,27 @@ export function AddSong({ room, meId, send, info }: { room: RoomView; meId: stri
   const [songs, setSongs] = useState<Listed[]>([]);
   const [genres, setGenres] = useState<GenreCount[]>([]);
   const others = room.players.filter((p) => p.id !== meId && p.connected);
-  const partnerName = others.find((p) => p.id === partner)?.name;
 
-  // De a 30: «Ver más» pide la página siguiente.
+  // De a PAGE_SIZE, con «Anterior / Siguiente» (antes «Ver más» alargaba la lista sin fin).
   const [page, setPage] = useState(1);
   const [more, setMore] = useState(false);
   const listUrl = (p: number) =>
     genre !== undefined
-      ? `/api/library/genre?g=${encodeURIComponent(genre ?? "")}&page=${p}`
-      : `/api/library/search?q=${encodeURIComponent(artist ?? q)}&page=${p}`;
-  useEffect(() => {
-    const t = setTimeout(() => {
-      getJson<{ songs: Listed[]; more: boolean }>(listUrl(1))
-        .then((r) => {
-          setSongs(r.songs);
-          setMore(r.more);
-          setPage(1);
-        })
-        .catch(() => {});
-    }, 200);
-    return () => clearTimeout(t);
-  }, [q, artist, genre]);
-  const loadMore = () =>
-    getJson<{ songs: Listed[]; more: boolean }>(listUrl(page + 1))
+      ? `/api/library/genre?g=${encodeURIComponent(genre ?? "")}&page=${p}&size=${PAGE_SIZE}`
+      : `/api/library/search?q=${encodeURIComponent(artist ?? q)}&page=${p}&size=${PAGE_SIZE}`;
+  const load = (p: number) =>
+    getJson<{ songs: Listed[]; more: boolean }>(listUrl(p))
       .then((r) => {
-        setSongs((s) => [...s, ...r.songs]);
+        setSongs(r.songs);
         setMore(r.more);
-        setPage(page + 1);
+        setPage(p);
       })
       .catch(() => {});
+  useEffect(() => {
+    const t = setTimeout(() => void load(1), 200);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, artist, genre]);
   useEffect(() => {
     if (filter === "genres")
       getJson<{ genres: GenreCount[] }>("/api/library/genres")
@@ -65,78 +61,27 @@ export function AddSong({ room, meId, send, info }: { room: RoomView; meId: stri
     for (const s of songs) m.set(s.artist, (m.get(s.artist) ?? 0) + 1);
     return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
   }, [songs]);
+  const queued = useMemo(() => new Set(room.queue.map((i) => i.song.id)), [room.queue]);
   const total = info?.librarySongs ?? 0;
   const add = (s: Song) => send({ type: "addFromLibrary", songId: s.id, partner: partner ?? undefined });
+  const showSongs = (filter !== "artists" || artist) && (filter !== "genres" || genre !== undefined);
 
   return (
-    <div className="col">
-      <form
-        className="card col"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (url.trim()) {
-            send({ type: "addSong", url: url.trim(), partner: partner ?? undefined });
-            setUrl("");
-          }
-        }}
-      >
-        <label htmlFor="yt">
-          <b>Agrega una canción</b>
-        </label>
+    <div className="col finder">
+      <div className="search-pill" role="search">
+        <svg
+          aria-hidden="true"
+          width="20"
+          height="20"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        >
+          <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4" />
+        </svg>
         <input
-          id="yt"
-          className="field"
-          value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          placeholder="https://youtu.be/…"
-          inputMode="url"
-          name="url"
-          autoComplete="off"
-        />
-        {others.length > 0 && (
-          <div className="col" style={{ gap: 6 }}>
-            <div className="seg" role="group" aria-label="Cómo quieres cantarla">
-              <button type="button" aria-selected={!partner} onClick={() => setPartner(null)}>
-                Solo
-              </button>
-              <button type="button" aria-selected={!!partner} onClick={() => setPartner(partner ?? others[0].id)}>
-                {room.settings.mode === "battle" ? "Batalla" : "Dúo"}
-                {partnerName ? ` con ${partnerName}` : ""}
-              </button>
-            </div>
-            {partner && others.length > 1 && (
-              <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
-                {others.map((p) => (
-                  <button
-                    type="button"
-                    key={p.id}
-                    className="pill"
-                    aria-pressed={partner === p.id}
-                    style={{ "--accent": p.color } as CSSProperties}
-                    onClick={() => setPartner(p.id)}
-                  >
-                    {p.name}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-        <button className="btn btn-primary" disabled={!url.trim()}>
-          Agregar a la cola
-        </button>
-        <span className="muted" style={{ fontSize: 13 }}>
-          En YouTube toca «Compartir» → «Copiar enlace» y pégalo aquí.
-        </span>
-      </form>
-
-      <div className="card col">
-        <b>Ya cantadas en esta compu</b>
-        <span className="muted" style={{ fontSize: 14 }}>
-          {total ? `O busca en las ${total} canciones que ya están listas` : "Aquí aparecen las canciones que ya se bajaron."}
-        </span>
-        <input
-          className="field"
           value={q}
           onChange={(e) => {
             setQ(e.target.value);
@@ -146,128 +91,320 @@ export function AddSong({ room, meId, send, info }: { room: RoomView; meId: stri
           placeholder="Busca por canción o artista"
           name="search"
           aria-label="Buscar canción o artista"
+          enterKeyHint="search"
         />
-        <div className="seg four" role="tablist" aria-label="Filtrar">
-          {(
-            [
-              ["all", "Todo"],
-              ["artists", "Artistas"],
-              ["songs", "Canciones"],
-              ["genres", "Géneros"],
-            ] as [Filter, string][]
-          ).map(([id, l]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={filter === id}
-              onClick={() => {
-                setFilter(id);
-                if (id !== "genres") setGenre(undefined);
-                if (id !== "artists" && id !== "all") setArtist(null);
-              }}
+        {q && (
+          <button type="button" className="clear" aria-label="Borrar búsqueda" onClick={() => setQ("")}>
+            <svg
+              aria-hidden="true"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
             >
-              {l}
-            </button>
-          ))}
-        </div>
-
-        {(filter === "all" || filter === "artists") && artists.length > 0 && !artist && genre === undefined && (
-          <section aria-label="Artistas" className="col" style={{ gap: 6 }}>
-            <span className="eyebrow muted">Artistas</span>
-            <div className="artist-grid">
-              {artists.map(([a, n]) => (
-                <button key={a} type="button" className="artist" onClick={() => setArtist(a)}>
-                  <span className="ini">{a.slice(0, 2).toUpperCase()}</span>
-                  <span className="col" style={{ gap: 0, minWidth: 0, textAlign: "left" }}>
-                    <b className="ellipsis">{a}</b>
-                    <span className="muted" style={{ fontSize: 13 }}>
-                      {n} {n === 1 ? "canción" : "canciones"}
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {filter === "genres" && genre === undefined && (
-          <div className="artist-grid">
-            {genres.map((g) => {
-              const th = themeOf(g.genre);
-              return (
-                <button key={g.genre ?? "none"} type="button" className="artist" onClick={() => setGenre(g.genre)}>
-                  <span className="ini" style={{ background: `var(--genre-${th.token}-1)` }} />
-                  <span className="col" style={{ gap: 0, textAlign: "left" }}>
-                    <b>{g.genre ? th.name : "Sin tema"}</b>
-                    <span className="muted" style={{ fontSize: 13 }}>
-                      {g.songs} {g.songs === 1 ? "canción" : "canciones"}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {(artist || genre !== undefined) && (
-          <button
-            type="button"
-            className="btn btn-sm btn-ghost"
-            style={{ alignSelf: "flex-start" }}
-            onClick={() => {
-              setArtist(null);
-              setGenre(undefined);
-            }}
-          >
-            ← {artist ? `Canciones de ${artist}` : genre ? themeOf(genre).name : "Sin tema"}
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
           </button>
         )}
+      </div>
 
-        {(filter !== "artists" || artist) && (filter !== "genres" || genre !== undefined) && (
-          <ul className="song-list" aria-label="Canciones">
-            {songs.length === 0 && <li className="muted">{q ? "No hay resultados." : "Todavía no hay canciones bajadas."}</li>}
+      <div className="row filter-chips" role="tablist" aria-label="Filtrar">
+        {(
+          [
+            ["all", "Todo"],
+            ["songs", "Canciones"],
+            ["artists", "Artistas"],
+            ["genres", "Géneros"],
+          ] as [Filter, string][]
+        ).map(([id, l]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            className="fchip"
+            aria-selected={filter === id}
+            onClick={() => {
+              setFilter(id);
+              if (id !== "genres") setGenre(undefined);
+              if (id !== "artists" && id !== "all") setArtist(null);
+            }}
+          >
+            {l}
+          </button>
+        ))}
+        {total > 0 && <span className="muted count">{total} canciones</span>}
+      </div>
+
+      {(filter === "all" || filter === "artists") && artists.length > 0 && !artist && genre === undefined && (
+        <section aria-label="Artistas" className="col" style={{ gap: 8 }}>
+          <h2 className="eyebrow muted find-h">Artistas</h2>
+          <div className="artist-strip">
+            {artists.map(([a, n]) => (
+              <button key={a} type="button" className="artist" onClick={() => setArtist(a)}>
+                <span className="ini">{a.slice(0, 2).toUpperCase()}</span>
+                <span className="col" style={{ gap: 0, minWidth: 0, textAlign: "left" }}>
+                  <b className="ellipsis">{a}</b>
+                  <span className="muted" style={{ fontSize: 12 }}>
+                    {n} {n === 1 ? "canción" : "canciones"}
+                  </span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {filter === "genres" && genre === undefined && (
+        <div className="genre-tiles">
+          {genres.map((g) => {
+            const th = themeOf(g.genre);
+            return (
+              <button
+                key={g.genre ?? "none"}
+                type="button"
+                className="genre-tile"
+                style={{ "--t1": `var(--genre-${th.token}-1)`, "--t2": `var(--genre-${th.token}-2)` } as CSSProperties}
+                onClick={() => setGenre(g.genre)}
+              >
+                <span className="kicker">
+                  {g.songs} {g.songs === 1 ? "canción" : "canciones"}
+                </span>
+                <b>{g.genre ? th.name : "Sin tema"}</b>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {(artist || genre !== undefined) && (
+        <button
+          type="button"
+          className="btn btn-sm btn-ghost"
+          style={{ alignSelf: "flex-start" }}
+          onClick={() => {
+            setArtist(null);
+            setGenre(undefined);
+          }}
+        >
+          ← {artist ? `Canciones de ${artist}` : genre ? themeOf(genre).name : "Sin tema"}
+        </button>
+      )}
+
+      {showSongs && (
+        <section className="col" style={{ gap: 8 }} aria-label="Resultados">
+          <div className="row" style={{ alignItems: "center" }}>
+            <h2 className="eyebrow muted find-h grow">Canciones</h2>
+            {others.length > 0 && <SoloDuo room={room} others={others} partner={partner} setPartner={setPartner} compact />}
+          </div>
+          <ul className="song-list glass" aria-label="Canciones">
+            {songs.length === 0 && <li className="muted empty">{q ? "No hay resultados." : "Todavía no hay canciones bajadas."}</li>}
             {songs.map((s) => (
               <li className="row" key={s.id}>
                 <PreviewButton s={s} />
                 <div className="grow" style={{ minWidth: 0 }}>
-                  <div className="ellipsis">
-                    <b>{s.title}</b>
+                  <div className="ellipsis t">
+                    <Hit text={s.title} q={q} />
                   </div>
                   <div className="muted ellipsis" style={{ fontSize: 13 }}>
-                    {s.artist}
-                    {s.genre && ` · ${themeOf(s.genre).name}`}
-                    {" · "}
-                    {s.bestScore && s.bestBy
-                      ? `récord ${fmtPoints(s.bestScore)} (${s.bestBy})`
-                      : s.plays
-                        ? `cantada ${s.plays} ${s.plays === 1 ? "vez" : "veces"}`
-                        : "nunca cantada"}
+                    {s.artist} · {fmtTime(s.durationS)}
+                    {queued.has(s.id)
+                      ? " · en la cola"
+                      : s.bestScore && s.bestBy
+                        ? ` · récord ${fmtPoints(s.bestScore)} (${s.bestBy})`
+                        : s.plays
+                          ? ` · cantada ${s.plays} ${s.plays === 1 ? "vez" : "veces"}`
+                          : ""}
                     {s.syncedLyrics ? "" : " · sin letra sincronizada"}
                   </div>
                 </div>
-                <span className="muted" style={{ fontSize: 13 }}>
-                  {fmtTime(s.durationS)}
-                </span>
-                <button className="btn btn-sm" aria-label="Agregar" onClick={() => add(s)}>
-                  +
+                <button type="button" className="add-round" aria-label={`Agregar ${s.title} a la cola`} onClick={() => add(s)}>
+                  <svg
+                    aria-hidden="true"
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                  >
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
                 </button>
               </li>
             ))}
-            {more && (
-              <li>
-                <button type="button" className="btn btn-ghost btn-sm grow" onClick={loadMore}>
-                  Ver más canciones
-                </button>
-              </li>
-            )}
           </ul>
-        )}
-      </div>
+          {(page > 1 || more) && (
+            <nav className="pager" aria-label="Páginas">
+              <button type="button" className="btn btn-sm" disabled={page <= 1} onClick={() => void load(page - 1)}>
+                ‹ Anterior
+              </button>
+              <span className="muted">Página {page}</span>
+              <button type="button" className="btn btn-sm" disabled={!more} onClick={() => void load(page + 1)}>
+                Siguiente ›
+              </button>
+            </nav>
+          )}
+        </section>
+      )}
       <p className="muted" style={{ fontSize: 13, margin: 0, textAlign: "center" }}>
-        ¿No está la que buscas? Pégala desde YouTube arriba y la preparamos.
+        ¿No está la que buscas? Toca «Pegar link» y la preparamos desde YouTube.
       </p>
+
+      {createPortal(
+        <button type="button" className="fab" onClick={() => setLinkOpen(true)} aria-label="Pegar link de YouTube" data-testid="add-link">
+          <svg
+            aria-hidden="true"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          Pegar link
+        </button>,
+        document.body,
+      )}
+      {linkOpen && (
+        <LinkSheet room={room} others={others} partner={partner} setPartner={setPartner} send={send} onClose={() => setLinkOpen(false)} />
+      )}
     </div>
+  );
+}
+
+/** El título con lo buscado resaltado (sin importar tildes ni mayúsculas). */
+function Hit({ text, q }: { text: string; q: string }) {
+  const norm = (x: string) => x.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const needle = norm(q.trim());
+  const at = needle ? norm(text).indexOf(needle) : -1;
+  if (at < 0) return <b>{text}</b>;
+  return (
+    <b>
+      {text.slice(0, at)}
+      <span className="hit">{text.slice(at, at + needle.length)}</span>
+      {text.slice(at + needle.length)}
+    </b>
+  );
+}
+
+/** Solo o a dúo (o batalla) con quién. */
+function SoloDuo({
+  room,
+  others,
+  partner,
+  setPartner,
+  compact,
+}: {
+  room: RoomView;
+  others: RoomView["players"];
+  partner: string | null;
+  setPartner: (p: string | null) => void;
+  compact?: boolean;
+}) {
+  const partnerName = others.find((p) => p.id === partner)?.name;
+  return (
+    <div className="col" style={{ gap: 6 }}>
+      <div className={`seg ${compact ? "seg-sm" : ""}`} role="group" aria-label="Cómo quieres cantarla">
+        <button type="button" aria-selected={!partner} onClick={() => setPartner(null)}>
+          Solo
+        </button>
+        <button type="button" aria-selected={!!partner} onClick={() => setPartner(partner ?? others[0].id)}>
+          {room.settings.mode === "battle" ? "Batalla" : "Dúo"}
+          {partnerName && !compact ? ` con ${partnerName}` : ""}
+        </button>
+      </div>
+      {partner && others.length > 1 && (
+        <div className="row" style={{ flexWrap: "wrap", gap: 6 }}>
+          {others.map((p) => (
+            <button
+              type="button"
+              key={p.id}
+              className="pill"
+              aria-pressed={partner === p.id}
+              style={{ "--accent": p.color } as CSSProperties}
+              onClick={() => setPartner(p.id)}
+            >
+              {p.name}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** La hoja del botón flotante: pegar el link de YouTube (el formulario de siempre). */
+function LinkSheet({
+  room,
+  others,
+  partner,
+  setPartner,
+  send,
+  onClose,
+}: {
+  room: RoomView;
+  others: RoomView["players"];
+  partner: string | null;
+  setPartner: (p: string | null) => void;
+  send: Send;
+  onClose: () => void;
+}) {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return createPortal(
+    <div className="sheet-bg" onClick={onClose}>
+      <form
+        className="sheet"
+        role="dialog"
+        aria-label="Agrega una canción"
+        onClick={(e) => e.stopPropagation()}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!url.trim()) return;
+          send({ type: "addSong", url: url.trim(), partner: partner ?? undefined });
+          onClose();
+        }}
+      >
+        <div className="row" style={{ alignItems: "center" }}>
+          <label htmlFor="yt" className="grow">
+            <b style={{ fontSize: 20 }}>Agrega una canción</b>
+          </label>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Cerrar">
+            ✕
+          </button>
+        </div>
+        <input
+          id="yt"
+          className="field"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder="https://youtu.be/…"
+          inputMode="url"
+          name="url"
+          autoComplete="off"
+          autoFocus
+        />
+        {others.length > 0 && <SoloDuo room={room} others={others} partner={partner} setPartner={setPartner} />}
+        <button className="btn btn-primary" disabled={!url.trim()}>
+          Agregar a la cola
+        </button>
+        <span className="muted" style={{ fontSize: 13 }}>
+          En YouTube toca «Compartir» → «Copiar enlace» y pégalo aquí.
+        </span>
+      </form>
+    </div>,
+    document.body,
   );
 }
 
@@ -373,24 +510,32 @@ export function DuplicateSheet({
   );
 }
 
-/** Botón del color del género: escucha 15 s de la canción (y se vuelve a tocar para parar). */
+/** La portada de la canción (o el degradado de su ritmo si no tiene): tocarla
+ *  suena 15 s, y se vuelve a tocar para parar. */
 function PreviewButton({ s }: { s: Song }) {
   const p = usePreview(s.id);
   const on = p.id === s.id;
-  const C = 2 * Math.PI * 16;
+  const t = themeOf(s.genre).token;
+  const art = {
+    "--g": `var(--genre-${t}-1)`,
+    background: `linear-gradient(135deg, var(--genre-${t}-1), var(--genre-${t}-2) 55%, var(--genre-${t}-bg))`,
+  } as CSSProperties;
   return (
     <button
       type="button"
-      className={`preview-btn ${on ? "on" : ""}`}
-      style={{ "--g": `var(--genre-${themeOf(s.genre).token}-1)` } as CSSProperties}
+      className={`preview-art ${on ? "on" : ""}`}
+      style={art}
       onClick={() => togglePreview(s.id, s.durationS)}
       aria-label={on ? `Parar la muestra de ${s.title}` : `Escuchar 15 segundos de ${s.title}`}
       aria-pressed={on}
     >
-      <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
-        <circle cx="18" cy="18" r="16" className="ring" strokeDasharray={C} strokeDashoffset={C * (1 - (on ? p.progress : 0))} />
-        {on ? <rect x="13" y="13" width="10" height="10" rx="2" /> : <path d="M14.5 11.5v13l10.5-6.5z" />}
-      </svg>
+      {s.cover && <img src={s.cover} alt="" loading="lazy" onError={(e) => (e.currentTarget.style.display = "none")} />}
+      <span className="play" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+          {on ? <rect x="6" y="6" width="12" height="12" rx="2" /> : <path d="M8 5v14l11-7z" />}
+        </svg>
+      </span>
+      {on && <span className="prog" aria-hidden="true" style={{ width: `${p.progress * 100}%` }} />}
     </button>
   );
 }

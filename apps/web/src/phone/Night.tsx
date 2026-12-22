@@ -271,89 +271,105 @@ export function MicScreen({ t, room, item, meId, paused }: { t: Taki; room: Room
   const colorOfIdx = (i: number) => room.players.find((p) => p.id === item.singers[i])?.color;
   const partColor = mineNow ? "var(--me)" : (colorOfIdx(who[0] ?? 0) ?? "var(--ink-soft)");
   const hint = live && Date.now() - live.at < 1500 ? live.hint : "silent";
+  const [fixLyrics, setFixLyrics] = useState(false);
+  // Volumen en barras (diseño v2): se encienden de izquierda a derecha.
+  const bars = 16;
+  const lit = Math.round(Math.min(1, mic.level) * bars);
+  const volLabel = mic.level < 0.08 ? "Muy bajo" : mic.level > 0.85 ? "Muy alto" : "Bien";
   return (
     <div className="col mic" data-testid="mic">
-      <header className="row mic-top">
-        <div className="col grow" style={{ gap: 0 }}>
-          <span className="muted" style={{ fontSize: 13 }}>
-            Estás cantando · {item.song.title}
-            {myRole ? ` · tu voz: ${myRole}` : ""}
-            {paused ? " · en pausa" : ""}
-          </span>
-          {scoring && (
-            <b className="big-num" style={{ color: "var(--me)" }} data-testid="my-voice">
-              {live ? fmtPoints(live.points) : "0"}
-            </b>
-          )}
-        </div>
-        {scoring && live && live.combo > 1 && (
-          <span className="combo">
-            ×{live.combo}
-            <small>combo</small>
-          </span>
-        )}
+      <header className="mic-bar">
+        <span className="live-pill">
+          <i aria-hidden="true" />
+          {paused ? "En pausa" : "Estás cantando"}
+        </span>
+        <span className="muted ellipsis" style={{ fontSize: 14 }}>
+          {item.song.title} · {fmtClock(ms)}
+        </span>
       </header>
+      {myRole && (
+        <span className="muted" style={{ fontSize: 13, textAlign: "center" }}>
+          Tu voz: {myRole}
+        </span>
+      )}
 
-      {scoring && mic.state === "on" && (
-        <div className={`mic-orb ${hearing ? "on" : ""}`} aria-live="polite">
-          <span className="ring2" aria-hidden="true" />
-          <span className="ring" aria-hidden="true" />
-          <span className="core">
-            <svg
-              width="34"
-              height="34"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="9" y="2" width="6" height="12" rx="3" />
-              <path d="M5 10a7 7 0 0 0 14 0M12 17v5" />
-            </svg>
-            <small>{hearing ? "Te escucho" : "Canta…"}</small>
-          </span>
-          {hint !== "silent" && (
-            <span className={`mic-hint ${hint}`}>
-              {hint === "up" && "↑ "}
-              {hint === "down" && "↓ "}
-              {HINTS[hint]}
-              {live && live.gained > 0 && ` +${live.gained}`}
+      {scoring && (
+        <div className="mic-score">
+          <b className="big-num" data-testid="my-voice">
+            {live ? fmtPoints(live.points) : "0"}
+          </b>
+          {live && live.combo > 1 && (
+            <span className="combo">
+              <span className="x">×{live.combo}</span>
+              <small>combo</small>
             </span>
           )}
         </div>
       )}
 
       {scoring && mic.state === "on" && (
-        <section className="mic-guide" aria-label="Tu guía de tono">
-          {track && (
-            <PitchLane
-              track={track}
-              t={ms}
-              lines={lines}
-              singers={meList}
-              whoAt={(i) => (whoSings(item, parts, i).includes(myIdx) ? [0] : [])}
-              sung={sung.current}
-              colorOf={(w) => (w.length ? (me?.color ?? "") : (colorOfIdx(who.find((i) => i !== myIdx) ?? 0) ?? ""))}
-              win={4000}
-              className="mic-lane"
-            />
-          )}
-          <div className="row" style={{ gap: 10 }}>
-            <span className="muted" style={{ fontSize: 13, width: 64 }}>
-              Volumen
-            </span>
-            <div className="bar grow mic-vol">
-              <i style={{ width: `${mic.level * 100}%` }} />
-              <span className="ideal" title="Nivel ideal" />
-            </div>
-            <span className="muted" style={{ fontSize: 13 }}>
-              {mic.level < 0.08 ? "Muy bajo" : mic.level > 0.85 ? "Muy alto" : "Bien"}
+        <>
+          <div className={`mic-orb ${hearing ? "on" : ""}`}>
+            <span className="ring2" aria-hidden="true" />
+            <span className="ring" aria-hidden="true" />
+            <span className="core">
+              <svg
+                width="42"
+                height="42"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="9" y="2" width="6" height="12" rx="3" />
+                <path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8" />
+              </svg>
             </span>
           </div>
-        </section>
+          <div className="mic-status" aria-live="polite">
+            {hearing ? "Te escucho" : "Canta…"}
+          </div>
+
+          <section className="mic-guide glass" aria-label="Tu guía de tono">
+            <div className="grow" style={{ minWidth: 0 }}>
+              {track && (
+                <PitchLane
+                  track={track}
+                  t={ms}
+                  lines={lines}
+                  singers={meList}
+                  whoAt={(i) => (whoSings(item, parts, i).includes(myIdx) ? [0] : [])}
+                  sung={sung.current}
+                  colorOf={(w) => (w.length ? (me?.color ?? "") : (colorOfIdx(who.find((i) => i !== myIdx) ?? 0) ?? ""))}
+                  win={4000}
+                  className="mic-lane"
+                />
+              )}
+            </div>
+            <div className={`mic-hint ${hint}`} aria-live="polite">
+              <HintIcon hint={hint} />
+              <span>
+                {hint === "silent" ? "Tu tono" : HINTS[hint]}
+                {hint !== "silent" && live && live.gained > 0 && ` +${live.gained}`}
+              </span>
+            </div>
+          </section>
+
+          <section className="mic-volume glass" aria-label="Volumen">
+            <span className="muted" style={{ fontSize: 13, width: 62 }}>
+              Volumen
+            </span>
+            <div className="vol-bars grow" aria-hidden="true">
+              {Array.from({ length: bars }, (_, k) => (
+                <i key={k} className={k < lit ? "on" : ""} style={{ height: `${6 + Math.sin((k / (bars - 1)) * Math.PI) * 20}px` }} />
+              ))}
+            </div>
+            <b className={`vol-label ${volLabel === "Bien" ? "ok" : ""}`}>{volLabel}</b>
+          </section>
+        </>
       )}
       {scoring && mic.state === "asking" && <div className="card muted">Dale permiso al micrófono para que cuente tu voz…</div>}
       {scoring && mic.state === "denied" && (
@@ -380,7 +396,7 @@ export function MicScreen({ t, room, item, meId, paused }: { t: Taki; room: Room
           )}
         </div>
       )}
-      <section className={`mic-lyrics ${mineNow ? "mine" : ""}`} aria-label="Letra">
+      <section className={`mic-lyrics glass ${mineNow ? "mine" : ""}`} aria-label="Letra">
         <p className="now" data-testid="mic-lyric" style={{ "--lc": partColor } as CSSProperties}>
           {idx < 0 ? (
             "♪ ♪ ♪"
@@ -397,24 +413,104 @@ export function MicScreen({ t, room, item, meId, paused }: { t: Taki; room: Room
           </span>
         )}
       </section>
-      <div className="row">
-        <button className="btn grow" onClick={() => send({ type: "setGuide", level: nextGuide })}>
-          Voz guía: {guideLabel}
-        </button>
-        <button className="btn grow" onClick={() => send({ type: paused ? "resume" : "pause" })}>
-          {paused ? "Seguir" : "Pausar"}
-        </button>
+
+      <div className="grow" />
+      <div className="mic-controls">
+        <div className="row">
+          <button className="btn grow pill-btn" onClick={() => send({ type: "setGuide", level: nextGuide })}>
+            <svg
+              aria-hidden="true"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7" />
+            </svg>
+            {room.guide === "off" ? "Sin voz guía" : `Voz guía: ${guideLabel}`}
+          </button>
+          <button className="btn grow pill-btn" onClick={() => send({ type: paused ? "resume" : "pause" })}>
+            {paused ? (
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M7 4v16l13-8z" />
+              </svg>
+            ) : (
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M6 4h4v16H6zM14 4h4v16h-4z" />
+              </svg>
+            )}
+            {paused ? "Seguir" : "Pausar"}
+          </button>
+        </div>
+        <div className="row mic-more">
+          <button
+            className="btn btn-ghost btn-sm grow"
+            aria-label="Empezar de nuevo"
+            onClick={() => confirm("¿Empezar la canción de nuevo?") && send({ type: "restart" })}
+          >
+            De nuevo
+          </button>
+          <button className="btn btn-ghost btn-sm grow" onClick={() => setFixLyrics(true)}>
+            Ajustar letra
+          </button>
+          <button
+            className="btn btn-ghost btn-sm grow skip"
+            aria-label="Saltar mi canción"
+            onClick={() => confirm("¿Saltar esta canción?") && send({ type: "skip" })}
+          >
+            Saltar
+          </button>
+        </div>
       </div>
-      <LyricsNudge t={t} songId={item.song.id} />
-      <div className="row">
-        <button className="btn btn-ghost btn-sm grow" onClick={() => confirm("¿Empezar la canción de nuevo?") && send({ type: "restart" })}>
-          Empezar de nuevo
-        </button>
-        <button className="btn btn-ghost btn-sm grow" onClick={() => confirm("¿Saltar esta canción?") && send({ type: "skip" })}>
-          Saltar mi canción
-        </button>
-      </div>
+      {fixLyrics && (
+        <div className="sheet-bg" onClick={() => setFixLyrics(false)}>
+          <section className="sheet" role="dialog" aria-label="Ajustar la letra" onClick={(e) => e.stopPropagation()}>
+            <b style={{ fontSize: 20 }}>Ajustar la letra</b>
+            <LyricsNudge t={t} songId={item.song.id} />
+            <button className="btn" onClick={() => setFixLyrics(false)}>
+              Listo
+            </button>
+          </section>
+        </div>
+      )}
     </div>
+  );
+}
+
+/** «1:12» desde milisegundos. */
+const fmtClock = (ms: number) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+/** La flecha (o el visto) de la guía de tono. */
+function HintIcon({ hint }: { hint: string }) {
+  const d =
+    hint === "up"
+      ? "M12 19V5M6 11l6-6 6 6"
+      : hint === "down"
+        ? "M12 5v14M6 13l6 6 6-6"
+        : hint === "good" || hint === "perfect"
+          ? "M5 12l5 5 9-10"
+          : "M3 12h3l3-7 4 14 3-7h5";
+  return (
+    <svg
+      aria-hidden="true"
+      width="26"
+      height="26"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.4"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={d} />
+    </svg>
   );
 }
 

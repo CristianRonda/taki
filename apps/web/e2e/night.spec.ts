@@ -52,9 +52,11 @@ test("una noche de karaoke de punta a punta", async ({ page: tv, browser, baseUR
   await shot(diego, "ph-02-add");
 
   // 3. Ana agrega una canción; Diego pega el mismo link y se une a dúo
+  await ana.getByTestId("add-link").click();
   await ana.getByPlaceholder("https://youtu.be/…").fill("https://youtu.be/dQw4w9WgXcQ");
   await ana.getByRole("button", { name: "Agregar a la cola" }).click();
   await expect(ana.getByTestId("phone-queue")).toBeVisible();
+  await diego.getByTestId("add-link").click();
   await diego.getByPlaceholder("https://youtu.be/…").fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   await diego.getByRole("button", { name: "Agregar a la cola" }).click();
   await expect(diego.getByRole("dialog")).toContainText("¡Esta ya la tenemos!");
@@ -85,13 +87,16 @@ test("una noche de karaoke de punta a punta", async ({ page: tv, browser, baseUR
   await ana.waitForTimeout(1500);
   await ana.screenshot({ path: "test-results/phone-mic.png", fullPage: true });
   await shot(ana, "ph-06-mic");
+  await ana.getByRole("button", { name: "Ajustar letra" }).click();
   await ana.getByRole("button", { name: "La letra va tarde" }).click();
+  await ana.getByRole("button", { name: "Listo" }).click();
   await expect(tv.getByText(/Letra corrida/)).toBeVisible();
 
   // 5. Majo reacciona: fuego (estrellitas) y luego buh (nube con lluvia)
   const majo = await phone(browser, baseURL!);
   await join(majo, "/join", "Majo");
   // Majo pide una canción: la TV muestra quién canta después (y luego la quita)
+  await majo.getByTestId("add-link").click();
   await majo.getByPlaceholder("https://youtu.be/…").fill("https://youtu.be/9bZkp7q19f0");
   await majo.getByRole("button", { name: "Agregar a la cola" }).click();
   await expect(tv.getByTestId("tv-up-next")).toContainText("Majo", { timeout: 10_000 });

@@ -457,13 +457,265 @@
   font-size: 13px;
   background: color-mix(in srgb, var(--brand-3) 25%, transparent);
 }
+/* Buscador (diseño v2 «Buscar»): solo la barra, chips de filtro y una lista
+   compacta en vidrio, de a 8 por página. Agregar por link va en el botón flotante. */
+.finder {
+  gap: 14px;
+}
+.search-pill {
+  height: 54px;
+  border-radius: var(--radius-pill);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px 0 18px;
+  color: var(--ink-soft);
+  background: var(--glass-sheen), var(--glass-tint);
+  border: 1px solid var(--line);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+.search-pill:focus-within {
+  border-color: color-mix(in srgb, var(--brand-2) 70%, transparent);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--brand-2) 25%, transparent),
+    var(--glass-shadow);
+}
+.search-pill input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font: 600 17px var(--font-sans);
+}
+.search-pill input::placeholder {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+.search-pill .clear {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  border: 0;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.filter-chips {
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.filter-chips .count {
+  margin-left: auto;
+  font-size: 13px;
+}
+.fchip {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  font: 600 14px var(--font-sans);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 var(--glass-hi);
+}
+.fchip[aria-selected="true"] {
+  background: var(--ink);
+  color: var(--surface-0);
+  font-weight: 700;
+  border-color: transparent;
+}
+.ph .find-h {
+  margin: 4px 4px 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+/* Con el botón flotante en pantalla, los avisos salen encima de él. */
+body:has(.fab) .toast {
+  bottom: calc(92px + env(safe-area-inset-bottom));
+}
+.seg.seg-sm button {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.artist-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 calc(-1 * var(--space-4));
+  padding: 0 var(--space-4) 2px;
+}
+.artist-strip .artist {
+  flex: none;
+  max-width: 200px;
+}
+.genre-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.genre-tile {
+  position: relative;
+  height: 96px;
+  border: 0;
+  border-radius: 20px;
+  overflow: hidden;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  text-align: left;
+  color: var(--ink);
+  background:
+    radial-gradient(circle at 88% 20%, color-mix(in srgb, var(--t2) 80%, transparent), transparent 55%),
+    linear-gradient(135deg, var(--t1), color-mix(in srgb, var(--t1) 35%, var(--surface-0)));
+  box-shadow: inset 0 1px 0 var(--glass-hi);
+}
+.genre-tile .kicker {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+.genre-tile b {
+  font-size: 20px;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-shadow: 0 1px 10px color-mix(in srgb, var(--surface-0) 50%, transparent);
+}
 .song-list {
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 6px;
   display: flex;
   flex-direction: column;
+  gap: 2px;
+  border-radius: 24px;
+}
+.song-list > li {
+  min-height: 60px;
+  gap: 12px;
+  padding: 0 6px 0 8px;
+  border-radius: 18px;
+  align-items: center;
+}
+.song-list > li.empty {
+  padding: 14px;
+}
+.song-list .t {
+  font-size: 15px;
+}
+.song-list .hit {
+  color: var(--brand);
+}
+.add-round {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+  border: 0;
+  display: grid;
+  place-items: center;
+  color: var(--on-brand);
+  background: var(--brand);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--brand) 45%, transparent);
+  cursor: pointer;
+}
+.add-round:active {
+  transform: scale(0.94);
+}
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
+  font-size: 13px;
+}
+/* La portada (o el degradado del ritmo) es el botón de escuchar 15 s. */
+.preview-art {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.preview-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.preview-art .play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--surface-0) 55%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.preview-art.on {
+  box-shadow:
+    inset 0 0 0 2px var(--g),
+    0 0 16px color-mix(in srgb, var(--g) 55%, transparent);
+}
+.preview-art .prog {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  background: var(--ink);
+}
+/* Botón flotante: pegar un link de YouTube (abre la hoja de siempre). */
+.fab {
+  position: fixed;
+  right: max(16px, calc(50vw - 260px + 16px));
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  z-index: 35;
+  height: 56px;
+  padding: 0 20px 0 16px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 700 16px var(--font-sans);
+  color: var(--on-brand);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--brand) 82%, var(--ink)), var(--brand) 55%);
+  box-shadow:
+    var(--glow-brand),
+    0 12px 30px color-mix(in srgb, var(--surface-0) 60%, transparent),
+    inset 0 1px 0 var(--glass-hi);
+  cursor: pointer;
+}
+.fab:active {
+  transform: scale(0.97);
 }
 .g-dot {
   width: 10px;
@@ -471,41 +723,6 @@
   border-radius: 50%;
   flex: none;
 }
-/* Escuchar 15 s: del color del género; el anillo avanza mientras suena. */
-.preview-btn {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--g) 22%, transparent);
-  color: var(--g);
-  cursor: pointer;
-}
-.preview-btn svg {
-  fill: currentColor;
-}
-.preview-btn .ring {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  transform: rotate(-90deg);
-  transform-origin: 50% 50%;
-  opacity: 0;
-  transition: stroke-dashoffset 0.1s linear;
-}
-.preview-btn.on {
-  background: color-mix(in srgb, var(--g) 30%, transparent);
-  box-shadow: 0 0 16px color-mix(in srgb, var(--g) 55%, transparent);
-}
-.preview-btn.on .ring {
-  opacity: 1;
-}
-
 /* duplicado */
 .dup-pair {
   display: grid;
@@ -627,76 +844,80 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* micrófono */
+/* micrófono (diseño v2 «Micrófono»): todo en una pantalla, sin scroll, con los
+   controles siempre abajo. */
+.ph.ph-mic {
+  min-height: 100dvh;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
 .mic {
-  gap: 14px;
+  gap: 12px;
+  flex: 1;
+}
+.mic-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 40px;
+}
+.live-pill {
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px 0 var(--glass-hi);
+}
+.live-pill i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--me);
+  box-shadow: 0 0 10px var(--me);
 }
 .mic-score {
   display: flex;
   align-items: flex-end;
-  gap: 14px;
+  justify-content: center;
+  gap: 12px;
 }
 .mic-score .big-num {
-  font-size: 64px;
+  font-size: 60px;
+  line-height: 1;
+  letter-spacing: -0.03em;
 }
 .combo {
-  font: 700 28px var(--font-display);
-  color: var(--gold);
   display: flex;
   flex-direction: column;
-  line-height: 1;
+  align-items: center;
+  gap: 3px;
+  padding-bottom: 6px;
 }
-.combo small {
-  font: 600 12px var(--font-sans);
-  color: var(--ink-muted);
-}
-.mic-hint {
-  align-self: flex-start;
-  border-radius: 999px;
-  padding: 6px 14px;
-  font-weight: 700;
-  background: var(--surface-2);
-}
-.mic-hint.up,
-.mic-hint.down {
+.combo .x {
+  height: 30px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
   background: var(--lime);
   color: var(--on-brand);
+  font: 800 15px var(--font-sans);
 }
-.mic-hint.good {
-  background: var(--brand-2);
-  color: var(--on-brand);
+.combo small {
+  font: 600 11px var(--font-sans);
+  color: var(--ink-soft);
 }
-.mic-hint.perfect {
-  background: var(--gold);
-  color: var(--on-brand);
-}
-.mic-lyrics {
-  padding: 18px;
-  border-radius: var(--radius-lg);
-  background: var(--surface-1);
-  border: 1px solid var(--line);
-}
-.mic-lyrics.mine {
-  border-color: var(--me);
-}
-.mic-lyrics .now {
-  margin: 0;
-  font: 700 24px/1.25 var(--font-display);
-}
-/* La letra se pinta al ritmo, palabra por palabra (mismo barrido que la TV). */
-.mic-lyrics .now .w {
-  background: linear-gradient(90deg, var(--lc) var(--p), var(--ink) var(--p));
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-}
-.mic-top {
-  align-items: flex-end;
-}
-/* «Te escucho»: el micrófono late cuando te oye. */
+/* «Te escucho»: el micrófono de vidrio late cuando te oye. */
 .mic-orb {
   position: relative;
-  height: 170px;
+  height: 196px;
   display: grid;
   place-items: center;
 }
@@ -704,59 +925,61 @@
 .mic-orb .ring2 {
   position: absolute;
   border-radius: 50%;
-  opacity: 0.35;
+  border: 1px solid var(--line);
 }
 .mic-orb .ring2 {
-  width: 168px;
-  height: 168px;
-  background: radial-gradient(circle, color-mix(in srgb, var(--me) 35%, transparent), transparent 70%);
+  width: 196px;
+  height: 196px;
+  background: color-mix(in srgb, var(--me) 6%, transparent);
 }
 .mic-orb .ring {
-  width: 132px;
-  height: 132px;
-  border: 3px solid color-mix(in srgb, var(--me) 60%, transparent);
+  width: 156px;
+  height: 156px;
+  background: color-mix(in srgb, var(--me) 12%, transparent);
 }
 .mic-orb.on .ring {
   animation: mic-beat 0.9s ease-in-out infinite alternate;
-  opacity: 1;
 }
 .mic-orb.on .ring2 {
   animation: mic-beat 1.3s ease-in-out infinite alternate-reverse;
-  opacity: 1;
 }
 .mic-orb .core {
   position: relative;
-  width: 104px;
-  height: 104px;
+  width: 118px;
+  height: 118px;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--me) 35%, var(--surface-2));
-  color: var(--on-brand);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  transition: background 0.3s;
+  display: grid;
+  place-items: center;
+  color: var(--ink);
+  background: var(--glass-sheen), var(--glass-tint);
+  border: 1px solid var(--line);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow:
+    inset 0 1px 0 var(--glass-hi),
+    0 0 30px color-mix(in srgb, var(--me) 30%, transparent);
+  transition: box-shadow 0.3s;
 }
 .mic-orb.on .core {
-  background: var(--me);
-  box-shadow: 0 0 40px color-mix(in srgb, var(--me) 70%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--glass-hi),
+    0 0 50px color-mix(in srgb, var(--me) 60%, transparent);
 }
-.mic-orb .core small {
-  font-size: 12px;
-  font-weight: 700;
-}
-.mic-orb .mic-hint {
-  position: absolute;
-  top: 6px;
-  right: 0;
+.mic-status {
+  margin-top: -6px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-soft);
 }
 @keyframes mic-beat {
   from {
-    transform: scale(0.92);
+    transform: scale(0.94);
+    opacity: 0.6;
   }
   to {
-    transform: scale(1.08);
+    transform: scale(1.06);
+    opacity: 1;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -767,38 +990,115 @@
 }
 .mic-guide {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  align-items: center;
+  gap: 12px;
   padding: 12px 14px;
-  border-radius: var(--radius-lg);
-  background: var(--surface-1);
-  border: 1px solid var(--line);
+  border-radius: 24px;
 }
 .mic-lane {
   display: block;
   width: 100%;
-  height: 80px;
+  height: 64px;
 }
-.mic-vol {
-  position: relative;
-  height: 10px;
-  overflow: visible;
+.mic-hint {
+  width: 74px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.2;
+  text-align: center;
+  color: var(--ink-muted);
 }
-.mic-vol > i {
-  border-radius: 99px;
-  background: linear-gradient(90deg, var(--lime), var(--gold));
+.mic-hint.up,
+.mic-hint.down {
+  color: var(--brand-2);
 }
-.mic-vol .ideal {
-  position: absolute;
-  left: 60%;
-  top: -4px;
-  width: 2px;
-  height: 18px;
-  background: var(--ink);
+.mic-hint.good {
+  color: var(--lime);
+}
+.mic-hint.perfect {
+  color: var(--gold);
+}
+.mic-volume {
+  height: 54px;
+  padding: 0 16px;
+  border-radius: 20px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.vol-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 26px;
+}
+.vol-bars i {
+  flex: 1;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
+  transition: background 0.08s;
+}
+.vol-bars i.on {
+  background: var(--lime);
+}
+.vol-label {
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.vol-label.ok {
+  color: var(--lime);
+}
+.mic-lyrics {
+  padding: 16px 18px;
+  border-radius: 24px;
+}
+.mic-lyrics.mine {
+  border-color: color-mix(in srgb, var(--me) 70%, transparent);
+}
+.mic-lyrics .now {
+  margin: 0;
+  font: 750 21px/1.25 var(--font-sans);
+  letter-spacing: -0.02em;
+}
+/* La letra se pinta al ritmo, palabra por palabra (mismo barrido que la TV). */
+.mic-lyrics .now .w {
+  background: linear-gradient(90deg, var(--lc) var(--p), var(--ink) var(--p));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 .mic-lyrics .next {
   margin: 6px 0 0;
   color: var(--ink-muted);
+}
+.mic-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pill-btn {
+  height: 52px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.mic-more .btn,
+.pill-btn {
+  white-space: nowrap;
+}
+.mic-more .btn {
+  font-size: 14px;
+  padding: 0 8px;
+}
+.mic-more .skip {
+  color: var(--coral);
 }
 
 /* premios */

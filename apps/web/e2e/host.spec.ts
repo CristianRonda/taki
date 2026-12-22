@@ -22,6 +22,7 @@ const rowOf = (p: Page, singer: string) => p.locator(".q-item", { hasText: singe
 
 async function addLink(p: Page, url: string) {
   await p.getByRole("tab", { name: "Agregar" }).click();
+  await p.getByTestId("add-link").click();
   await p.getByPlaceholder("https://youtu.be/…").fill(url);
   await p.getByRole("button", { name: "Agregar a la cola" }).click();
 }
@@ -65,11 +66,17 @@ test("el anfitrión maneja la cola, la biblioteca y el control", async ({ page: 
   await leo.getByRole("tab", { name: /Cola/ }).click();
   await rowOf(leo, "Tú").getByRole("button", { name: "Quitar" }).click();
   await expect(rowOf(sofi, "Leo")).toHaveCount(0);
-  // …y la vuelve a agregar desde «Ya cantadas en esta compu»
+  // …y la vuelve a agregar desde el buscador
   await leo.getByRole("tab", { name: "Agregar" }).click();
   // Cambiar de muestra: al tocar otra canción, la anterior se calla y la nueva suena al toque
   const songs = leo.locator(".song-list li", { has: leo.getByRole("button", { name: /15 segundos|Parar la muestra/ }) });
   await expect.poll(() => songs.count(), { timeout: 30_000 }).toBeGreaterThan(1);
+  await leo.screenshot({ path: "test-results/gallery/ph-02b-search.png" });
+  await leo.getByTestId("add-link").click();
+  await expect(leo.getByRole("dialog", { name: "Agrega una canción" })).toBeVisible();
+  await leo.screenshot({ path: "test-results/gallery/ph-02c-link-sheet.png" });
+  await leo.keyboard.press("Escape");
+  await expect(leo.getByRole("dialog")).toHaveCount(0);
   await songs
     .nth(0)
     .getByRole("button", { name: /Escuchar 15 segundos/ })

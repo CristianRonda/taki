@@ -23,6 +23,7 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await phone.getByRole("button", { name: "Entrar" }).click();
   await phone.getByTestId("open-for-all").click();
   await phone.getByRole("tab", { name: "Agregar" }).click();
+  await phone.getByTestId("add-link").click();
   await phone.getByPlaceholder("https://youtu.be/…").fill("https://youtu.be/AdminSong01");
   await phone.getByRole("button", { name: "Agregar a la cola" }).click();
   await expect(page.getByTestId("queue")).toContainText("Lista", { timeout: 15_000 });
