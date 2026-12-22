@@ -6,7 +6,7 @@
 // duplicar, deshacer y rehacer, sincronizar con el audio o elegir otra letra.
 // Al guardar queda como «hecha a mano» y Taki ya no la toca sola.
 import type { LyricLine } from "@taki/protocol";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getJson } from "../lib/api";
 import { log } from "../lib/logger";
@@ -16,6 +16,7 @@ import { useHistory } from "./history";
 import { VerticalWave } from "./VerticalWave";
 import { PickLyricsDialog } from "./LyricsTools";
 import { Waveform } from "./Waveform";
+import { nextStep } from "./wavePeaks";
 
 /** 83400 → «1:23.4» */
 export function fmtLineTime(ms: number): string {
@@ -39,6 +40,9 @@ const snapshot = (rows: Row[]) => JSON.stringify([...rows].sort((a, b) => a.tMs 
 
 /** Píxeles por segundo de la línea de tiempo vertical. */
 const SCALES = [12, 24, 40, 64, 100];
+/** Hasta dónde llega el gesto de zoom (los botones van por SCALES). */
+const MIN_PX_S = 6;
+const MAX_PX_S = 240;
 /** La columna de la izquierda: los minutos, la onda vertical y las guías hasta cada línea. */
 const LABEL_W = 44;
 const WAVE_W = 120;
@@ -66,7 +70,7 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
   const [focus, setFocus] = useState<number | null>(null);
   /** Mover también las siguientes (además de las elegidas). */
   const [following, setFollowing] = useState(false);
-  const [scale, setScale] = useState(2);
+  const [pxPerS, setPxPerS] = useState(SCALES[2]);
   const [saving, setSaving] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
@@ -77,7 +81,35 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
   const audio = useRef<HTMLAudioElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
 
-  const pxPerMs = SCALES[scale] / 1000;
+  const pxPerMs = pxPerS / 1000;
+
+  // Pellizcar (o Ctrl/⌘ + rueda) sobre la línea de tiempo: acerca o aleja y el
+  // instante bajo el mouse se queda en su lugar.
+  const anchor = useRef<{ ms: number; y: number } | null>(null);
+  const pxRef2 = useRef(pxPerS);
+  pxRef2.current = pxPerS;
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      const y = e.clientY - el.getBoundingClientRect().top;
+      const px = pxRef2.current;
+      anchor.current = { ms: ((el.scrollTop + y - PAD) / px) * 1000, y };
+      setPxPerS(Math.max(MIN_PX_S, Math.min(MAX_PX_S, px * Math.exp(-e.deltaY * 0.01))));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+    // El scroll aparece cuando ya hay letra.
+  }, [rows != null]);
+  useLayoutEffect(() => {
+    const a = anchor.current;
+    const el = scroller.current;
+    if (!a || !el) return;
+    anchor.current = null;
+    el.scrollTop = PAD + a.ms * pxPerMs - a.y;
+  }, [pxPerMs]);
 
   const load = useCallback(
     (asStep: boolean) =>
@@ -185,6 +217,18 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
     },
     selectAll: () => rows && setSel(new Set(rows.map((r) => r.key))),
     play: playFrom,
+    /** Una línea nueva, vacía, justo en `tMs` (el «+» de la onda vertical). */
+    addAt: (tMs: number) => {
+      if (!rows) return;
+      const t = Math.max(0, Math.round(tMs / 10) * 10);
+      const i = rows.findIndex((r) => r.tMs > t);
+      const at = i < 0 ? rows.length : i;
+      const row = { key: nextKey++, tMs: t, text: "" };
+      hist.commit([...rows.slice(0, at), row, ...rows.slice(at)]);
+      setSel(new Set([row.key]));
+      setFocus(row.key);
+      requestAnimationFrame(() => scroller.current?.querySelector<HTMLInputElement>(`[data-key="${row.key}"] .line-text`)?.focus());
+    },
     addAfter: (key: number | null) => {
       if (!rows) return;
       const i = key == null ? -1 : rows.findIndex((r) => r.key === key);
@@ -604,7 +648,9 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
                 nowMs={now}
               />
             )}
-            <Ruler height={height} pxPerMs={pxPerMs} rows={list} ys={ys} sel={sel} current={current} onSeek={(ms) => seekTo(ms)} />
+            <AddHere pxPerMs={pxPerMs} onAdd={(ms) => act.addAt(ms)}>
+              <Ruler height={height} pxPerMs={pxPerMs} rows={list} ys={ys} sel={sel} current={current} onSeek={(ms) => seekTo(ms)} />
+            </AddHere>
             <ol className="editor-lines" style={{ left: LINES_LEFT }} aria-label="Líneas de la letra">
               {list.map((r, i) => (
                 <LineRow
@@ -662,20 +708,20 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
               <button
                 type="button"
                 className="btn btn-sm btn-ghost"
-                onClick={() => setScale((z) => Math.max(0, z - 1))}
-                disabled={scale === 0}
+                onClick={() => setPxPerS((v) => nextStep(SCALES, v, -1))}
+                disabled={pxPerS <= SCALES[0]}
                 aria-label="Alejar la línea de tiempo"
               >
                 −
               </button>
               <span className="muted" style={{ minWidth: 70, textAlign: "center" }}>
-                {SCALES[scale]} px/s
+                {Math.round(pxPerS)} px/s
               </span>
               <button
                 type="button"
                 className="btn btn-sm btn-ghost"
-                onClick={() => setScale((z) => Math.min(SCALES.length - 1, z + 1))}
-                disabled={scale === SCALES.length - 1}
+                onClick={() => setPxPerS((v) => nextStep(SCALES, v, 1))}
+                disabled={pxPerS >= SCALES[SCALES.length - 1]}
                 aria-label="Acercar la línea de tiempo"
               >
                 +
@@ -707,6 +753,12 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
             </span>
             <span>
               <kbd>Supr</kbd> borrar · <kbd>Esc</kbd> salir del texto
+            </span>
+            <span>
+              Pellizca o <kbd>Ctrl</kbd> + rueda sobre una onda para acercar
+            </span>
+            <span>
+              Pasa el mouse por la onda vertical y toca <b>+</b> para una línea nueva ahí
             </span>
           </section>
           {msg && <span className={msg.err ? "err-text" : "ok-text"}>{msg.text}</span>}
@@ -763,6 +815,48 @@ type RowActions = {
   remove: (key: number) => void;
   dragStart: (key: number, e: React.PointerEvent) => void;
 };
+
+/**
+ * Al pasar el mouse por la onda vertical aparece una guía con su tiempo y un
+ * «+» para crear una línea justo ahí. El estado vive aquí: moverse por la onda
+ * no vuelve a dibujar el editor.
+ */
+function AddHere({ pxPerMs, onAdd, children }: { pxPerMs: number; onAdd: (ms: number) => void; children: React.ReactNode }) {
+  const [y, setY] = useState<number | null>(null);
+  const ms = y == null ? 0 : Math.max(0, (y - PAD) / pxPerMs);
+  return (
+    <div
+      className="tl-gutter"
+      style={{ width: RULER_W + LINK_W }}
+      onPointerMove={(e) => {
+        if (document.body.classList.contains("dragging-line")) return setY(null);
+        const r = e.currentTarget.getBoundingClientRect();
+        setY(e.clientX - r.left <= RULER_W + 14 ? e.clientY - r.top : null);
+      }}
+      onPointerLeave={() => setY(null)}
+    >
+      {children}
+      {y != null && y >= PAD && (
+        <>
+          <div className="tl-hover" style={{ transform: `translateY(${y}px)`, width: RULER_W }} aria-hidden="true">
+            <span>{fmtLineTime(ms)}</span>
+          </div>
+          <button
+            type="button"
+            className="tl-add"
+            style={{ transform: `translate(${RULER_W - 12}px, ${y - 12}px)` }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => onAdd(ms)}
+            aria-label={`Agregar una línea en ${fmtLineTime(ms)}`}
+            data-tip={`Línea nueva en ${fmtLineTime(ms)}`}
+          >
+            +
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
 
 /** La regla de tiempo vertical y las guías que unen cada línea con su instante. */
 const Ruler = memo(function Ruler({

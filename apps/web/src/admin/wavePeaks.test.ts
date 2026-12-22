@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { clampStart, computePeaks, followStart, hitMarker, peakBetween, PEAKS_PER_S } from "./wavePeaks";
+import { clampStart, computePeaks, followStart, hitMarker, nextStep, peakBetween, PEAKS_PER_S, zoomAround } from "./wavePeaks";
 
 describe("forma de onda", () => {
   test("un pico por cada 10 ms, normalizado y mezclando canales", () => {
@@ -37,5 +37,24 @@ describe("forma de onda", () => {
     expect(followStart(0, 9000, 10_000, 200_000)).toBe(6500);
     expect(followStart(50_000, 1000, 10_000, 200_000)).toBe(0);
     expect(clampStart(199_000, 10_000, 200_000)).toBe(190_000);
+  });
+});
+
+describe("zoom con el gesto", () => {
+  test("lo que está bajo el mouse no se mueve", () => {
+    const z = zoomAround(10_000, 10_000, 0.5, 15_000, 2_000, 60_000);
+    expect(z.size).toBe(5_000);
+    expect(z.start).toBe(12_500);
+    // 15 s sigue a la mitad de la ventana
+    expect((15_000 - z.start) / z.size).toBe(0.5);
+  });
+  test("no pasa de los límites", () => {
+    expect(zoomAround(0, 3_000, 0.1, 1_000, 2_000, 60_000).size).toBe(2_000);
+    expect(zoomAround(0, 50_000, 4, 1_000, 2_000, 60_000).size).toBe(60_000);
+  });
+  test("los botones siguen desde donde quedó", () => {
+    expect(nextStep([5_000, 10_000, 20_000], 7_300, 1)).toBe(10_000);
+    expect(nextStep([5_000, 10_000, 20_000], 7_300, -1)).toBe(5_000);
+    expect(nextStep([5_000, 10_000, 20_000], 20_000, 1)).toBe(20_000);
   });
 });

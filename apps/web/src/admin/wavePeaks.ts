@@ -70,3 +70,26 @@ export function followStart(startMs: number, nowMs: number, windowMs: number, to
 export function clampStart(startMs: number, windowMs: number, totalMs: number): number {
   return Math.max(0, Math.min(startMs, Math.max(0, totalMs - windowMs)));
 }
+
+/**
+ * Acercar o alejar con el gesto (pellizcar o Ctrl + rueda): el tamaño nuevo,
+ * dentro de `[min, max]`, y dónde empieza para que `anchorMs` (lo que está bajo
+ * el mouse) quede en el mismo lugar de la pantalla.
+ */
+export function zoomAround(
+  startMs: number,
+  sizeMs: number,
+  factor: number,
+  anchorMs: number,
+  min: number,
+  max: number,
+): { start: number; size: number } {
+  const size = Math.max(min, Math.min(max, sizeMs * factor));
+  return { start: anchorMs - (anchorMs - startMs) * (size / sizeMs), size };
+}
+
+/** El siguiente paso de los botones de zoom desde un tamaño cualquiera (después de pellizcar). */
+export function nextStep(steps: number[], value: number, dir: 1 | -1): number {
+  if (dir > 0) return steps.find((s) => s > value * 1.001) ?? steps[steps.length - 1];
+  return [...steps].reverse().find((s) => s < value * 0.999) ?? steps[0];
+}

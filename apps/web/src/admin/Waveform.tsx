@@ -4,7 +4,7 @@
 // clarito dónde arranca a cantar alguien.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { log } from "../lib/logger";
-import { clampStart, computePeaks, followStart, hitMarker, peakBetween } from "./wavePeaks";
+import { clampStart, computePeaks, followStart, hitMarker, nextStep, peakBetween, zoomAround } from "./wavePeaks";
 
 export type Mark = { key: number; tMs: number; text: string };
 
@@ -22,6 +22,8 @@ type Props = {
 };
 
 const ZOOMS = [5_000, 10_000, 20_000, 40_000];
+/** Hasta dónde se puede acercar con el gesto (los botones van por ZOOMS). */
+const MIN_WINDOW = 1_500;
 const MAIN_H = 150;
 const OVERVIEW_H = 34;
 
@@ -51,7 +53,7 @@ const css = (name: string) => getComputedStyle(document.documentElement).getProp
 export function Waveform({ url, nowMs, durationMs, marks, selected, current, follow, onSeek, onSelect, onMove }: Props) {
   const [peaks, setPeaks] = useState<Float32Array | null>(null);
   const [err, setErr] = useState(false);
-  const [zoom, setZoom] = useState(1);
+  const [windowMs, setWindowMs] = useState(ZOOMS[1]);
   const [start, setStart] = useState(0);
   const [width, setWidth] = useState(800);
   const box = useRef<HTMLDivElement>(null);
@@ -59,7 +61,7 @@ export function Waveform({ url, nowMs, durationMs, marks, selected, current, fol
   const over = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ key: number | null; moved: boolean; x0: number; start0: number } | null>(null);
 
-  const windowMs = ZOOMS[zoom];
+  const maxWindow = Math.max(ZOOMS[ZOOMS.length - 1], durationMs || 0);
   const msPerPx = windowMs / width;
 
   useEffect(() => {
@@ -236,12 +238,22 @@ export function Waveform({ url, nowMs, durationMs, marks, selected, current, fol
   // Deslizar de lado (trackpad) recorre la onda. Se escucha a mano y sin
   // «passive» para poder frenarlo: si no, en la Mac el mismo gesto, al llegar
   // al borde, hace «atrás / adelante» en el navegador.
-  const view = useRef({ msPerPx, windowMs, durationMs });
-  view.current = { msPerPx, windowMs, durationMs };
+  const view = useRef({ msPerPx, windowMs, durationMs, start, maxWindow });
+  view.current = { msPerPx, windowMs, durationMs, start, maxWindow };
   useEffect(() => {
     const el = box.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
+      // Pellizcar en el trackpad (llega como Ctrl + rueda) o Ctrl/⌘ + rueda: acercar donde está el mouse.
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        const v = view.current;
+        const x = e.clientX - el.getBoundingClientRect().left;
+        const z = zoomAround(v.start, v.windowMs, Math.exp(e.deltaY * 0.01), v.start + x * v.msPerPx, MIN_WINDOW, v.maxWindow);
+        setWindowMs(z.size);
+        setStart(clampStart(z.start, z.size, v.durationMs));
+        return;
+      }
       const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY);
       const d = sideways ? e.deltaX : e.shiftKey ? e.deltaY : 0;
       if (!d) return;
@@ -278,27 +290,27 @@ export function Waveform({ url, nowMs, durationMs, marks, selected, current, fol
           {err
             ? "No se pudo dibujar el sonido"
             : peaks
-              ? "Arrastra una marca para mover su línea · arrastra el fondo para recorrer"
+              ? "Arrastra una marca para mover su línea · arrastra el fondo para recorrer · pellizca (o Ctrl + rueda) para acercar"
               : "Dibujando el sonido…"}
         </span>
         <span className="grow" />
         <button
           type="button"
           className="btn btn-sm btn-ghost"
-          onClick={() => setZoom((z) => Math.min(ZOOMS.length - 1, z + 1))}
-          disabled={zoom === ZOOMS.length - 1}
+          onClick={() => setWindowMs((w) => nextStep(ZOOMS, w, 1))}
+          disabled={windowMs >= ZOOMS[ZOOMS.length - 1]}
           aria-label="Alejar"
         >
           −
         </button>
         <span className="muted" style={{ fontSize: 12, minWidth: 44, textAlign: "center" }}>
-          {windowMs / 1000} s
+          {(windowMs / 1000).toLocaleString("es", { maximumFractionDigits: windowMs < 10_000 ? 1 : 0 })} s
         </span>
         <button
           type="button"
           className="btn btn-sm btn-ghost"
-          onClick={() => setZoom((z) => Math.max(0, z - 1))}
-          disabled={zoom === 0}
+          onClick={() => setWindowMs((w) => nextStep(ZOOMS, w, -1))}
+          disabled={windowMs <= ZOOMS[0]}
           aria-label="Acercar"
         >
           +

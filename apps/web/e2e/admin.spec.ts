@@ -143,6 +143,32 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await page.screenshot({ path: "test-results/shots/lyrics-timeline.png" });
   await page.keyboard.press("ControlOrMeta+z");
   await expect(time(4)).toHaveValue("0:06.3");
+  // «+» en la onda vertical: una línea nueva justo en ese punto (y se deshace).
+  const lines = editor.locator(".editor-lines li");
+  const before = await lines.count();
+  const gut = (await editor.locator(".tl-gutter").boundingBox())!;
+  await page.mouse.move(gut.x + 100, gut.y + 200);
+  await expect(editor.getByRole("button", { name: /Agregar una línea en/ })).toBeVisible();
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: "test-results/shots/lyrics-add-here.png" });
+  await editor.getByRole("button", { name: /Agregar una línea en/ }).click();
+  await expect(lines).toHaveCount(before + 1);
+  await expect(page.locator(":focus")).toHaveClass(/line-text/);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(lines).toHaveCount(before);
+  // Zoom con el gesto (pellizcar llega como Ctrl + rueda) en las dos ondas; los botones siguen.
+  const wave = (await editor.getByTestId("waveform").locator("canvas").first().boundingBox())!;
+  await page.mouse.move(wave.x + wave.width / 2, wave.y + 40);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -60);
+  await page.keyboard.up("Control");
+  await expect(editor.getByTestId("waveform").getByText("10 s", { exact: true })).toHaveCount(0);
+  await page.mouse.move(gut.x + 300, gut.y + 150);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -60);
+  await page.keyboard.up("Control");
+  await expect(editor.getByText("40 px/s")).toHaveCount(0);
+  await page.screenshot({ path: "test-results/shots/lyrics-zoom.png" });
   // Guardar no cierra el editor; al cerrarlo, la biblioteca se entera.
   await editor.getByTestId("save-lyrics").click();
   await expect(editor.getByText("Letra guardada ✓")).toBeVisible();
