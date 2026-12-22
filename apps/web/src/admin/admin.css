@@ -90,13 +90,11 @@
   max-width: 100%;
 }
 
-.song-grid,
 .group-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: 18px;
 }
-.song-card,
 .group-tile {
   display: flex;
   flex-direction: column;
@@ -111,17 +109,219 @@
   font: inherit;
   cursor: pointer;
 }
-.song-card:hover,
 .group-tile:hover {
   background: var(--surface-1);
   border-color: var(--line);
 }
-.song-card.bad .cover {
-  outline: 2px solid color-mix(in srgb, var(--danger) 70%, transparent);
-  outline-offset: 2px;
+/* «Todas sus canciones» dentro de un artista. */
+.all-cover {
+  display: grid;
+  place-items: center;
+  font-size: 46px;
+  color: var(--brand);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 22%, var(--surface-2)), var(--surface-2));
 }
-.song-card .faint {
+.admin-top .crumbs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ---------- Las canciones como tabla (Canciones, búsqueda, disco, artista…) ---------- */
+.song-table {
+  --st-cols: 34px 40px minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) 48px 84px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.song-table.no-album {
+  --st-cols: 34px 40px minmax(0, 1.6fr) minmax(0, 1fr) 48px 84px;
+}
+.st-head,
+.st-row {
+  display: grid;
+  grid-template-columns: var(--st-cols);
+  gap: 0 14px;
+  align-items: center;
+}
+.st-head {
+  padding: 0 12px 8px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--line);
   font-size: 13px;
+  color: var(--ink-faint);
+}
+.st-head span:first-child {
+  text-align: center;
+}
+.st-head .right,
+.st-time {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.st-row {
+  grid-template-areas: "n cover what album light time actions" "player player player player player player player";
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.song-table.no-album .st-row {
+  grid-template-areas: "n cover what light time actions" "player player player player player player";
+}
+.st-row:hover,
+.st-row.playing,
+.st-row.menu-open {
+  background: var(--surface-1);
+}
+.st-row .cover {
+  grid-area: cover;
+  margin: 0;
+}
+.st-what {
+  grid-area: what;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.st-what b {
+  font-size: 15px;
+}
+.st-what .tag {
+  margin-left: 8px;
+  font-size: 11px;
+  vertical-align: 2px;
+}
+.st-what .muted,
+.st-album {
+  font-size: 13px;
+}
+.st-album {
+  grid-area: album;
+}
+.st-light {
+  grid-area: light;
+}
+.st-time {
+  grid-area: time;
+  font-size: 13px;
+}
+.review-light.blue i {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--brand-2);
+}
+.st-actions {
+  grid-area: actions;
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.st-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-faint);
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    background 0.15s ease;
+}
+.st-row:hover .st-btn:not(:disabled),
+.st-btn:focus-visible {
+  color: var(--ink-soft);
+}
+.st-btn:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+.st-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+/* ▶ en lugar del número, al pasar el mouse (o mientras suena). */
+.st-row.can-play:hover .st-n,
+.st-row:has(.st-play:focus-visible) .st-n,
+.st-row.playing .st-n {
+  opacity: 0;
+}
+.st-row:hover .st-play,
+.st-play:focus-visible,
+.st-play.on {
+  opacity: 1;
+}
+.st-empty {
+  padding: 18px 12px;
+}
+.song-menu {
+  min-width: 250px;
+}
+.song-menu button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Un disco abierto: el disco a la izquierda, sus canciones a la derecha. */
+.album-split {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.album-side {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.album-side .cover {
+  margin-bottom: 10px;
+  box-shadow: var(--glass-shadow);
+}
+.album-side .album-title {
+  font: 700 22px var(--font-display);
+}
+@media (max-width: 1100px) {
+  .album-split {
+    grid-template-columns: 1fr;
+  }
+  .album-side {
+    position: static;
+    max-width: 220px;
+  }
+  .song-table,
+  .song-table.no-album {
+    --st-cols: 40px minmax(0, 1fr) 84px;
+  }
+  .st-head {
+    display: none;
+  }
+  .st-row,
+  .song-table.no-album .st-row {
+    grid-template-areas: "cover what actions" "light light time" "player player player";
+    gap: 6px 12px;
+  }
+  .st-n,
+  .st-album {
+    display: none;
+  }
+  .st-play {
+    grid-area: time;
+    opacity: 1;
+    justify-self: end;
+  }
+  .st-time {
+    display: none;
+  }
 }
 
 .cover {

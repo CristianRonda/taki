@@ -16,6 +16,7 @@ import { Segmented } from "../ui/Segmented";
 import { ReviewRow, ReviewStatus } from "./LyricsReview";
 import { LyricsTools } from "./LyricsTools";
 import { LyricsEditorHost } from "./editorHost";
+import { SongTable } from "./SongTable";
 import { VoicesEditor } from "./VoicesEditor";
 import {
   decades,
@@ -61,6 +62,14 @@ const MANAGE: View[] = ["genres", "import", "share"];
 /** Qué filtro abre cada grupo al tocarlo. */
 const GROUP_FILTER: Partial<Record<View, keyof Filters>> = { artist: "artist", album: "album", decade: "decade", genre: "genre" };
 
+/**
+ * Un paso al entrar en un grupo: Artistas → un artista (sus discos) → un disco
+ * (sus canciones). `set`: los filtros que puso, para sacarlos al volver.
+ */
+type Step = { by: string; g: Group; set: Partial<Filters> };
+/** El grupo especial «Todas sus canciones» dentro de un artista. */
+const ALL_KEY = "\u0000all";
+
 export function AdminApp() {
   const [view, setView] = useState<View>("songs");
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
@@ -70,7 +79,7 @@ export function AdminApp() {
   const [counts, setCounts] = useState<Counts>({ all: 0, serious: 0, lyrics: 0, data: 0 });
   const [issueTab, setIssueTab] = useState<"lyrics" | "data">("lyrics");
   const [groups, setGroups] = useState<Group[] | null>(null);
-  const [groupLabel, setGroupLabel] = useState<string | null>(null);
+  const [drill, setDrill] = useState<Step[]>([]);
   const [genres, setGenres] = useState<LibraryGenre[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<AdminSong | null>(null);
@@ -87,11 +96,22 @@ export function AdminApp() {
       return next;
     });
 
-  const isGroupView = !!GROUP_FILTER[view] && !groupLabel;
+  // Qué se agrupa ahora (o null: la lista de canciones). Dentro de un artista, sus discos.
+  const groupBy: string | null = !GROUP_FILTER[view]
+    ? null
+    : drill.length === 0
+      ? view
+      : view === "artist" && drill.length === 1
+        ? "album"
+        : null;
+  const isGroupView = groupBy != null;
+  /** El disco abierto: va a la izquierda, con sus canciones a la derecha. */
+  const album = drill.find((d) => d.by === "album")?.g ?? null;
+  const groupLabel = drill.length ? drill[drill.length - 1].g.label : null;
   // Lo que se ve en la lista es de la última respuesta: la vista cambia junto
   // con sus datos (sin mezclar la lista vieja con la vista nueva). Si la nueva
   // tarda, un esqueleto; si llega rápido, entra con un fundido.
-  const listKey = JSON.stringify([view, issueTab, filters, page, groupLabel]);
+  const listKey = JSON.stringify([view, issueTab, filters, page, drill.map((d) => d.g.key)]);
   const [shown, setShown] = useState<{ key: string; view: View; tab: "lyrics" | "data"; group: boolean } | null>(null);
   const shownKey = useRef<string | null>(null);
   const lastQ = useRef("");
@@ -134,8 +154,9 @@ export function AdminApp() {
     const t = setTimeout(
       () => {
         if (isGroupView) {
-          const p = new URLSearchParams({ by: view, page: String(page), size: "24" });
+          const p = new URLSearchParams({ by: groupBy, page: String(page), size: "24" });
           if (filters.q) p.set("q", filters.q);
+          if (filters.artist) p.set("artist", filters.artist);
           getJson<{ groups: Group[]; page: PageInfo }>(`/api/admin/groups?${p}`)
             .then((r) => {
               setGroups(r.groups);
@@ -170,7 +191,7 @@ export function AdminApp() {
       clearTimeout(t);
       clearTimeout(slowT);
     };
-  }, [view, filters, page, isGroupView, tick, issueTab]);
+  }, [view, filters, page, groupBy, tick, issueTab]);
 
   // La IA separa voces en segundo plano: refrescar de vez en cuando.
   useEffect(() => {
@@ -181,7 +202,7 @@ export function AdminApp() {
   const go = (v: View) => {
     setView(v);
     setFilters((f) => ({ ...NO_FILTERS, q: f.q }));
-    setGroupLabel(null);
+    setDrill([]);
     setPage(1);
   };
   const setFilter = <K extends keyof Filters>(k: K, v: Filters[K]) => {
@@ -189,12 +210,29 @@ export function AdminApp() {
     setPage(1);
   };
   const openGroup = (g: Group) => {
-    const k = GROUP_FILTER[view];
-    if (!k) return;
-    setFilters((f) => ({ ...f, [k]: g.key }));
-    setGroupLabel(g.label);
+    if (!groupBy) return;
+    let set: Partial<Filters> = {};
+    if (g.key === ALL_KEY) set = {};
+    else if (groupBy === "artist") set = { artist: g.key };
+    else if (groupBy === "album") set = filters.artist ? { album: g.key } : { album: g.key, artist: g.sub };
+    else set = { [GROUP_FILTER[groupBy as View]!]: g.key };
+    setFilters((f) => ({ ...f, ...set }));
+    setDrill((d) => [...d, { by: g.key === ALL_KEY ? "all" : groupBy, g, set }]);
     setPage(1);
   };
+  /** Volver a un paso anterior (0: la lista de grupos de la vista). */
+  const backTo = (n: number) => {
+    const gone = drill.slice(n);
+    setFilters((f) => {
+      const next = { ...f };
+      for (const st of gone) for (const k of Object.keys(st.set) as (keyof Filters)[]) (next as Record<string, unknown>)[k] = NO_FILTERS[k];
+      return next;
+    });
+    setDrill(drill.slice(0, n));
+    setPage(1);
+  };
+  /** Los filtros que puso el camino (no se quitan con «Quitar filtros»). */
+  const drillKeys = new Set(drill.flatMap((d) => Object.keys(d.set)));
   const replace = (s: AdminSong) => {
     setSongs((all) => all?.map((x) => (x.id === s.id ? s : x)) ?? null);
     setOpen(s);
@@ -248,10 +286,17 @@ export function AdminApp() {
       <main className="admin-main">
         <header className="admin-top">
           <h1>
-            {groupLabel && (
-              <button type="button" className="back" onClick={() => go(view)}>
-                ← {VIEWS.find((v) => v.id === view)?.label}
-              </button>
+            {drill.length > 0 && (
+              <nav className="crumbs" aria-label="Dónde estás">
+                <button type="button" className="back" onClick={() => backTo(0)}>
+                  ← {VIEWS.find((v) => v.id === view)?.label}
+                </button>
+                {drill.slice(0, -1).map((d, i) => (
+                  <button key={d.g.key} type="button" className="back" onClick={() => backTo(i + 1)}>
+                    › {d.g.label}
+                  </button>
+                ))}
+              </nav>
             )}
             {title}
           </h1>
@@ -267,7 +312,7 @@ export function AdminApp() {
           )}
         </header>
 
-        {!MANAGE.includes(view) && !isGroupView && (
+        {!MANAGE.includes(view) && !isGroupView && !album && (
           <div className="filters" role="group" aria-label="Filtros">
             <label>
               Ordenar
@@ -330,15 +375,16 @@ export function AdminApp() {
                 </select>
               </label>
             )}
-            {(Object.keys(NO_FILTERS) as (keyof Filters)[]).some(
-              (k) => k !== "q" && filters[k] !== NO_FILTERS[k] && !(groupLabel && k === GROUP_FILTER[view]),
-            ) && (
+            {(Object.keys(NO_FILTERS) as (keyof Filters)[]).some((k) => k !== "q" && filters[k] !== NO_FILTERS[k] && !drillKeys.has(k)) && (
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
                 onClick={() => {
-                  const k = GROUP_FILTER[view];
-                  setFilters((f) => ({ ...NO_FILTERS, q: f.q, ...(groupLabel && k ? { [k]: f[k] } : {}) }));
+                  setFilters((f) => ({
+                    ...NO_FILTERS,
+                    q: f.q,
+                    ...Object.fromEntries([...drillKeys].map((k) => [k, f[k as keyof Filters]])),
+                  }));
                   setPage(1);
                 }}
               >
@@ -395,7 +441,7 @@ export function AdminApp() {
 
         {!MANAGE.includes(view) &&
           (stale && slow ? (
-            <ListSkeleton kind={view === "issues" && issueTab === "lyrics" ? "rows" : isGroupView ? "tiles" : "cards"} />
+            <ListSkeleton kind={view === "issues" && issueTab === "lyrics" ? "rows" : isGroupView ? "tiles" : "rows"} />
           ) : (
             shown && (
               <div key={shown.view + shown.tab} className={`view-in${stale ? " stale" : ""}`}>
@@ -429,25 +475,49 @@ export function AdminApp() {
                         </ul>
                       )}
 
-                      {!sg && !(sv === "issues" && st === "lyrics") && (
-                        <div className="song-grid" data-testid="admin-songs">
-                          {songs?.map((s) => (
-                            <SongCard key={s.id} s={s} genre={genreName(s.style)} onOpen={() => setOpen(s)} />
-                          ))}
-                          {songs && songs.length === 0 && (
-                            <div className="muted">
-                              {counts.all === 0
+                      {!sg && !(sv === "issues" && st === "lyrics") && songs && (
+                        <div className={album ? "album-split" : undefined}>
+                          {album && <AlbumSide g={album} songs={info?.total ?? songs.length} />}
+                          <SongTable
+                            songs={songs}
+                            first={info ? (info.page - 1) * info.size + 1 : 1}
+                            genreName={genreName}
+                            showAlbum={!album}
+                            onOpen={setOpen}
+                            onChanged={reload}
+                            empty={
+                              counts.all === 0
                                 ? "Todavía no hay canciones. Agrega una desde el celular y aparece aquí."
                                 : sv === "issues"
                                   ? "Todo en orden: ninguna canción tiene problemas."
-                                  : "Nada con esos filtros."}
-                            </div>
-                          )}
+                                  : "Nada con esos filtros."
+                            }
+                          />
                         </div>
                       )}
 
                       {sg && (
                         <div className="group-grid">
+                          {groupBy === "album" && view === "artist" && groups && groups.length > 0 && (
+                            <button
+                              type="button"
+                              className="group-tile all-songs"
+                              onClick={() =>
+                                openGroup({ key: ALL_KEY, label: "Todas sus canciones", sub: "", songs: 0, cover: null, theme: null })
+                              }
+                            >
+                              <span className="cover all-cover" aria-hidden="true">
+                                ♪
+                              </span>
+                              <b className="ellipsis">Todas sus canciones</b>
+                              <span className="muted ellipsis">
+                                {(() => {
+                                  const n = groups.reduce((a, g) => a + g.songs, 0);
+                                  return `${n} ${n === 1 ? "canción" : "canciones"}`;
+                                })()}
+                              </span>
+                            </button>
+                          )}
                           {groups?.map((g) => (
                             <button
                               key={g.key || g.label}
@@ -460,7 +530,7 @@ export function AdminApp() {
                                 src={g.cover}
                                 label={g.label}
                                 theme={g.theme === "neon" ? null : g.theme}
-                                round={sv === "artist"}
+                                round={groupBy === "artist"}
                                 genre={sv === "genre"}
                               />
                               <b className="ellipsis">{g.label}</b>
@@ -516,27 +586,6 @@ function Pager({ info, onPage }: { info: PageInfo; onPage: (p: number) => void }
         Siguiente ›
       </button>
     </nav>
-  );
-}
-
-function SongCard({ s, genre, onOpen }: { s: AdminSong; genre?: string; onOpen: () => void }) {
-  const serious = s.issues.filter((i) => ISSUES[i].serious);
-  return (
-    <button type="button" className={`song-card ${serious.length ? "bad" : ""}`} onClick={onOpen} data-song={s.id}>
-      <Cover src={s.cover} label={s.title} theme={s.genre} />
-      <b className="ellipsis">{s.title}</b>
-      <span className="muted ellipsis">{s.artist}</span>
-      <span className="faint ellipsis">{[s.album, s.year, genre].filter(Boolean).join(" · ") || " "}</span>
-      <span className="tags">
-        {serious.map((i) => (
-          <span key={i} className="tag bad">
-            {ISSUES[i].label}
-          </span>
-        ))}
-        {!serious.length && s.issues.length > 0 && <span className="tag">{s.issues.length} datos por completar</span>}
-        {s.inQueue && <span className="tag queue">En la cola</span>}
-      </span>
-    </button>
   );
 }
 
@@ -799,4 +848,19 @@ function withHeld(songs: AdminSong[], held: Map<string, { song: AdminSong; at: n
   const gone = [...held.values()].filter((h) => !ids.has(h.song.id)).sort((a, b) => a.at - b.at);
   for (const h of gone) out.splice(Math.min(h.at, out.length), 0, { song: h.song, resolved: true });
   return out;
+}
+
+/** El disco abierto, a la izquierda de sus canciones. */
+function AlbumSide({ g, songs }: { g: Group; songs: number }) {
+  return (
+    <aside className="album-side" aria-label={`Disco ${g.label}`}>
+      <Cover src={g.cover} label={g.label} theme={g.theme === "neon" ? null : g.theme} />
+      <span className="eyebrow">Disco</span>
+      <b className="album-title">{g.label}</b>
+      {g.sub && <span className="muted">{g.sub}</span>}
+      <span className="faint">
+        {songs} {songs === 1 ? "canción" : "canciones"}
+      </span>
+    </aside>
+  );
 }

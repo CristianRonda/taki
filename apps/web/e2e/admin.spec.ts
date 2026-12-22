@@ -213,6 +213,26 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   // Agrupada por disco y por década; filtros por año y por nombre
   await page.getByRole("button", { name: "Discos" }).click();
   await expect(page.getByRole("button", { name: /Disco de prueba/ })).toBeVisible();
+  // Un disco abierto: el disco a la izquierda y sus canciones en la tabla, con
+  // su semáforo; el clic derecho abre el menú de la canción.
+  await page.getByRole("button", { name: /Disco de prueba/ }).click();
+  await expect(page.locator(".album-side")).toContainText("Disco de prueba");
+  const row = page.locator("[data-song='AdminSong01']");
+  await expect(row.locator(".st-light")).toBeVisible();
+  await row.click({ button: "right", position: { x: 300, y: 20 } });
+  const menu = page.getByRole("menu", { name: /Opciones de Título corregido/ });
+  await expect(menu.getByRole("menuitem", { name: /Editar letra/ })).toBeVisible();
+  await page.screenshot({ path: "test-results/shots/album-menu.png" });
+  await menu.getByRole("menuitem", { name: /Editar letra/ }).click();
+  await expect(page.getByTestId("lyrics-editor")).toBeVisible();
+  await page.getByTestId("lyrics-editor").getByRole("button", { name: "Cerrar", exact: true }).click();
+  await expect(page.getByTestId("lyrics-editor")).toHaveCount(0);
+  // Un artista: sus discos y «Todas sus canciones».
+  await page.getByRole("button", { name: "Artistas" }).click();
+  await page.locator(".group-tile").first().click();
+  await expect(page.getByRole("button", { name: /Todas sus canciones/ })).toBeVisible();
+  await page.getByRole("button", { name: /Todas sus canciones/ }).click();
+  await expect(page.getByTestId("admin-songs").locator(".st-row").first()).toBeVisible();
   await page.getByRole("button", { name: "Décadas" }).click();
   await page.getByRole("button", { name: /Los 90/ }).click();
   await expect(page.getByTestId("admin-songs")).toContainText("Título corregido");

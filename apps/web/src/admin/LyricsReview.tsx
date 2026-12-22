@@ -11,6 +11,7 @@ import { PickLyricsDialog } from "./LyricsTools";
 import { log } from "../lib/logger";
 import { stopPreview } from "../lib/preview";
 import { Cover } from "./Cover";
+import { LYRICS_LIGHT } from "./songStatus";
 import { fmtSeconds, ISSUES, LYRICS_ISSUES, reviewText, type AdminSong } from "./library";
 
 type Status = {
@@ -149,18 +150,6 @@ const CHECK = "M5 12.5l4.5 4.5L19 7";
 const PLAY = "M8 5.5v13l10.5-6.5z";
 const STOP = "M7.5 7.5h9v9h-9z";
 
-/** El semáforo de cada fila: rojo = la letra está mal, amarillo = la letra es buena pero
- * los tiempos no, gris = hay que escucharla. */
-const LIGHT: Record<string, "red" | "yellow" | "gray"> = {
-  lyricsWrong: "red",
-  noLyrics: "red",
-  lyricsPartial: "red",
-  lyricsOtherVersion: "yellow",
-  unsyncedLyrics: "yellow",
-  lyricsShifted: "yellow",
-  lyricsUnclear: "gray",
-};
-
 /** Cuánto se queda el resultado en la tarjeta antes de irse. */
 const SETTLE_MS = 5000;
 const LEAVE_MS = 450;
@@ -262,7 +251,7 @@ export function ReviewRow({
         </span>
       ) : (
         <span
-          className={`review-light ${LIGHT[issue]}`}
+          className={`review-light ${LYRICS_LIGHT[issue] ?? "gray"}`}
           data-tip={r ? reviewText(r) : ISSUES[issue].hint}
           tabIndex={0}
           aria-label={`${ISSUES[issue].label}: ${r ? reviewText(r) : ISSUES[issue].hint}`}
@@ -375,10 +364,10 @@ export function ReviewRow({
 /** Un solo reproductor para toda la lista: tocar otra canción para la anterior. */
 let playing: { id: string; stop: () => void } | null = null;
 
-type Listen = ReturnType<typeof useListen>;
+export type Listen = ReturnType<typeof useListen>;
 
 /** Escuchar con la letra al ritmo, desde un poco antes de donde falla. */
-function useListen(s: AdminSong) {
+export function useListen(s: AdminSong) {
   const [on, setOn] = useState(false);
   const [lines, setLines] = useState<LyricLine[] | null>(null);
   const [t, setT] = useState(0);
@@ -436,7 +425,7 @@ function useListen(s: AdminSong) {
 }
 
 /** El reproductor chiquito que se abre debajo de la fila: la barra de la canción y la letra al ritmo. */
-function ListenPanel({ s, p }: { s: AdminSong; p: Listen }) {
+export function ListenPanel({ s, p }: { s: AdminSong; p: Listen }) {
   const bar = useRef<HTMLDivElement>(null);
   const lines = p.lines ?? [];
   let i = -1;
