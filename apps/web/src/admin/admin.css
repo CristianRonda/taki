@@ -203,6 +203,20 @@
 }
 .st-light {
   grid-area: light;
+  /* Es un botón: tocarlo cambia el estado. */
+  padding: 4px 8px;
+  margin-left: -8px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+.st-light:hover {
+  background: var(--surface-2);
+}
+.st-light.busy {
+  opacity: 0.6;
 }
 .st-time {
   grid-area: time;

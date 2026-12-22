@@ -31,7 +31,7 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/songs/{id}/lyrics/candidates", get(lyrics_candidates))
         .route("/songs/{id}/lyrics/from-audio", post(lyrics_from_audio))
         .route("/songs/{id}/lyrics/pick", post(pick_lyrics))
-        .route("/songs/{id}/lyrics/ok", post(lyrics_ok))
+        .route("/songs/{id}/lyrics/ok", post(lyrics_ok).delete(lyrics_review_again))
         .route("/songs/{id}/lyrics/shift", post(lyrics_shift))
         .route("/activity", get(activity))
         .route("/lyrics-review", get(review_status).post(review_start).delete(review_stop))
@@ -789,6 +789,17 @@ async fn lyrics_ok(State(st): St, Path(id): Path<String>) -> Response {
         Ok(true) => one(State(st), Path(id)).await,
         Ok(false) => err(StatusCode::NOT_FOUND, "Esa canción ya no está en la biblioteca"),
         Err(e) => fail(e, "No se pudo marcar la letra"),
+    }
+}
+
+/// «Volver a revisarla»: se olvida lo que se dijo de la letra y queda por revisar.
+async fn lyrics_review_again(State(st): St, Path(id): Path<String>) -> Response {
+    match st.library.forget_lyrics_review(&id) {
+        Ok(_) => {
+            tracing::info!(id, "letra: se vuelve a revisar");
+            one(State(st), Path(id)).await
+        }
+        Err(e) => fail(e, "No se pudo marcar para revisar"),
     }
 }
 

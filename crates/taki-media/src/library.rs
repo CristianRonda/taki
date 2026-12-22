@@ -637,6 +637,11 @@ impl Library {
         Ok(self.c().execute("UPDATE lyrics_reviews SET by='whisper-old' WHERE by='whisper'", [])?)
     }
 
+    /// Olvida la revisión de una canción: vuelve a quedar «por revisar» (Whisper la escucha de nuevo).
+    pub fn forget_lyrics_review(&self, id: &str) -> anyhow::Result<bool> {
+        Ok(self.c().execute("DELETE FROM lyrics_reviews WHERE id=?1", [id])? > 0)
+    }
+
     /// Borra las revisiones que hizo la app sola (las marcadas a mano se quedan).
     pub fn forget_auto_reviews(&self) -> anyhow::Result<usize> {
         Ok(self.c().execute("DELETE FROM lyrics_reviews WHERE by <> 'user'", [])?)
@@ -1131,6 +1136,12 @@ mod tests {
         let r = row(&lib);
         assert!(r.review.as_ref().unwrap().current(&r.lyrics_fp));
         assert!(!row_issues(&r, true, true).iter().any(|i| matches!(i, Issue::LyricsOtherVersion | Issue::LyricsShifted)));
+
+        // «Volver a revisarla»: se olvida la revisión y queda pendiente.
+        assert!(lib.forget_lyrics_review("abc").unwrap());
+        assert_eq!(row(&lib).review, None);
+        assert!(!lib.forget_lyrics_review("abc").unwrap());
+        lib.save_lyrics_review("abc", &fingerprint(&s.lyrics, 23_000), &ok, "user").unwrap();
 
         // Al borrar la canción se va su revisión.
         lib.delete("abc").unwrap();

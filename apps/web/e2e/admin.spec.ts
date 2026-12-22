@@ -227,6 +227,23 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await expect(page.getByTestId("lyrics-editor")).toBeVisible();
   await page.getByTestId("lyrics-editor").getByRole("button", { name: "Cerrar", exact: true }).click();
   await expect(page.getByTestId("lyrics-editor")).toHaveCount(0);
+  // El estado se cambia desde el semáforo: «está bien» y «volver a revisarla».
+  const status = () => page.getByRole("menu", { name: /Opciones de Título corregido/ });
+  await row.locator(".st-light").click();
+  await expect(status().getByRole("menuitem", { name: "Volver a revisarla" })).toBeDisabled();
+  await status()
+    .getByRole("menuitem", { name: /La letra está bien/ })
+    .click();
+  await expect(async () => {
+    await row.locator(".st-light").click();
+    await expect(status().getByRole("menuitem", { name: "Volver a revisarla" })).toBeEnabled({ timeout: 500 });
+  }).toPass();
+  await status().getByRole("menuitem", { name: "Volver a revisarla" }).click();
+  await expect(async () => {
+    await row.locator(".st-light").click();
+    await expect(status().getByRole("menuitem", { name: "Volver a revisarla" })).toBeDisabled({ timeout: 500 });
+  }).toPass();
+  await page.keyboard.press("Escape");
   // Un artista: sus discos y «Todas sus canciones».
   await page.getByRole("button", { name: "Artistas" }).click();
   await page.locator(".group-tile").first().click();

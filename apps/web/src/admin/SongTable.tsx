@@ -5,6 +5,7 @@
 // ⋯ o el clic derecho abren el menú con lo demás.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { log } from "../lib/logger";
 import { Icon } from "../ui/bits";
 import { Cover } from "./Cover";
 import { openLyricsEditor } from "./editorHost";
@@ -67,7 +68,7 @@ export function SongTable({
   );
 }
 
-type Menu = { x: number; y: number };
+type Menu = { x: number; y: number; only?: "status" };
 
 function SongRow({
   s,
@@ -88,6 +89,26 @@ function SongRow({
   const [menu, setMenu] = useState<Menu | null>(null);
   const [picking, setPicking] = useState(false);
   const st = songLight(s);
+  const [busy, setBusy] = useState(false);
+  /** Cambiar el estado: «está bien» (POST) o «volver a revisarla» (DELETE). */
+  const setStatus = async (ok: boolean) => {
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/admin/songs/${s.id}/lyrics/ok`, { method: ok ? "POST" : "DELETE" });
+      if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${r.status}`);
+      log("info", ok ? "Biblioteca: letra marcada como bien" : "Biblioteca: letra para revisar de nuevo", { id: s.id });
+      onChanged();
+    } catch (e) {
+      log("error", "Biblioteca: no se pudo cambiar el estado", { id: s.id, error: String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const canOk = s.lyricLines > 0 && !(st.light === "green" && s.review?.by === "user");
+  const statusItems = [
+    { label: "La letra está bien ✓", run: () => void setStatus(true), disabled: !canOk },
+    { label: "Volver a revisarla", run: () => void setStatus(false), disabled: !s.review },
+  ];
   const canPlay = !s.audioMissing;
   const edit = () => openLyricsEditor({ songId: s.id, title: s.title, onClose: (saved) => saved && onChanged() });
   const interactive = (t: EventTarget) => (t as HTMLElement).closest("button, a, input, select, .listen-panel");
@@ -129,10 +150,20 @@ function SongRow({
         <span className="muted ellipsis">{s.artist}</span>
       </div>
       {showAlbum && <span className="st-album faint ellipsis">{[s.album, s.year, genre].filter(Boolean).join(" · ") || "—"}</span>}
-      <span className={`review-light st-light ${st.light}`} data-tip={st.tip} tabIndex={0} aria-label={`${st.label}: ${st.tip}`}>
+      <button
+        type="button"
+        className={`review-light st-light ${st.light}${busy ? " busy" : ""}`}
+        data-tip={st.tip}
+        aria-label={`${st.label}: ${st.tip}. Toca para cambiar el estado`}
+        aria-haspopup="menu"
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setMenu({ x: r.left, y: r.bottom + 4, only: "status" });
+        }}
+      >
         <i />
-        <span className="ellipsis">{st.label}</span>
-      </span>
+        <span className="ellipsis">{busy ? "Guardando…" : st.label}</span>
+      </button>
       <span className="st-time faint">{fmtTime(s.durationS)}</span>
       <div className="st-actions">
         <button
@@ -168,13 +199,18 @@ function SongRow({
           at={menu}
           title={s.title}
           onClose={() => setMenu(null)}
-          items={[
-            { label: "Ver y corregir los datos", hint: "Clic", run: onOpen },
-            { label: "Editar letra", hint: "Doble clic", run: edit, disabled: s.lyricLines === 0 },
-            { label: player.on ? "Parar" : "Escuchar con la letra", run: player.toggle, disabled: !canPlay },
-            { label: "Elegir otra letra", run: () => setPicking(true) },
-            { label: "Copiar «título – artista»", run: () => void navigator.clipboard?.writeText(`${s.title} – ${s.artist}`) },
-          ]}
+          items={
+            menu.only === "status"
+              ? statusItems
+              : [
+                  { label: "Ver y corregir los datos", hint: "Clic", run: onOpen },
+                  { label: "Editar letra", hint: "Doble clic", run: edit, disabled: s.lyricLines === 0 },
+                  { label: player.on ? "Parar" : "Escuchar con la letra", run: player.toggle, disabled: !canPlay },
+                  { label: "Elegir otra letra", run: () => setPicking(true) },
+                  ...statusItems,
+                  { label: "Copiar «título – artista»", run: () => void navigator.clipboard?.writeText(`${s.title} – ${s.artist}`) },
+                ]
+          }
         />
       )}
       {picking && (
