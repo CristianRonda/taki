@@ -120,11 +120,20 @@ export function MyResults({
   const singer = h.singers.includes(meId);
   const voting = now < votesClose;
   if (!singer) {
-    if (voting && room.settings.scoring !== "voice") return <VoteCard room={room} singers={h.singers} meId={meId} send={send} />;
+    if (voting && room.settings.scoring !== "voice")
+      return (
+        <div className="col">
+          <VoteCard room={room} singers={h.singers} meId={meId} send={send} />
+          <SkipBreak send={send} />
+        </div>
+      );
     return (
-      <div className="card col" style={{ textAlign: "center" }}>
-        <b style={{ fontSize: 22 }}>¡Mira la TV!</b>
-        <span className="soft">Resultados de «{h.song.title}»</span>
+      <div className="col">
+        <div className="card col" style={{ textAlign: "center" }}>
+          <b style={{ fontSize: 22 }}>¡Mira la TV!</b>
+          <span className="soft">Resultados de «{h.song.title}»</span>
+        </div>
+        <SkipBreak send={send} />
       </div>
     );
   }
@@ -184,7 +193,21 @@ export function MyResults({
           </button>
         </section>
       )}
+      <SkipBreak send={send} />
     </div>
+  );
+}
+
+/** «Omitir»: cualquiera de la sala salta los resultados (o la revelación) y
+ *  sigue la próxima canción. Los votos que ya llegaron cuentan igual. */
+export function SkipBreak({ send }: { send: Send }) {
+  return (
+    <button type="button" className="btn skip-break" data-testid="skip-break" onClick={() => send({ type: "skip" })}>
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M5 5v14l9-7zM14 5v14l9-7z" />
+      </svg>
+      Omitir y seguir
+    </button>
   );
 }
 

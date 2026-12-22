@@ -1101,6 +1101,16 @@ body:has(.fab) .toast {
   color: var(--coral);
 }
 
+/* «Omitir y seguir»: saltar la pausa de resultados entre canciones. */
+.skip-break {
+  height: 52px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
 /* premios */
 .nominee-btn {
   display: flex;

@@ -364,6 +364,19 @@ fn skipping_during_results_moves_on() {
     assert!(matches!(r.phase(), Phase::UpNext { item_id, .. } if *item_id == i2));
 }
 
+#[test]
+fn anyone_can_skip_the_results_but_not_the_song() {
+    // Ana es la anfitriona y canta; Majo no es ninguna de las dos.
+    let (mut r, a, _, m, i1, i2) = night();
+    r.ready(&a).unwrap();
+    assert_eq!(r.skip(Actor::Player(&m), 2).unwrap_err(), CoreError::NotAllowed, "mientras suena, no");
+    r.song_ended(&i1, 3);
+    assert!(matches!(r.phase(), Phase::Results { .. }));
+    r.skip(Actor::Player(&m), 4).unwrap();
+    assert!(matches!(r.phase(), Phase::UpNext { item_id, .. } if *item_id == i2), "en los resultados, cualquiera");
+    assert_eq!(r.skip(Actor::Player("nadie"), 5).unwrap_err(), CoreError::NotAllowed);
+}
+
 /// Ana y Diego cantan a dúo; Majo sola.
 fn sung_night() -> (Room, String, String, String) {
     let (mut r, a, d, m) = room();

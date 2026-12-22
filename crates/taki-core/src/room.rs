@@ -758,8 +758,14 @@ impl Room {
     }
 
     /// Salta la canción actual (sonando o esperando "listo").
+    ///
+    /// Los resultados y la revelación los puede «Omitir» cualquiera de la sala:
+    /// es solo la pausa entre canciones, y quien sigue quizá ya quiere cantar.
+    /// Los votos que ya llegaron cuentan igual.
     pub fn skip(&mut self, actor: Actor, now: u64) -> CoreResult<()> {
-        if !self.can_control_playback(actor) {
+        let between = matches!(self.phase, Phase::Results { .. } | Phase::Reveal { .. });
+        let joined = matches!(actor, Actor::Player(p) if self.player(p).is_some());
+        if !(self.can_control_playback(actor) || (between && joined)) {
             return Err(CoreError::NotAllowed);
         }
         match self.phase.clone() {

@@ -14,7 +14,7 @@ import { freeVoices, maxSingers, roleName } from "../lib/parts";
 import { useHoldToDrag } from "./drag";
 import { HostMenu, HostSetup } from "./Host";
 import { Join } from "./Join";
-import { AwardsScreen, MicScreen, MyResults, VoteCard } from "./Night";
+import { AwardsScreen, MicScreen, MyResults, SkipBreak, VoteCard } from "./Night";
 import { CharacterArt } from "../ui/characters";
 import "./phone.css";
 
@@ -151,6 +151,7 @@ function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
               <span className="soft">
                 {p.phase === "reveal" ? "Se están revelando los votos…" : "Los premios de la tribuna: quién reaccionó a qué."}
               </span>
+              {p.phase === "reveal" && <SkipBreak send={send} />}
               {isHost && p.phase === "tribune" && (
                 <button className="btn btn-primary" onClick={() => send({ type: "closeAwards" })}>
                   Cerrar Los Premios y seguir cantando

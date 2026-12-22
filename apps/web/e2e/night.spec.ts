@@ -148,6 +148,9 @@ test("una noche de karaoke de punta a punta", async ({ page: tv, browser, baseUR
   await expect(tv.getByTestId("reveal")).toContainText("Majo", { timeout: 8_000 });
   await tv.screenshot({ path: "test-results/tv-reveal.png" });
   await shot(tv, "tv-09-reveal");
+  // Cualquiera puede omitir la pausa entre canciones (Majo no canta ni es anfitriona)
+  await majo.getByTestId("skip-break").click();
+  await expect(tv.getByTestId("reveal")).toHaveCount(0, { timeout: 5_000 });
 
   // 9. Los Premios: Ana los empieza, Majo vota y Ana los cierra
   await ana.getByRole("tab", { name: "Anfitrión" }).click({ timeout: 15_000 });
