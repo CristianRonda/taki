@@ -2,7 +2,7 @@
 // la canción, con una marca por línea (se arrastran para moverlas); abajo la
 // canción entera para saltar. Por defecto se dibuja la voz separada: se ve
 // clarito dónde arranca a cantar alguien.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { log } from "../lib/logger";
 import { clampStart, computePeaks, followStart, hitMarker, peakBetween } from "./wavePeaks";
 
@@ -93,10 +93,10 @@ export function Waveform({ url, nowMs, durationMs, marks, selected, current, fol
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected]);
 
-  // Dibujo.
-  useEffect(() => {
-    const dpr = devicePixelRatio || 1;
-    const colors = {
+  // Dibujo. Los colores se leen una vez: getComputedStyle en cada cuadro
+  // recalculaba los estilos de toda la página (y la hacía parpadear).
+  const colors = useMemo(
+    () => ({
       wave: css("--brand"),
       waveSoft: css("--ink-faint"),
       line: css("--line"),
@@ -105,19 +105,32 @@ export function Waveform({ url, nowMs, durationMs, marks, selected, current, fol
       sel: css("--gold"),
       now: css("--lime"),
       bad: css("--danger"),
+      // El lienzo no entiende var(): la fuente ya resuelta.
+      font: getComputedStyle(document.documentElement).getPropertyValue("--font-sans").trim() || "sans-serif",
+    }),
+    [],
+  );
+  useEffect(() => {
+    const dpr = devicePixelRatio || 1;
+    /** Tamaño del lienzo solo si cambió (cambiarlo lo borra y lo vuelve a crear). */
+    const fitCanvas = (c: HTMLCanvasElement, h: number) => {
+      if (c.width !== width * dpr || c.height !== h * dpr) {
+        c.width = width * dpr;
+        c.height = h * dpr;
+      }
+      const g = c.getContext("2d")!;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return g;
     };
     const c = main.current;
     if (c) {
-      c.width = width * dpr;
-      c.height = MAIN_H * dpr;
-      const g = c.getContext("2d")!;
-      g.scale(dpr, dpr);
+      const g = fitCanvas(c, MAIN_H);
       g.clearRect(0, 0, width, MAIN_H);
       const mid = MAIN_H / 2 + 8;
       const half = MAIN_H / 2 - 14;
       // Segundos.
       g.fillStyle = colors.soft;
-      g.font = "11px var(--font-sans), sans-serif";
+      g.font = `11px ${colors.font}`;
       for (let s = Math.ceil(start / 1000); s * 1000 <= start + windowMs; s++) {
         const x = (s * 1000 - start) / msPerPx;
         const big = s % 5 === 0;
@@ -156,7 +169,7 @@ export function Waveform({ url, nowMs, durationMs, marks, selected, current, fol
         g.lineTo(x, 7);
         g.fill();
         g.globalAlpha = 1;
-        g.font = `${isSel ? "700 " : ""}12px var(--font-sans), sans-serif`;
+        g.font = `${isSel ? "700 " : ""}12px ${colors.font}`;
         const label = m.text.trim() || "♪";
         const next = sorted.find((k) => k.tMs > m.tMs);
         const room = next ? (next.tMs - m.tMs) / msPerPx - 8 : width - x;
@@ -171,10 +184,7 @@ export function Waveform({ url, nowMs, durationMs, marks, selected, current, fol
     }
     const o = over.current;
     if (o) {
-      o.width = width * dpr;
-      o.height = OVERVIEW_H * dpr;
-      const g = o.getContext("2d")!;
-      g.scale(dpr, dpr);
+      const g = fitCanvas(o, OVERVIEW_H);
       g.clearRect(0, 0, width, OVERVIEW_H);
       const per = durationMs / width;
       if (peaks) {
@@ -192,7 +202,7 @@ export function Waveform({ url, nowMs, durationMs, marks, selected, current, fol
       g.fillStyle = colors.now;
       g.fillRect(Math.round(nowMs / per), 0, 2, OVERVIEW_H);
     }
-  }, [peaks, nowMs, marks, selected, current, start, windowMs, msPerPx, width, durationMs]);
+  }, [peaks, nowMs, marks, selected, current, start, windowMs, msPerPx, width, durationMs, colors]);
 
   const xOf = (e: React.PointerEvent) => e.clientX - e.currentTarget.getBoundingClientRect().left;
   const down = (e: React.PointerEvent<HTMLCanvasElement>) => {

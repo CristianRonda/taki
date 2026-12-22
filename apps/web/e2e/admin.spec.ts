@@ -76,15 +76,36 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await editor.getByLabel("Tiempo de la línea 1").fill("0:01.5");
   await editor.getByLabel("Tiempo de la línea 1").press("Enter");
   await expect(editor.getByLabel("Tiempo de la línea 1")).toHaveValue("0:01.5");
-  await editor.getByRole("button", { name: "Agregar una línea debajo" }).first().click();
+  await editor.getByRole("button", { name: "Más opciones de la línea 1" }).click();
+  await editor.getByRole("menuitem", { name: "Agregar una vacía debajo" }).click();
   await editor.getByLabel("Texto de la línea 2").fill("Una línea nueva");
+  // Una línea que se repite: se duplica abajo y queda entre las dos vecinas.
+  await editor.getByRole("button", { name: "Más opciones de la línea 2" }).click();
+  await page.screenshot({ path: "test-results/shots/lyrics-line-menu.png" });
+  await editor.getByRole("menuitem", { name: /Duplicar abajo/ }).click();
+  await expect(editor.getByLabel("Texto de la línea 3")).toHaveValue("Una línea nueva");
+  // Teclado: Esc sale del texto sin cerrar el editor; espacio escucha y pausa;
+  // las flechas mueven la canción.
+  await editor.getByLabel("Texto de la línea 3").focus();
+  await page.keyboard.press("Escape");
+  await expect(editor).toBeVisible();
+  const at = () => editor.locator("audio").evaluate((a: HTMLAudioElement) => a.currentTime);
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect.poll(at).toBeGreaterThanOrEqual(5.9);
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(at).toBeLessThan(5.5);
+  await page.keyboard.press(" ");
+  await expect(editor.getByRole("button", { name: "Pausa", exact: true })).toBeVisible();
+  await page.keyboard.press(" ");
+  await expect(editor.getByRole("button", { name: "Escuchar", exact: true })).toBeVisible();
   await editor.getByTestId("save-lyrics").click();
   await expect(editor).toHaveCount(0);
   await expect(tools.getByText("Letra guardada ✓")).toBeVisible();
-  await expect(panel.getByText("9 líneas con tiempos")).toBeVisible();
+  await expect(panel.getByText("10 líneas con tiempos")).toBeVisible();
   const edited = await (await page.request.get(`${baseURL}/api/songs/AdminSong01`)).json();
   expect(edited.lyrics[0]).toEqual({ tMs: 1500, text: "Primera línea corregida" });
-  expect(edited.lyrics.some((l: { text: string }) => l.text === "Una línea nueva")).toBe(true);
+  expect(edited.lyrics.filter((l: { text: string }) => l.text === "Una línea nueva")).toHaveLength(2);
 
   // Voces: la canta un dúo; se nombran las voces y se dice quién canta cada línea
   const voicesEd = panel.getByTestId("voices-editor");

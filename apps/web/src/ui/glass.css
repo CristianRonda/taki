@@ -5,6 +5,8 @@
 
 body {
   background: var(--atmo-deep);
+  /* Vidrio liviano (filas, chips, controles). */
+  --glass-blur-soft: blur(18px) saturate(160%);
 }
 body::before,
 body::after {
@@ -86,8 +88,8 @@ body::after {
 :root .genre-row,
 :root .import-list li,
 :root .btn:not(.btn-primary):not(.btn-ghost):not(.btn-danger) {
-  backdrop-filter: blur(18px) saturate(160%);
-  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: var(--glass-blur-soft);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
   box-shadow: inset 0 1px 0 var(--glass-hi);
 }
 :root .card,
@@ -140,4 +142,18 @@ body::after {
   :root .tv-player {
     background: var(--surface-solid);
   }
+}
+
+/* Con un modal abierto (hoja, editor de letra, elegir letra; `useModalOpen`), lo
+   de atrás queda quieto: sin la luz que se mueve y sin desenfoque. Chrome volvía
+   a pintar cada capa de vidrio tapada en cada cuadro, y al redibujarse el modal
+   (la onda mientras suena, cada tecla) la pantalla parpadeaba. Con variables y
+   no con `body.modal-open #root *`: esa regla Chrome la revisaba contra cada
+   elemento en cada cambio (la TV se ponía lenta). */
+body.modal-open {
+  --glass-blur: none;
+  --glass-blur-soft: none;
+}
+body.modal-open::after {
+  animation-play-state: paused;
 }

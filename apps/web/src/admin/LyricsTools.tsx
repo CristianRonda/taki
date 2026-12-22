@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { getJson } from "../lib/api";
 import { log } from "../lib/logger";
+import { useModalOpen } from "../ui/modalOpen";
 import { fmtTime } from "../ui/common";
 import { LyricsEditor } from "./LyricsEditor";
 
@@ -137,6 +138,7 @@ export function PickLyricsDialog({
   durationS: number;
   onClose: (text?: string) => void;
 }) {
+  useModalOpen();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
