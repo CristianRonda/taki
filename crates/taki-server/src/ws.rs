@@ -416,6 +416,41 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
                 }
             }
         }
+        ClientMsg::TeamsSetup { settings } => {
+            let Some(a) = owned_actor(conn) else { return };
+            tracing::info!(?settings, "equipos configurados");
+            room_op(st, conn, |r| r.teams_setup(a.as_actor(), settings, seed()));
+        }
+        ClientMsg::TeamJoin { team } => {
+            let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
+            room_op(st, conn, |r| r.team_join(&p, team));
+        }
+        ClientMsg::TeamMove { player, team } => {
+            let Some(a) = owned_actor(conn) else { return };
+            room_op(st, conn, |r| r.team_move(a.as_actor(), &player, team));
+        }
+        ClientMsg::TeamsShuffle => {
+            let Some(a) = owned_actor(conn) else { return };
+            room_op(st, conn, |r| r.teams_shuffle(a.as_actor(), seed()));
+        }
+        ClientMsg::TeamRename { team, name } => {
+            let Some(a) = owned_actor(conn) else { return };
+            room_op(st, conn, |r| r.team_rename(a.as_actor(), team, &name));
+        }
+        ClientMsg::TeamsReorder { from, to } => {
+            let Some(a) = owned_actor(conn) else { return };
+            room_op(st, conn, |r| r.teams_reorder(a.as_actor(), from as usize, to as usize));
+        }
+        ClientMsg::TeamsNext => {
+            let Some(a) = owned_actor(conn) else { return };
+            room_op(st, conn, |r| r.teams_next(a.as_actor(), now, seed()));
+            let stage = st.room().teams().map(|g| g.stage);
+            tracing::info!(?stage, "equipos: siguiente etapa");
+        }
+        ClientMsg::TeamVote { singer } => {
+            let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
+            room_op(st, conn, |r| r.team_vote(&p, &singer, now));
+        }
         ClientMsg::Ping => conn.send(&ServerMsg::Pong),
     }
 }
@@ -457,6 +492,10 @@ fn room_op(st: &AppState, conn: &Conn, f: impl FnOnce(&mut taki_core::Room) -> R
 fn dup_in_queue(st: &AppState, conn: &Conn, song_id: &str, url: &str) -> bool {
     let msg = {
         let room = st.room();
+        // En equipos, la misma canción de otro equipo se junta sola (dos colores).
+        if room.teams().is_some() {
+            return false;
+        }
         let Some(it) = room.find_in_queue(song_id) else { return false };
         duplicate_msg(&room, it, url, None)
     };
@@ -480,6 +519,10 @@ fn duplicate_msg(room: &taki_core::Room, it: &taki_core::QueueItem, url: &str, l
 
 /// La misma canción con otro link: en la cola o ya bajada en la biblioteca.
 fn similar(st: &AppState, conn: &Conn, song: &taki_core::Song, url: &str) -> bool {
+    let teams = st.room().teams().is_some();
+    if teams {
+        return false;
+    }
     let lib = st.library.find_same(&song.artist, &song.title, &song.id).unwrap_or_else(|e| {
         tracing::warn!(error = %format!("{e:#}"), "no se pudo buscar duplicados en la biblioteca");
         None
@@ -556,4 +599,12 @@ async fn add_song(st: &Arc<AppState>, conn: &Conn, url: &str, partner: Option<St
         }
         Err(e) => conn.core_err(e),
     }
+}
+
+/// Semilla para sorteos y mezclas (las reglas no usan azar propio).
+fn seed() -> u64 {
+    use std::hash::{BuildHasher, Hasher};
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u64(now_ms());
+    h.finish()
 }

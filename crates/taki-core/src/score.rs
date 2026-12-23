@@ -48,6 +48,11 @@ pub struct PitchFrame {
     pub t_ms: u64,
     /// `None`: silencio o ruido.
     pub cents: Option<i32>,
+    /// Volumen en dB relativo a la voz calibrada de ese celular (0 = como
+    /// cantó «aaa» al calibrar). Lo usan los equipos para saber de quién es la nota.
+    #[serde(default)]
+    #[ts(optional)]
+    pub level: Option<f32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -233,7 +238,7 @@ mod tests {
         let mut v = VoiceTracker::default();
         let mut last = None;
         for i in 0..20 {
-            last = Some(v.feed(PitchFrame { t_ms: i * FRAME_MS as u64, cents: Some(6000) }, &reference, true));
+            last = Some(v.feed(PitchFrame { t_ms: i * FRAME_MS as u64, cents: Some(6000), level: None }, &reference, true));
         }
         let last = last.unwrap();
         assert_eq!(last.combo, 2);
@@ -277,7 +282,7 @@ mod tests {
         let mut v = VoiceTracker::default();
         let mut last = None;
         for i in 0..100 {
-            last = Some(v.feed(PitchFrame { t_ms: i * 100, cents: Some(6905) }, &r, true));
+            last = Some(v.feed(PitchFrame { t_ms: i * 100, cents: Some(6905), level: None }, &r, true));
         }
         let live = last.unwrap();
         assert_eq!(live.hint, VoiceHint::Perfect);
@@ -292,12 +297,12 @@ mod tests {
     fn hints_say_up_or_down_and_silence_in_lines() {
         let r = track(6900, 10);
         let mut v = VoiceTracker::default();
-        assert_eq!(v.feed(PitchFrame { t_ms: 0, cents: Some(6700) }, &r, true).hint, VoiceHint::Up);
-        assert_eq!(v.feed(PitchFrame { t_ms: 100, cents: Some(7100) }, &r, true).hint, VoiceHint::Down);
-        assert_eq!(v.feed(PitchFrame { t_ms: 200, cents: None }, &r, true).hint, VoiceHint::Silent);
+        assert_eq!(v.feed(PitchFrame { t_ms: 0, cents: Some(6700), level: None }, &r, true).hint, VoiceHint::Up);
+        assert_eq!(v.feed(PitchFrame { t_ms: 100, cents: Some(7100), level: None }, &r, true).hint, VoiceHint::Down);
+        assert_eq!(v.feed(PitchFrame { t_ms: 200, cents: None, level: None }, &r, true).hint, VoiceHint::Silent);
         // Frame repetido o viejo: no cuenta dos veces.
         let before = v.result();
-        v.feed(PitchFrame { t_ms: 200, cents: Some(6900) }, &r, true);
+        v.feed(PitchFrame { t_ms: 200, cents: Some(6900), level: None }, &r, true);
         assert_eq!(v.result(), before);
     }
 
@@ -309,7 +314,7 @@ mod tests {
         for i in 0..100u64 {
             let t = i * 100;
             let cents = if i % 2 == 0 { Some(6000) } else { None };
-            v.feed(PitchFrame { t_ms: t, cents }, &r, line_active(&ls, t));
+            v.feed(PitchFrame { t_ms: t, cents, level: None }, &r, line_active(&ls, t));
         }
         let s = v.result().unwrap();
         assert_eq!(s.tuning, 100);
@@ -322,7 +327,7 @@ mod tests {
         let r = track(6000, 10);
         let mut v = VoiceTracker::default();
         for i in 0..10 {
-            v.feed(PitchFrame { t_ms: i * 100, cents: None }, &r, false);
+            v.feed(PitchFrame { t_ms: i * 100, cents: None, level: None }, &r, false);
         }
         assert_eq!(v.result(), None);
     }
@@ -332,7 +337,7 @@ mod tests {
         let r = RefTrack { step_ms: FRAME_MS, notes: vec![None; 50] };
         let mut v = VoiceTracker::default();
         for i in 0..50 {
-            v.feed(PitchFrame { t_ms: i * 100, cents: Some(6000) }, &r, true);
+            v.feed(PitchFrame { t_ms: i * 100, cents: Some(6000), level: None }, &r, true);
         }
         let s = v.result().unwrap();
         assert_eq!(s.tuning, 0);

@@ -38,6 +38,7 @@ impl Room {
             return Err(CoreError::BadCategory);
         }
         self.settings = settings;
+        self.teams_for_mode();
         Ok(())
     }
 
@@ -84,6 +85,10 @@ impl Room {
     pub fn set_position(&mut self, item_id: &str, pos_ms: u64, now: u64) {
         if matches!(&self.phase, Phase::Playing { item_id: cur, .. } if cur == item_id) {
             self.position = Some(PlaybackPos { pos_ms, at: now });
+            // Equipos con «un pedazo»: se acaba al 1:30.
+            if self.round_clip_end().is_some_and(|end| pos_ms >= end) {
+                self.finish(item_id, now, false);
+            }
         }
     }
 
@@ -91,6 +96,7 @@ impl Room {
 
     /// El servidor carga la melodía y la letra de la canción que va a sonar.
     pub fn load_reference(&mut self, item_id: &str, track: RefTrack, lines: Vec<LyricLine>) {
+        self.team_round_reference(item_id, &lines);
         self.reference = Some((item_id.to_string(), track, lines));
     }
 
@@ -147,6 +153,7 @@ impl Room {
         if !it.singers.iter().any(|s| s == player) {
             return Err(CoreError::NotYourTurn);
         }
+        let frames = if self.teams.is_some() { self.team_frames(player, frames) } else { frames.to_vec() };
         let empty = (RefTrack::default(), vec![]);
         let (track, lines) = match &self.reference {
             Some((id, t, l)) if *id == item_id => (t, l),
@@ -177,8 +184,9 @@ impl Room {
             // Sin nadie más conectado o con puntaje solo de voz no hay a quién esperar.
             let voters = self.eligible_voters(&it.id);
             let wait = if self.settings.scoring == ScoreMode::Voice || voters == 0 { 0 } else { VOTE_GRACE_MS };
-            self.phase = Phase::Results { played_id: it.id, votes_close: now + wait, deadline: now + wait + RESULTS_MS };
-            if wait == 0 {
+            let (close, deadline) = self.team_results_times(now).unwrap_or((now + wait, now + wait + RESULTS_MS));
+            self.phase = Phase::Results { played_id: it.id, votes_close: close, deadline };
+            if close <= now {
                 self.close_votes();
             }
         } else {
@@ -217,7 +225,7 @@ impl Room {
         if self.player(voter).is_none() {
             return Err(CoreError::NotJoined);
         }
-        if self.settings.scoring == ScoreMode::Voice {
+        if self.settings.scoring == ScoreMode::Voice || self.teams.is_some() {
             return Err(CoreError::NotVoting);
         }
         let (song, singers) = self.voting_song(now).ok_or(CoreError::NotVoting)?;
@@ -258,9 +266,11 @@ impl Room {
                 }
             })
             .collect();
+        let played = h.id.clone();
         if let Some(h) = self.history.last_mut() {
             h.scores = scores;
         }
+        self.team_round_scores(&played);
     }
 
     /// Votos que recibió `singer` en una canción (para revelarlos).
@@ -504,6 +514,10 @@ impl Room {
 
     /// Quién ya votó (sin decir por quién) en lo que se vota ahora.
     pub(super) fn voted(&self) -> Vec<Id> {
+        if let Some(mut v) = self.team_voted() {
+            v.sort();
+            return v;
+        }
         let ids: Option<Vec<Id>> = match &self.phase {
             Phase::Playing { item_id, .. } => self.song_votes.get(item_id).map(|m| m.keys().cloned().collect()),
             Phase::Results { played_id, .. } => self.song_votes.get(played_id).map(|m| m.keys().cloned().collect()),

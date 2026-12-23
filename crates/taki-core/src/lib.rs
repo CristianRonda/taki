@@ -6,6 +6,7 @@
 //! - [`youtube`]: reconocer y normalizar links de YouTube.
 //! - [`score`]: puntaje de voz (afinación, ritmo, combo).
 //! - [`genre`]: temas por género, categorías de la noche y canciones repetidas.
+//! - [`teams`]: Modo Equipos (sorteo, relevo, puntaje por ronda, filtro de voces).
 
 pub mod genre;
 pub mod model;
@@ -13,6 +14,7 @@ pub mod protocol;
 pub mod room;
 pub mod score;
 pub mod sync;
+pub mod teams;
 pub mod youtube;
 
 pub use model::*;

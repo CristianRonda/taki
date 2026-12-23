@@ -338,7 +338,7 @@ pub struct PlayedSong {
     pub skipped: bool,
 }
 
-/// Modos de juego. Equipos y Trivia están diseñados pero aún no se juegan.
+/// Modos de juego. Trivia está diseñado pero aún no se juega.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -351,7 +351,7 @@ pub enum GameMode {
 
 impl GameMode {
     pub fn playable(self) -> bool {
-        matches!(self, Self::Free | Self::Battle)
+        matches!(self, Self::Free | Self::Battle | Self::Teams)
     }
 }
 
@@ -469,6 +469,8 @@ pub struct RoomView {
     pub position: Option<PlaybackPos>,
     /// Quién ya votó en la canción actual o en el premio en curso (sin decir por quién).
     pub voted: Vec<Id>,
+    /// Modo Equipos: equipos, canciones propuestas, rondas y puntajes.
+    pub teams: Option<crate::teams::TeamGame>,
     /// Hora del servidor (ms) para calcular cuentas regresivas sin desfase.
     #[ts(type = "number")]
     pub server_now: u64,

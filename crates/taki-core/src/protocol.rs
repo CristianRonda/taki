@@ -3,6 +3,7 @@
 use crate::model::*;
 use crate::room::RevealMode;
 use crate::score::{PitchFrame, VoiceLive};
+use crate::teams::TeamsSettings;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -149,6 +150,37 @@ pub enum ClientMsg {
     /// El anfitrión dice que no (si dice que sí, manda `transferHost`).
     DeclineHost {
         to: Id,
+    },
+    // ---------- Modo Equipos ----------
+    /// El anfitrión: cuántos equipos, cómo se arman, rondas, largo y modo de cantar.
+    TeamsSetup {
+        settings: TeamsSettings,
+    },
+    /// «Elige tu equipo» (`null`: a la tribuna).
+    TeamJoin {
+        team: Option<u8>,
+    },
+    /// El anfitrión mueve a alguien de equipo.
+    TeamMove {
+        player: Id,
+        team: Option<u8>,
+    },
+    /// «Mezclar otra vez».
+    TeamsShuffle,
+    TeamRename {
+        team: u8,
+        name: String,
+    },
+    /// Cambiar el orden de las rondas.
+    TeamsReorder {
+        from: u32,
+        to: u32,
+    },
+    /// «Siguiente»: a la próxima etapa (proponer, sorteo, rondas, marcador…).
+    TeamsNext,
+    /// «¿Quién lo hizo mejor?».
+    TeamVote {
+        singer: Id,
     },
     Ping,
 }

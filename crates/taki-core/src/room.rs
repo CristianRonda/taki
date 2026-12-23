@@ -11,6 +11,7 @@ use rand::Rng;
 use std::collections::HashMap;
 
 mod night;
+mod teams;
 pub use night::RevealMode;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -75,6 +76,45 @@ pub enum CoreError {
     WrongPhase,
     #[error("No eres quien puede revelar esos votos")]
     NotYourVotes,
+    #[error("Ese equipo no existe")]
+    NoSuchTeam,
+    #[error("Ese equipo ya está completo (4 personas)")]
+    TeamFull,
+    #[error("Primero elige un equipo")]
+    NotInTeam,
+    #[error("Ya propusiste tus 2 canciones")]
+    TooManyMine,
+    #[error("Tu equipo ya tiene 8 canciones")]
+    TooManyTeam,
+    #[error("Tu equipo ya propuso esa canción")]
+    AlreadyProposed,
+    #[error("Esa canción no es de tu equipo")]
+    NotYourTeamSong,
+    #[error("Por tu equipo no se vota")]
+    OwnTeamVote,
+    #[error("Cada equipo necesita al menos una persona")]
+    EmptyTeam,
+    #[error("Todavía no hay canciones propuestas")]
+    NoProposals,
+    #[error("Esa canción todavía se está preparando")]
+    SongNotReady,
+}
+
+impl From<crate::teams::TeamsError> for CoreError {
+    fn from(e: crate::teams::TeamsError) -> Self {
+        use crate::teams::TeamsError as T;
+        match e {
+            T::NoSuchTeam => Self::NoSuchTeam,
+            T::TeamFull => Self::TeamFull,
+            T::NotInTeam => Self::NotInTeam,
+            T::WrongStage => Self::WrongPhase,
+            T::TooManyMine => Self::TooManyMine,
+            T::TooManyTeam => Self::TooManyTeam,
+            T::AlreadyProposed => Self::AlreadyProposed,
+            T::NoSuchSong => Self::ItemNotFound,
+            T::NotYours => Self::NotYourTeamSong,
+        }
+    }
 }
 
 impl CoreError {
@@ -110,6 +150,17 @@ impl CoreError {
             Self::NothingSung => "nothing_sung",
             Self::WrongPhase => "wrong_phase",
             Self::NotYourVotes => "not_your_votes",
+            Self::NoSuchTeam => "no_such_team",
+            Self::TeamFull => "team_full",
+            Self::NotInTeam => "not_in_team",
+            Self::TooManyMine => "too_many_mine",
+            Self::TooManyTeam => "too_many_team",
+            Self::AlreadyProposed => "already_proposed",
+            Self::NotYourTeamSong => "not_your_team_song",
+            Self::OwnTeamVote => "own_team_vote",
+            Self::EmptyTeam => "empty_team",
+            Self::NoProposals => "no_proposals",
+            Self::SongNotReady => "song_not_ready",
         }
     }
 }
@@ -197,6 +248,14 @@ pub struct Room {
     /// Votos que faltan mostrar en una revelación y a dónde volver después.
     reveal_pending: Vec<RevealedVote>,
     reveal_return: night::RevealReturn,
+    /// Modo Equipos (si el anfitrión lo eligió).
+    teams: Option<crate::teams::TeamGame>,
+    /// Ronda (id del turno) → votante → por quién votó («¿Quién lo hizo mejor?»).
+    team_votes: HashMap<Id, HashMap<Id, Id>>,
+    /// Lo que oyó cada celular hace poco, para comparar entre celulares.
+    heard: HashMap<Id, std::collections::VecDeque<crate::teams::Heard>>,
+    /// Notas que esperan un momento (a que lleguen las de los otros celulares).
+    pending_frames: HashMap<Id, Vec<crate::score::PitchFrame>>,
 }
 
 fn token() -> String {
@@ -246,6 +305,10 @@ impl Room {
             awards_given: vec![],
             reveal_pending: vec![],
             reveal_return: night::RevealReturn::Lobby,
+            teams: None,
+            team_votes: HashMap::new(),
+            heard: HashMap::new(),
+            pending_frames: HashMap::new(),
         }
     }
 
@@ -300,6 +363,7 @@ impl Room {
             guide: self.guide,
             position: self.position,
             voted: self.voted(),
+            teams: self.teams_view(),
             server_now: now,
         }
     }
@@ -340,6 +404,7 @@ impl Room {
             }
             let p = Player { id: new_id(), name: name.to_string(), color, character, connected: true, joined_at: now };
             self.players.push(p.clone());
+            self.late_joiner(&p.id);
             p
         };
         self.tokens.insert(tok.clone(), player.id.clone());
@@ -497,7 +562,20 @@ impl Room {
             }
             singers.push(p.to_string());
         }
+        if self.teams.is_some() {
+            self.teams.as_ref().map(|g| g.can_propose(by)).transpose()?;
+            if partner.is_some() {
+                return Err(CoreError::WrongPhase);
+            }
+        }
         let id = new_id();
+        if let Some(g) = &mut self.teams {
+            // Si otro equipo ya la propuso, queda una sola con los dos colores.
+            if !g.propose(by, &id, &song)? {
+                let same = g.proposals.iter().find(|p| p.song.id == song.id).map(|p| p.item_id.clone());
+                return Ok(same.unwrap_or(id));
+            }
+        }
         let battle = self.settings.mode == GameMode::Battle;
         let roles = (0..singers.len() as u8).collect();
         self.queue.push(QueueItem { id: id.clone(), song, singers, added_by: by.to_string(), status, bumped: false, battle, roles });
@@ -581,6 +659,9 @@ impl Room {
     }
 
     pub fn remove_item(&mut self, actor: Actor, item_id: &str, now: u64) -> CoreResult<()> {
+        if self.teams.is_some() && self.current_item_id() != Some(item_id) {
+            return self.withdraw_proposal(actor, item_id);
+        }
         let it = self.item(item_id).ok_or(CoreError::ItemNotFound)?;
         let own = matches!(actor, Actor::Player(p) if it.added_by == p);
         if !own && !self.is_host(actor) {
@@ -627,6 +708,11 @@ impl Room {
 
     /// Si no suena nada, llama al primero de la cola que esté listo.
     pub fn advance(&mut self, now: u64) {
+        if self.teams.is_some() {
+            // En equipos no hay cola: las rondas las arranca el anfitrión.
+            self.round_over_if_done();
+            return;
+        }
         if !self.started || !matches!(self.phase, Phase::Lobby) {
             return;
         }
@@ -661,6 +747,9 @@ impl Room {
     /// «Dame un momento»: deja pasar a la siguiente canción lista (o pide 20 s
     /// más si no hay otra). Una sola vez por canción, como el plazo vencido.
     pub fn postpone(&mut self, player: &str, now: u64) -> CoreResult<()> {
+        if self.teams.is_some() {
+            return Err(CoreError::WrongPhase);
+        }
         let pos = self.my_turn(player)?;
         if self.queue[pos].bumped {
             return Err(CoreError::AlreadyPostponed);
@@ -684,6 +773,9 @@ impl Room {
 
     /// «Pasar mi turno»: la canción va al final de la cola.
     pub fn pass_turn(&mut self, player: &str, now: u64) -> CoreResult<()> {
+        if self.teams.is_some() {
+            return Err(CoreError::WrongPhase);
+        }
         let pos = self.my_turn(player)?;
         let it = self.queue.remove(pos);
         self.queue.push(it);
@@ -724,7 +816,7 @@ impl Room {
             return true;
         };
         let next_ready = self.queue.iter().skip(pos + 1).position(|i| i.status == ItemStatus::Ready).map(|p| p + pos + 1);
-        match next_ready {
+        match next_ready.filter(|_| self.teams.is_none()) {
             Some(np) if !self.queue[pos].bumped => {
                 self.queue[pos].bumped = true;
                 self.queue.swap(pos, np);
@@ -838,5 +930,7 @@ impl Room {
     }
 }
 
+#[cfg(test)]
+mod teams_tests;
 #[cfg(test)]
 mod tests;

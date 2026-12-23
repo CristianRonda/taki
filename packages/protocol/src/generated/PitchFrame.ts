@@ -7,4 +7,9 @@ export type PitchFrame = { tMs: number,
 /**
  * `None`: silencio o ruido.
  */
-cents: number | null, };
+cents: number | null, 
+/**
+ * Volumen en dB relativo a la voz calibrada de ese celular (0 = como
+ * cantó «aaa» al calibrar). Lo usan los equipos para saber de quién es la nota.
+ */
+level?: number, };

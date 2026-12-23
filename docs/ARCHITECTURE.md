@@ -181,6 +181,15 @@ voz (`QueueItem.roles`, `joinDuo { role }`, `setRole`); caben tantas personas
 como voces (hasta 4). En la web, `lib/parts.ts::whoSings` decide quién canta
 cada línea (sin voces: el reparto A, B, juntos de siempre).
 
+## Modo Equipos
+
+Equipos que compiten ronda por ronda con la misma canción. Las reglas puras
+están en `taki-core/src/teams.rs` (sorteo, relevo, pedazo de 1:30, puntaje,
+filtro de voces) y su conexión con la sala en `room/teams.rs`: las canciones
+propuestas son turnos de la cola (se preparan igual), pero en equipos
+`advance()` no llama a nadie: cada ronda la arranca el anfitrión con
+`teamsNext`. Diseño completo en [`MODO-EQUIPOS.md`](MODO-EQUIPOS.md).
+
 ## Permisos
 
 | Acción | Quién |

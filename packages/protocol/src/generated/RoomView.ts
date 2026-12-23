@@ -9,6 +9,7 @@ import type { Player } from "./Player";
 import type { QueueItem } from "./QueueItem";
 import type { ReactionCounts } from "./ReactionCounts";
 import type { StageView } from "./StageView";
+import type { TeamGame } from "./TeamGame";
 
 /**
  * Lo que ven todos de la sala (sin tokens ni secretos).
@@ -26,6 +27,10 @@ open: boolean, settings: NightSettings, stage: StageView, camera: Camera, guide:
  * Quién ya votó en la canción actual o en el premio en curso (sin decir por quién).
  */
 voted: Array<string>, 
+/**
+ * Modo Equipos: equipos, canciones propuestas, rondas y puntajes.
+ */
+teams: TeamGame | null, 
 /**
  * Hora del servidor (ms) para calcular cuentas regresivas sin desfase.
  */

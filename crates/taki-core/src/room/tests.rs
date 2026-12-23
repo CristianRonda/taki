@@ -248,8 +248,8 @@ fn add_with_partner_and_battle_mode() {
 
     let battle = NightSettings { mode: GameMode::Battle, categories: vec!["c90".into(), "regg".into()], scoring: ScoreMode::Voice };
     assert_eq!(r.configure(Actor::Player(&d), battle.clone()).unwrap_err(), CoreError::NotHost);
-    let teams = NightSettings { mode: GameMode::Teams, ..battle.clone() };
-    assert_eq!(r.configure(Actor::Player(&a), teams).unwrap_err(), CoreError::ModeNotReady);
+    let trivia = NightSettings { mode: GameMode::Trivia, ..battle.clone() };
+    assert_eq!(r.configure(Actor::Player(&a), trivia).unwrap_err(), CoreError::ModeNotReady);
     let bad = NightSettings { categories: vec!["polka".into()], ..battle.clone() };
     assert_eq!(r.configure(Actor::Player(&a), bad).unwrap_err(), CoreError::BadCategory);
     r.configure(Actor::Player(&a), battle).unwrap();
@@ -317,7 +317,7 @@ fn microphone_frames_become_a_voice_score() {
     let lines = vec![LyricLine { t_ms: 0, text: "la la la".into() }];
     r.load_reference(&i1, RefTrack { step_ms: 100, notes: vec![Some(6000); 60] }, lines);
     assert!(r.needs_reference().is_none());
-    let frames: Vec<PitchFrame> = (0..50).map(|i| PitchFrame { t_ms: i * 100, cents: Some(4800) }).collect();
+    let frames: Vec<PitchFrame> = (0..50).map(|i| PitchFrame { t_ms: i * 100, cents: Some(4800), level: None }).collect();
     assert_eq!(r.voice(&d, &frames).unwrap_err(), CoreError::NotYourTurn);
     let live = r.voice(&a, &frames).unwrap().unwrap();
     assert_eq!(live.combo, 5);
