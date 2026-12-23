@@ -11,6 +11,19 @@
   align-items: center;
   justify-content: center;
 }
+/* Dentro de otra página (vista previa del admin). */
+.tm-frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--atmo-deep);
+}
+.tm-frame > .tm {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
 .tm {
   width: 1280px;
   height: 720px;

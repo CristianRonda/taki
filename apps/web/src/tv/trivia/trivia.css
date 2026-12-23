@@ -1,0 +1,98 @@
+/* Modo Trivia en la TV: lo que falta sobre teams.css (mismos tableros de 1280×720).
+   Copia del canvas «Taki · Modo Trivia (flujo)». Colores solo desde los tokens. */
+
+.tm .tv-bar {
+  transform-origin: 50% 100%;
+  animation: tv-eq 0.9s ease-in-out infinite alternate;
+}
+.tm .tv-unblur {
+  animation: tv-unblur 12s ease-out both;
+}
+.tm .tv-pop {
+  animation: tv-pop 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+.tm .tv-fill {
+  transform-origin: 0 50%;
+}
+.tm .tv-opt {
+  animation: tm-rise 0.5s ease-out both;
+}
+.tm .tv-blur-bg {
+  position: absolute;
+  inset: -60px;
+  width: 1400px;
+  height: 840px;
+  object-fit: cover;
+  filter: blur(48px) saturate(1.4) brightness(0.45);
+  opacity: 0.6;
+}
+.tm .tv-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--atmo-deep) 20%, transparent) 0%,
+    color-mix(in srgb, var(--atmo-deep) 55%, transparent) 60%,
+    var(--atmo-deep) 100%
+  );
+}
+.tm .tv-cv {
+  position: absolute;
+  overflow: hidden;
+  box-shadow: 0 14px 30px color-mix(in srgb, var(--shade) 55%, transparent);
+}
+.tm .tv-cv img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+@keyframes tv-eq {
+  0% {
+    transform: scaleY(0.25);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+  100% {
+    transform: scaleY(0.4);
+  }
+}
+@keyframes tv-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes tv-unblur {
+  from {
+    filter: blur(26px) saturate(1.3);
+  }
+  to {
+    filter: blur(4px) saturate(1.1);
+  }
+}
+@keyframes tv-pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tm .tv-bar,
+  .tm .tv-unblur,
+  .tm .tv-pop,
+  .tm .tv-opt {
+    animation: none;
+  }
+}

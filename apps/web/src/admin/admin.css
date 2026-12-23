@@ -1810,3 +1810,177 @@ body.dragging-line * {
     padding-left: 0;
   }
 }
+
+/* Banco de preguntas de la trivia (canvas «Admin-Banco»). */
+.qb-card {
+  border-radius: 20px;
+  padding: 18px;
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.qb-pill {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.qb-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.qb-box {
+  border-radius: 14px;
+  padding: 14px;
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.qb-box.origin {
+  background: color-mix(in srgb, var(--gold) 6%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 25%, transparent);
+  gap: 8px;
+}
+.qb-eyebrow {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.qb-opts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.qb-opt {
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink-soft);
+}
+.qb-opt.ok {
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  box-shadow: inset 0 0 0 1.5px var(--success);
+  color: var(--ink);
+}
+.qb-edit-opt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.qb-edit-opt .field {
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  font-size: 13px;
+}
+.qb-radio {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  padding: 0;
+  border: 2px solid color-mix(in srgb, var(--ink) 35%, transparent);
+  background: transparent;
+  cursor: pointer;
+}
+.qb-radio[aria-pressed="true"] {
+  border-color: var(--success);
+  background: var(--success);
+}
+.qb-step {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.qb-health {
+  min-height: 52px;
+  padding: 6px 16px;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  color: var(--ink);
+}
+.qb-health.low {
+  border-color: color-mix(in srgb, var(--gold) 50%, transparent);
+}
+.qb-health[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--on-brand);
+}
+@media (max-width: 760px) {
+  .qb-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* «Así se ve en la TV»: la pantalla de la TV dentro de un cuadro. */
+.tv-preview-back {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--atmo-deep) 82%, transparent);
+  backdrop-filter: blur(6px);
+}
+.tv-preview {
+  max-width: calc(100vw - 48px);
+  box-sizing: border-box;
+  padding: 16px;
+  border-radius: 20px;
+  background: linear-gradient(var(--surface-1), var(--surface-1)), var(--atmo-deep);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 30px 80px color-mix(in srgb, var(--shade) 60%, transparent);
+}
+.tv-preview-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.tv-preview-tabs button {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+.tv-preview-tabs button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--on-brand);
+}

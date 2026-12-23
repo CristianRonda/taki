@@ -16,14 +16,16 @@ function setup(t: Taki, game: TeamGame, change: Partial<TeamsSettings>) {
 
 // ---------- 1 · Arma los equipos ----------
 
-export function TvForming({ t, room, game }: Props) {
+/** `trivia`: la misma pantalla para armar los equipos de la trivia (sin rondas ni canciones). */
+export function TvForming({ t, room, game, trivia = false }: Props & { trivia?: boolean }) {
   const count = game.teams.length;
+  const min = trivia ? 1 : 2;
   const shuffle = game.settings.assign === "shuffle";
   const [over, setOver] = useState<number | null>(null);
   const teams = game.teams.map((tm, k) => {
     const color = teamColor(k);
-    const short = tm.members.length < 2;
-    return { ...tm, color, k, short, warnText: `Le falta ${2 - tm.members.length}` };
+    const short = tm.members.length < min;
+    return { ...tm, color, k, short, warnText: `Le falta ${min - tm.members.length}` };
   });
   const empty = teams.some((x) => x.members.length === 0);
   const ok = teams.every((x) => !x.short);
@@ -32,7 +34,9 @@ export function TvForming({ t, room, game }: Props) {
   const piece = lengthOf(game) === "piece";
   const relay = game.settings.sing === "relay";
   const hint = !ok
-    ? "Cada equipo necesita de 2 a 4 personas."
+    ? trivia
+      ? "Cada equipo necesita al menos una persona."
+      : "Cada equipo necesita de 2 a 4 personas."
     : free.length
       ? `Falta elegir: ${listJoin(free.map((p) => p.name))}.`
       : "Arrastra a alguien para cambiarlo de equipo.";
@@ -45,7 +49,7 @@ export function TvForming({ t, room, game }: Props) {
   return (
     <Board testId="tv-teams-forming">
       <Head
-        label="Modo equipos"
+        label={trivia ? "Trivia musical" : "Modo equipos"}
         title="Arma los equipos"
         size={64}
         right={
@@ -114,42 +118,46 @@ export function TvForming({ t, room, game }: Props) {
             Mezclar solos
           </button>
         </div>
-        <button
-          type="button"
-          style={{ all: "unset", cursor: "pointer", display: "flex", flexDirection: "column", gap: 4 }}
-          onClick={() => setup(t, game, { rounds: rounds >= 8 ? null : rounds + 1 })}
-        >
-          <div className="lbl" style={{ color: "var(--ink-muted)" }}>
-            Rondas
-          </div>
-          <div style={{ fontSize: 22, fontWeight: 700 }}>
-            {rounds} {rounds === 1 ? "ronda" : "rondas"}{" "}
-            <span style={{ fontSize: 14, fontWeight: 600, color: "var(--ink-soft)" }}>
-              · {game.settings.rounds == null ? "sugerido" : "elegido"}
-            </span>
-          </div>
-          <div style={{ fontSize: 13, color: "var(--ink-muted)" }}>Para que todos canten al menos una vez</div>
-        </button>
-        <button
-          type="button"
-          style={{ all: "unset", cursor: "pointer", display: "flex", flexDirection: "column", gap: 4 }}
-          onClick={() => setup(t, game, { length: piece ? "full" : "piece" })}
-        >
-          <div className="lbl" style={{ color: "var(--ink-muted)" }}>
-            Canción
-          </div>
-          <div style={{ fontSize: 22, fontWeight: 700 }}>{piece ? "Un pedazo de 1:30" : "Completa"}</div>
-        </button>
-        <button
-          type="button"
-          style={{ all: "unset", cursor: "pointer", display: "flex", flexDirection: "column", gap: 4 }}
-          onClick={() => setup(t, game, { sing: relay ? "together" : "relay" })}
-        >
-          <div className="lbl" style={{ color: "var(--ink-muted)" }}>
-            Cómo se canta
-          </div>
-          <div style={{ fontSize: 22, fontWeight: 700 }}>{relay ? "Relevo por frases" : "Todos a la vez"}</div>
-        </button>
+        {!trivia && (
+          <>
+            <button
+              type="button"
+              style={{ all: "unset", cursor: "pointer", display: "flex", flexDirection: "column", gap: 4 }}
+              onClick={() => setup(t, game, { rounds: rounds >= 8 ? null : rounds + 1 })}
+            >
+              <div className="lbl" style={{ color: "var(--ink-muted)" }}>
+                Rondas
+              </div>
+              <div style={{ fontSize: 22, fontWeight: 700 }}>
+                {rounds} {rounds === 1 ? "ronda" : "rondas"}{" "}
+                <span style={{ fontSize: 14, fontWeight: 600, color: "var(--ink-soft)" }}>
+                  · {game.settings.rounds == null ? "sugerido" : "elegido"}
+                </span>
+              </div>
+              <div style={{ fontSize: 13, color: "var(--ink-muted)" }}>Para que todos canten al menos una vez</div>
+            </button>
+            <button
+              type="button"
+              style={{ all: "unset", cursor: "pointer", display: "flex", flexDirection: "column", gap: 4 }}
+              onClick={() => setup(t, game, { length: piece ? "full" : "piece" })}
+            >
+              <div className="lbl" style={{ color: "var(--ink-muted)" }}>
+                Canción
+              </div>
+              <div style={{ fontSize: 22, fontWeight: 700 }}>{piece ? "Un pedazo de 1:30" : "Completa"}</div>
+            </button>
+            <button
+              type="button"
+              style={{ all: "unset", cursor: "pointer", display: "flex", flexDirection: "column", gap: 4 }}
+              onClick={() => setup(t, game, { sing: relay ? "together" : "relay" })}
+            >
+              <div className="lbl" style={{ color: "var(--ink-muted)" }}>
+                Cómo se canta
+              </div>
+              <div style={{ fontSize: 22, fontWeight: 700 }}>{relay ? "Relevo por frases" : "Todos a la vez"}</div>
+            </button>
+          </>
+        )}
       </div>
 
       <div
@@ -255,9 +263,9 @@ export function TvForming({ t, room, game }: Props) {
             </button>
           )
         }
-        go="Listo: a elegir canciones"
+        go={trivia ? "Listo: ¡a jugar!" : "Listo: a elegir canciones"}
         disabled={empty}
-        onGo={() => send(t, { type: "teamsNext" })}
+        onGo={() => send(t, { type: trivia ? "triviaNext" : "teamsNext" })}
       />
     </Board>
   );

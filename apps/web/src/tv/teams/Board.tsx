@@ -1,9 +1,15 @@
 // Tablero fijo de 1280×720 (las medidas del canvas) escalado a la TV.
-import { useEffect, useState, type CSSProperties, type ReactNode, type Ref } from "react";
+import { createContext, useContext, useEffect, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import "./teams.css";
 
 export const W = 1280;
 export const H = 720;
+
+/**
+ * Para mostrar un tablero dentro de otra página (la vista previa del admin):
+ * con un ancho, el tablero se dibuja a ese tamaño en vez de llenar la pantalla.
+ */
+export const BoardFrame = createContext<number | null>(null);
 
 export function useScale() {
   const calc = () => Math.min(innerWidth / W, innerHeight / H);
@@ -32,9 +38,11 @@ export function Board({
   testId?: string;
   stageRef?: Ref<HTMLDivElement>;
 }) {
-  const scale = useScale();
+  const screen = useScale();
+  const frame = useContext(BoardFrame);
+  const scale = frame != null ? frame / W : screen;
   return (
-    <div className="tm-fit">
+    <div className={frame != null ? "tm-frame" : "tm-fit"} style={frame != null ? { width: frame, height: H * scale } : undefined}>
       <div className="tm" ref={stageRef} style={{ "--tm-scale": scale } as CSSProperties} data-testid={testId}>
         <div className={`tm-bg ${dim ? "dim" : ""}`} aria-hidden="true" />
         {orbs && (

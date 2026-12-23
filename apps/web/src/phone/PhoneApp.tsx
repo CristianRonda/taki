@@ -19,6 +19,7 @@ import { AwardsScreen, MicScreen, MyResults, SkipBreak, VoteCard } from "./Night
 import { CharacterArt } from "../ui/characters";
 import { PhonePropose, PhoneTeamPick, PhoneVote, PhoneWatch } from "./teams/PhoneTeams";
 import { Calibrate, useCalib } from "./teams/Calibrate";
+import { PhoneTrivia } from "./trivia/PhoneTrivia";
 import "./phone.css";
 
 export type Send = Taki["client"]["send"];
@@ -105,7 +106,10 @@ function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
   const [calibSkipped, setCalibSkipped] = useState(false);
   let bare = false;
   if (isHost && (!room.open || setup)) focus = <HostSetup room={room} send={send} onDone={() => setSetup(false)} />;
-  else if (game) {
+  else if (room.open && room.trivia) {
+    bare = true;
+    focus = <PhoneTrivia t={t} room={room} game={room.trivia} meId={meId} isHost={isHost} onSettings={() => setSetup(true)} />;
+  } else if (game) {
     const tp = {
       t,
       room,

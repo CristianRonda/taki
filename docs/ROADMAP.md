@@ -44,7 +44,9 @@
 
 - [x] Separación de voz con IA opcional (audio-separator + Mel-Band RoFormer, se instala desde el Doctor): pista sin voz limpia, guía de tono y letra alineadas con la voz separada. Sin instalar, queda el filtro rápido de ffmpeg.
 - [ ] Separación de voz dentro de Taki, sin Python (Rust + ONNX Runtime + MDX-Net).
-- [ ] Modos Equipos y Trivia musical.
+- [x] Modo Equipos.
+- [x] Modo Trivia musical, fase 1 (plantillas, sin IA).
+- [ ] Modo Trivia, fase 2: preguntas y datos curiosos con IA.
 - [ ] Detectar las partes del dúo desde la letra (hoy se reparten por líneas: A, B, juntos).
 - [ ] Animaciones propias para géneros sin tema (se guardan para revisar en `/api/library/genres`).
 - [ ] Panel de administración.

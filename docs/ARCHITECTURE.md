@@ -190,6 +190,17 @@ propuestas son turnos de la cola (se preparan igual), pero en equipos
 `advance()` no llama a nadie: cada ronda la arranca el anfitrión con
 `teamsNext`. Diseño completo en [`MODO-EQUIPOS.md`](MODO-EQUIPOS.md).
 
+## Modo Trivia
+
+Preguntas con las canciones de la biblioteca. Las reglas están en
+`taki-core/src/trivia.rs` (plantillas, puntos, voto del equipo, selección sin
+repetir y las etapas de `TriviaGame`) y su conexión con la sala en
+`room/trivia.rs`: mientras hay trivia, `advance()` no toca la cola y la fase de
+la sala sigue en `Lobby`. Los equipos se arman con la misma pantalla de Equipos
+(`TriviaGame.roster`). El servidor arma las preguntas en un hilo aparte
+(`taki-server/src/trivia.rs`) y guarda el banco en SQLite. Diseño completo en
+[`MODO-TRIVIA.md`](MODO-TRIVIA.md).
+
 ## Permisos
 
 | Acción | Quién |

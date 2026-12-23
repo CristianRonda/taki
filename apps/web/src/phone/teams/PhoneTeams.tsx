@@ -20,6 +20,8 @@ type P = {
   onSettings?: () => void;
   calibrated?: boolean;
   onCalibrate?: () => void;
+  /** La misma pantalla, para armar los equipos de la trivia. */
+  trivia?: boolean;
 };
 const send = (t: Taki): Send => t.client.send.bind(t.client);
 
@@ -34,7 +36,19 @@ export function Shell({ children, testId }: { children: ReactNode; testId?: stri
 }
 
 /** Arriba: quién soy y en qué modo (o en qué equipo estoy). */
-function MeChip({ room, meId, game, onSettings }: { room: RoomView; meId: string; game: TeamGame; onSettings?: () => void }) {
+export function MeChip({
+  room,
+  meId,
+  game,
+  onSettings,
+  mode = "Modo equipos",
+}: {
+  room: RoomView;
+  meId: string;
+  game: TeamGame;
+  onSettings?: () => void;
+  mode?: string;
+}) {
   const me = room.players.find((p) => p.id === meId);
   const k = teamOf(game, meId);
   return (
@@ -60,7 +74,9 @@ function MeChip({ room, meId, game, onSettings }: { room: RoomView; meId: string
           >
             {initial(me?.name ?? "?")}
           </span>
-          <span style={{ fontSize: 13, fontWeight: 600 }}>{me?.name} · Modo equipos</span>
+          <span style={{ fontSize: 13, fontWeight: 600 }}>
+            {me?.name} · {mode}
+          </span>
         </div>
       ) : (
         <span
@@ -97,20 +113,23 @@ function MeChip({ room, meId, game, onSettings }: { room: RoomView; meId: string
 
 // ---------- Elige tu equipo ----------
 
-export function PhoneTeamPick({ t, room, game, meId, isHost, onSettings, calibrated, onCalibrate }: P) {
+export function PhoneTeamPick({ t, room, game, meId, isHost, onSettings, calibrated, onCalibrate, trivia }: P) {
   const mine = teamOf(game, meId);
   const shuffle = game.settings.assign === "shuffle";
   const s = send(t);
   const empty = game.teams.some((tm) => tm.members.length === 0);
+  const after = trivia ? "Cuando todos elijan, empieza la trivia." : "Cuando todos elijan, cada equipo propone sus canciones.";
   return (
     <Shell testId="phone-team-pick">
-      <MeChip room={room} meId={meId} game={game} onSettings={isHost ? onSettings : undefined} />
+      <MeChip room={room} meId={meId} game={game} onSettings={isHost ? onSettings : undefined} mode={trivia ? "Trivia" : undefined} />
       <div>
         <h1 className="disp">{shuffle && mine != null ? "Tu equipo" : "Elige tu equipo"}</h1>
         <p className="ptm-lead">
           {shuffle
             ? "Se mezclaron solos. El anfitrión puede moverte para que quede parejo."
-            : "De 2 a 4 por equipo. El anfitrión puede moverte para que quede parejo."}
+            : trivia
+              ? "Hasta 4 por equipo. Cada equipo va con lo que vota la mayoría."
+              : "De 2 a 4 por equipo. El anfitrión puede moverte para que quede parejo."}
         </p>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -155,10 +174,10 @@ export function PhoneTeamPick({ t, room, game, meId, isHost, onSettings, calibra
           );
         })}
       </div>
-      {isHost && <TeamsSettingsCard t={t} game={game} />}
+      {isHost && !trivia && <TeamsSettingsCard t={t} game={game} />}
       {isHost && <HostMoves t={t} room={room} game={game} />}
       <div className="ptm-foot">
-        {onCalibrate && mine != null && (
+        {onCalibrate && !trivia && mine != null && (
           <button
             type="button"
             className="g ptm-note"
@@ -179,16 +198,21 @@ export function PhoneTeamPick({ t, room, game, meId, isHost, onSettings, calibra
         <div className="g ptm-note">
           {mine != null ? (
             <>
-              Estás en <b style={{ color: teamColor(mine) }}>{game.teams[mine].name}</b>. Cuando todos elijan, cada equipo propone sus
-              canciones.
+              Estás en <b style={{ color: teamColor(mine) }}>{game.teams[mine].name}</b>. {after}
             </>
           ) : (
-            "Toca un equipo para entrar. Cuando todos elijan, cada equipo propone sus canciones."
+            `Toca un equipo para entrar. ${after}`
           )}
         </div>
         {isHost ? (
-          <button type="button" className="ptm-go" disabled={empty} onClick={() => s({ type: "teamsNext" })} data-testid="teams-next">
-            {empty ? "Falta gente en un equipo" : "Siguiente: propón canciones"}
+          <button
+            type="button"
+            className="ptm-go"
+            disabled={empty}
+            onClick={() => s({ type: trivia ? "triviaNext" : "teamsNext" })}
+            data-testid="teams-next"
+          >
+            {empty ? "Falta gente en un equipo" : trivia ? "Listo: ¡a jugar!" : "Siguiente: propón canciones"}
           </button>
         ) : (
           <WaitHost room={room} />
@@ -264,7 +288,7 @@ function HostMoves({ t, room, game }: { t: Taki; room: RoomView; game: TeamGame 
   );
 }
 
-function WaitHost({ room }: { room: RoomView }) {
+export function WaitHost({ room }: { room: RoomView }) {
   const host = room.hostId ? room.players.find((p) => p.id === room.hostId) : null;
   return (
     <div

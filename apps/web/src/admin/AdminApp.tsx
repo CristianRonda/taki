@@ -10,6 +10,7 @@ import { Icon } from "../ui/bits";
 import { GenresManager } from "./GenresManager";
 import { ImportPanel } from "./ImportPanel";
 import { SharePanel } from "./SharePanel";
+import { TriviaBank } from "./TriviaBank";
 import { Cover } from "./Cover";
 import { ActivityBubble } from "../ui/ActivityBubble";
 import { ListSkeleton } from "../ui/Skeleton";
@@ -34,7 +35,7 @@ import "./admin.css";
 
 type Counts = { all: number; serious: number; lyrics: number; data: number };
 
-type View = "songs" | "issues" | "artist" | "album" | "decade" | "genre" | "genres" | "import" | "share";
+type View = "songs" | "issues" | "artist" | "album" | "decade" | "genre" | "genres" | "import" | "share" | "trivia";
 
 /** Íconos del menú (trazos de 24×24): con el menú angosto solo se ven ellos. */
 const VIEWS: { id: View; label: string; icon: string }[] = [
@@ -47,6 +48,11 @@ const VIEWS: { id: View; label: string; icon: string }[] = [
   { id: "genres", label: "Editar géneros", icon: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M16 4v4M10 10v4M18 16v4" },
   { id: "import", label: "Agregar canciones", icon: "M12 5v14M5 12h14" },
   { id: "share", label: "Exportar e importar", icon: "M12 3v12M8 11l4 4 4-4M4 17v3h16v-3" },
+  {
+    id: "trivia",
+    label: "Banco de preguntas",
+    icon: "M9 9a3 3 0 1 1 4 2.8c-.6.3-1 .9-1 1.6V15M12 19h.01M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z",
+  },
 ];
 const TV_ICON = "M3 5h18v12H3zM8 21h8M12 17v4";
 const COLLAPSE_ICON = "M15 6l-6 6 6 6";
@@ -63,7 +69,7 @@ const SORTS: { id: Filters["sort"]; label: string }[] = [
 ];
 
 /** Pantallas de administrar (sin lista de canciones ni filtros). */
-const MANAGE: View[] = ["genres", "import", "share"];
+const MANAGE: View[] = ["genres", "import", "share", "trivia"];
 
 /** Qué filtro abre cada grupo al tocarlo. */
 const GROUP_FILTER: Partial<Record<View, keyof Filters>> = { artist: "artist", album: "album", decade: "decade", genre: "genre" };
@@ -488,6 +494,7 @@ export function AdminApp() {
             {view === "genres" && <GenresManager genres={genres} onChange={reload} />}
             {view === "import" && <ImportPanel onChange={reload} />}
             {view === "share" && <SharePanel genres={genres} onChange={reload} />}
+            {view === "trivia" && <TriviaBank />}
           </div>
         )}
 

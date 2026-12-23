@@ -11,9 +11,9 @@ import { join } from "node:path";
 const basePort = Number(process.env.TAKI_E2E_PORT ?? 7788);
 const external = process.env.TAKI_E2E_URL;
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1600, height: 900 } };
-const specs = external ? ["night"] : ["night", "host", "admin", "teams"];
+const specs = external ? ["night"] : ["night", "host", "admin", "teams", "trivia"];
 
-const server = (port: number) => ({
+const server = (port: number, extra: Record<string, string> = {}) => ({
   command: `cargo run -q -p taki-server -- serve --port ${port} --no-auto-update`,
   cwd: "../..",
   url: `http://localhost:${port}/api/health`,
@@ -26,6 +26,7 @@ const server = (port: number) => ({
     TAKI_WEB_DIR: "apps/web/dist",
     TAKI_PUBLIC_HOST: "localhost",
     TAKI_HTTPS_PORT: String(port + 1000),
+    ...extra,
   },
 });
 
@@ -55,5 +56,6 @@ export default defineConfig({
     testMatch: `${name}.spec.ts`,
     use: { ...desktop, baseURL: external ?? `http://localhost:${basePort + i}` },
   })),
-  webServer: external ? undefined : specs.map((_, i) => server(basePort + i)),
+  // La trivia necesita una biblioteca con varias canciones.
+  webServer: external ? undefined : specs.map((name, i) => server(basePort + i, name === "trivia" ? { TAKI_DEMO_SONGS: "24" } : {})),
 });
