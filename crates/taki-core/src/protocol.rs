@@ -178,9 +178,9 @@ pub enum ClientMsg {
     },
     /// «Siguiente»: a la próxima etapa (proponer, sorteo, rondas, marcador…).
     TeamsNext,
-    /// «¿Quién lo hizo mejor?».
+    /// «¿Quién lo hizo mejor?». Sin `singer`: «Omitir».
     TeamVote {
-        singer: Id,
+        singer: Option<Id>,
     },
     Ping,
 }

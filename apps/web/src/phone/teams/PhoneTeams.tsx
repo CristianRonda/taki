@@ -639,11 +639,13 @@ export function PhoneVote({ t, room, game, meId }: P) {
   const round = currentRound(game);
   const mine = teamOf(game, meId);
   const [pick, setPick] = useState<string | null>(null);
+  // `null`: todavía no; "": omitió.
   const [sent, setSent] = useState<string | null>(null);
   const voted = room.voted.includes(meId);
   if (!round) return null;
   const singers = round.singers.map((id, k) => ({ id, k })).filter((x): x is { id: string; k: number } => !!x.id);
-  const options = singers.filter((x) => x.k !== mine);
+  // Se vota por cualquiera que cantó (también de tu equipo), menos por ti.
+  const options = singers.filter((x) => x.id !== meId);
   const chosen = pick ?? (options.length === 1 ? options[0].id : null);
   const n = (game.current ?? 0) + 1;
   if (round.tiebreak)
@@ -674,12 +676,12 @@ export function PhoneVote({ t, room, game, meId }: P) {
       <div>
         <h1 className="disp">¿Quién lo hizo mejor?</h1>
         <p className="ptm-lead">
-          {round.song.title} · {round.song.artist}. Elige a una persona{mine != null ? "; por tu equipo no se vota." : "."}
+          {round.song.title} · {round.song.artist}. Elige a una persona{singers.some((x) => x.id === meId) ? "; por ti no se vota." : "."}
         </p>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         {singers.map(({ id, k }) => {
-          const own = k === mine;
+          const own = id === meId;
           const on = !own && (sent ?? chosen) === id;
           const color = teamColor(k);
           return (
@@ -717,7 +719,7 @@ export function PhoneVote({ t, room, game, meId }: P) {
                 <span style={{ fontSize: 13, fontWeight: 600, color }}>Equipo {game.teams[k].name}</span>
               </span>
               <span style={{ fontSize: 12, fontWeight: 800, color: on ? "var(--lime)" : "var(--ink-muted)" }}>
-                {own ? "TU EQUIPO" : on ? "TU VOTO" : ""}
+                {own ? "TÚ" : on ? "TU VOTO" : ""}
               </span>
             </button>
           );
@@ -739,11 +741,27 @@ export function PhoneVote({ t, room, game, meId }: P) {
           }}
         >
           {voted
-            ? `¡Listo! Votaste${sent ? ` por ${playerName(room, sent)}` : ""}`
+            ? sent === ""
+              ? "Omitiste esta votación"
+              : `¡Listo! Votaste${sent ? ` por ${playerName(room, sent)}` : ""}`
             : chosen
               ? `Votar por ${playerName(room, chosen)}`
               : "Elige a alguien"}
         </button>
+        {!voted && (
+          <button
+            type="button"
+            className="gs"
+            data-testid="team-vote-skip"
+            onClick={() => {
+              t.client.send({ type: "teamVote", singer: null });
+              setSent("");
+            }}
+            style={{ height: 44, borderRadius: 999, fontSize: 14, fontWeight: 700 }}
+          >
+            Omitir
+          </button>
+        )}
       </div>
     </Shell>
   );

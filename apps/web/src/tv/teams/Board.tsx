@@ -5,7 +5,7 @@ import "./teams.css";
 export const W = 1280;
 export const H = 720;
 
-function useScale() {
+export function useScale() {
   const calc = () => Math.min(innerWidth / W, innerHeight / H);
   const [s, setS] = useState(calc);
   useEffect(() => {

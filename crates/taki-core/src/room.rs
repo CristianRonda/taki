@@ -90,8 +90,6 @@ pub enum CoreError {
     AlreadyProposed,
     #[error("Esa canción no es de tu equipo")]
     NotYourTeamSong,
-    #[error("Por tu equipo no se vota")]
-    OwnTeamVote,
     #[error("Cada equipo necesita al menos una persona")]
     EmptyTeam,
     #[error("Todavía no hay canciones propuestas")]
@@ -157,7 +155,6 @@ impl CoreError {
             Self::TooManyTeam => "too_many_team",
             Self::AlreadyProposed => "already_proposed",
             Self::NotYourTeamSong => "not_your_team_song",
-            Self::OwnTeamVote => "own_team_vote",
             Self::EmptyTeam => "empty_team",
             Self::NoProposals => "no_proposals",
             Self::SongNotReady => "song_not_ready",
@@ -251,7 +248,7 @@ pub struct Room {
     /// Modo Equipos (si el anfitrión lo eligió).
     teams: Option<crate::teams::TeamGame>,
     /// Ronda (id del turno) → votante → por quién votó («¿Quién lo hizo mejor?»).
-    team_votes: HashMap<Id, HashMap<Id, Id>>,
+    team_votes: HashMap<Id, HashMap<Id, Option<Id>>>,
     /// Lo que oyó cada celular hace poco, para comparar entre celulares.
     heard: HashMap<Id, std::collections::VecDeque<crate::teams::Heard>>,
     /// Notas que esperan un momento (a que lleguen las de los otros celulares).

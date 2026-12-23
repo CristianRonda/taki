@@ -51,8 +51,9 @@ algo de aquí no calza con el canvas, manda el canvas.
 - 70 % voz + 30 % público, de 0 a 100 por equipo.
   - Voz: el puntaje del micrófono (0–10.000) de quien cantó, dividido para 100.
     En el relevo, la afinación de sus frases (sin castigar las que no le tocaron).
-  - Público: «¿Quién lo hizo mejor?», voto secreto por una persona. Nadie vota
-    por su propio equipo; la tribuna vota por cualquiera. Cada equipo recibe
+  - Público: «¿Quién lo hizo mejor?», voto secreto por una persona. Se
+    vota por cualquiera que cantó, también de tu equipo, pero no por ti; se puede
+    «Omitir» (cuenta para cerrar antes, no para los puntos). Cada equipo recibe
     `votos / votos totales × 100`. Sin votos: cuenta solo la voz (al 100 %).
 - El total de la noche es la suma de las rondas.
 - Empate al final: ronda de desempate entre los empatados con una canción que

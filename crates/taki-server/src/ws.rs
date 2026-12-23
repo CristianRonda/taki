@@ -449,7 +449,7 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
         }
         ClientMsg::TeamVote { singer } => {
             let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
-            room_op(st, conn, |r| r.team_vote(&p, &singer, now));
+            room_op(st, conn, |r| r.team_vote(&p, singer.as_deref(), now));
         }
         ClientMsg::Ping => conn.send(&ServerMsg::Pong),
     }

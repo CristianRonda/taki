@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MIN_SPREAD_DB, loadCalib, saveCalib, summarize, toDb, type Calib } from "../../lib/calib";
 import { log } from "../../lib/logger";
-import { rms } from "../../lib/pitch";
+import { micConstraints, rms } from "../../lib/pitch";
 import { Shell } from "./PhoneTeams";
 
 type Step = "intro" | "voice" | "quiet" | "done" | "retry" | "denied";
@@ -26,7 +26,7 @@ export function Calibrate({ onDone, onSkip }: { onDone: (c: Calib) => void; onSk
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false },
+        audio: micConstraints(),
       });
     } catch (e) {
       log("warn", "Calibración: no se pudo abrir el micrófono", { error: String(e) });

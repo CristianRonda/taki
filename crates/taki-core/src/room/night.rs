@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::score::{line_active, PitchFrame, VoiceLive};
+use crate::teams::{TeamGame, TeamsStage};
 use crate::{AWARD_VOTE_MS, AWARD_WINNER_MS, RESULTS_MS, REVEAL_STEP_MS, VOTE_GRACE_MS};
 
 /// Qué hacer cuando termina una revelación de votos.
@@ -37,7 +38,25 @@ impl Room {
         if settings.categories.is_empty() || !settings.categories.iter().all(|c| crate::genre::is_category(c)) {
             return Err(CoreError::BadCategory);
         }
+        let before = self.settings.mode;
         self.settings = settings;
+        // Una noche por equipos que ya terminó: elegir Equipos otra vez empieza otra
+        // (con los mismos equipos y ajustes), no vuelve al marcador de antes.
+        let finished = self.teams.as_ref().is_some_and(|g| g.stage == TeamsStage::Final);
+        if finished && self.settings.mode == GameMode::Teams {
+            let old = self.teams.take().expect("hay juego");
+            let mut g = TeamGame::new(old.settings.clone());
+            for (t, tm) in old.teams.iter().enumerate() {
+                for m in &tm.members {
+                    let _ = g.put(m, Some(t as u8));
+                }
+            }
+            self.teams = Some(g);
+            self.fresh_queue();
+        } else if before != self.settings.mode && (before == GameMode::Teams || self.settings.mode == GameMode::Teams) {
+            // Entrar o salir de Equipos es otro juego: la cola de antes no sirve.
+            self.fresh_queue();
+        }
         self.teams_for_mode();
         Ok(())
     }

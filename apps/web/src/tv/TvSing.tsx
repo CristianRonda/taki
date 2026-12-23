@@ -12,6 +12,7 @@ import { REACTIONS, ReactionIcon } from "../ui/reactions";
 import { roleName, whoSings, type Who } from "../lib/parts";
 import { vowelAt } from "./dance3d";
 import { ReactionFx } from "./ReactionFx";
+import { CoverIntro } from "./CoverIntro";
 import type { Vocal } from "./Stage3D";
 
 const Stage3D = lazy(() => import("./Stage3D"));
@@ -194,6 +195,8 @@ export function TvSing({ room, itemId, paused, taki }: { room: RoomView; itemId:
     flickTimer.current = setTimeout(() => setFlicker(false), 1900);
   }, []);
   const stage = room.stage === "stage3d";
+  // La entrada con la carátula, solo al empezar (no si la TV se recarga a media canción).
+  const [intro] = useState(() => !room.position || room.position.posMs < 3000);
   const beat = useBeat(audio, stage && !!data);
   const best = singers
     .map((s) => taki.voice[s.id])
@@ -285,10 +288,15 @@ export function TvSing({ room, itemId, paused, taki }: { room: RoomView; itemId:
       <header className="sing-top" data-testid="singers">
         <SingerChip p={singers[0]} live={singers[0] && taki.voice[singers[0].id]} />
         <div className="col sing-title">
-          <b className="ellipsis">{item?.song.title}</b>
-          <span className="muted ellipsis">
-            {item?.song.artist} · {battle ? "Batalla" : singers.length > 1 ? "Dúo" : "Solo"}
-          </span>
+          <div className="sing-title-row">
+            {item?.song.cover && <img className="sing-cover" src={item.song.cover} alt="" data-testid="sing-cover" />}
+            <div className="col" style={{ gap: 2, minWidth: 0, alignItems: item?.song.cover ? "flex-start" : "center" }}>
+              <b className="ellipsis">{item?.song.title}</b>
+              <span className="muted ellipsis">
+                {item?.song.artist} · {battle ? "Batalla" : singers.length > 1 ? "Dúo" : "Solo"}
+              </span>
+            </div>
+          </div>
           <span className="view-toggle" aria-label="Vista de la pantalla de canto">
             <button type="button" className={stage ? "" : "on"} onClick={() => taki.client.send({ type: "setStage", view: "classic" })}>
               Clásica
@@ -366,6 +374,14 @@ export function TvSing({ room, itemId, paused, taki }: { room: RoomView; itemId:
       <UpNext room={room} itemId={itemId} />
       {!stage && <ReactionFx events={taki.reactions} onBoo={onBoo} />}
       {paused && <div className="paused-overlay">En pausa</div>}
+      {intro && item && (
+        <CoverIntro
+          song={item.song}
+          label={battle ? "Batalla" : singers.length > 1 ? "Dúo" : "Solo"}
+          who={singers.map((p) => p.name).join(" y ")}
+          target={stage ? undefined : '[data-testid="sing-cover"]'}
+        />
+      )}
       {loadErr && <div className="toast err">{loadErr}</div>}
       {shiftNote && !loadErr && <div className="toast">{shiftNote}</div>}
     </main>

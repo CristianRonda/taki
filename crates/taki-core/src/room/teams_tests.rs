@@ -134,17 +134,16 @@ fn a_whole_night_with_votes_and_scoreboard() {
     r.voice(&ids[3], &frames(0, 40, 6500, -2.0)).unwrap();
     assert_eq!(r.vote(&ids[1], &ids[0], 5, 1).unwrap_err(), CoreError::NotVoting, "en equipos no hay estrellas");
     r.song_ended(&item_id, 100);
-    // Votos: por tu equipo no se vota; la tribuna también vota.
-    assert_eq!(r.team_vote(&ids[1], &ids[0], 101).unwrap_err(), CoreError::OwnTeamVote);
-    assert_eq!(r.team_vote(&ids[0], &ids[0], 101).unwrap_err(), CoreError::SelfVote);
-    for v in [&ids[1], &ids[2]] {
-        r.team_vote(v, &ids[3], 101).unwrap();
-    }
-    r.team_vote(&ids[3], &ids[0], 101).unwrap();
+    // Votos: también por tu equipo (no por ti), se puede omitir y la tribuna también vota.
+    assert_eq!(r.team_vote(&ids[0], Some(&ids[0]), 101).unwrap_err(), CoreError::SelfVote);
+    assert_eq!(r.team_vote(&ids[1], Some(&ids[2]), 101).unwrap_err(), CoreError::PlayerNotFound, "Majo no cantó");
+    r.team_vote(&ids[1], Some(&ids[0]), 101).unwrap();
+    r.team_vote(&ids[2], None, 101).unwrap();
+    r.team_vote(&ids[3], Some(&ids[0]), 101).unwrap();
     assert_eq!(r.view(101).voted.len(), 3);
-    r.team_vote(&ids[4], &ids[0], 102).unwrap();
+    r.team_vote(&ids[4], Some(&ids[0]), 102).unwrap();
     assert!(matches!(r.phase(), Phase::Results { votes_close, .. } if *votes_close > 102), "falta Ana");
-    r.team_vote(&ids[0], &ids[3], 102).unwrap();
+    r.team_vote(&ids[0], Some(&ids[3]), 102).unwrap();
     // Votaron todos: se cierra antes.
     assert!(matches!(r.phase(), Phase::Results { votes_close: 102, .. }));
     r.tick(102 + 2_000);
@@ -153,7 +152,7 @@ fn a_whole_night_with_votes_and_scoreboard() {
     let sc = &g.rounds[0].scores;
     assert_eq!(sc.len(), 2);
     assert!(sc[0].voice.unwrap() > sc[1].voice.unwrap_or(0), "{sc:?}");
-    assert_eq!((sc[0].votes, sc[1].votes), (2, 3));
+    assert_eq!((sc[0].votes, sc[1].votes), (3, 1), "quien omitió no cuenta");
     // Siguiente ronda: el segundo de cada equipo.
     r.teams_next(host(&ids), 200, 1).unwrap();
     let Phase::UpNext { item_id, .. } = r.phase().clone() else { panic!() };
@@ -241,4 +240,30 @@ fn a_louder_neighbor_does_not_score_for_you() {
     let luis = sc.iter().find(|s| s.team == 1).unwrap();
     assert!(luis.voice.unwrap() > 0);
     assert!(ana.voice.unwrap_or(0) < luis.voice.unwrap() / 10, "{sc:?}");
+}
+
+#[test]
+fn after_the_final_teams_again_starts_over_and_other_modes_start_with_an_empty_queue() {
+    let (mut r, ids) = ready_to_sing();
+    r.teams_next(host(&ids), 0, 1).unwrap();
+    r.skip(host(&ids), 1).unwrap();
+    r.teams_next(host(&ids), 2, 1).unwrap();
+    r.skip(host(&ids), 3).unwrap();
+    r.teams.as_mut().unwrap().stage = TeamsStage::Final;
+    let settings = r.view(4).settings.clone();
+    // Equipos otra vez: juego nuevo con los mismos equipos y sin la cola de antes.
+    r.configure(host(&ids), settings.clone()).unwrap();
+    let g = r.teams().unwrap();
+    assert_eq!(g.stage, TeamsStage::Forming);
+    assert!(g.rounds.is_empty() && g.proposals.is_empty());
+    assert_eq!(g.team_of(&ids[3]), Some(1), "los equipos se quedan");
+    assert!(r.queue.is_empty());
+    // Proponen otra vez y cambian a karaoke libre: la cola se vacía.
+    r.teams_next(host(&ids), 5, 1).unwrap();
+    r.add_item(Actor::Player(&ids[0]), song("c"), ItemStatus::Ready, None).unwrap();
+    assert_eq!(r.queue.len(), 1);
+    r.configure(host(&ids), NightSettings { mode: GameMode::Free, ..settings }).unwrap();
+    assert!(r.queue.is_empty());
+    assert!(r.teams().is_none());
+    assert!(!r.view(6).started, "se vuelve a «Empezar la noche»");
 }

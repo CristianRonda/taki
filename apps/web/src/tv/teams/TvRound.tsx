@@ -9,6 +9,7 @@ import { log } from "../../lib/logger";
 import { initial, lengthOf, relayTeamAt, teamColor } from "../../lib/teams";
 import type { Taki } from "../../lib/useTaki";
 import { fmtTime } from "../../ui/common";
+import { ReactionFx } from "../ReactionFx";
 import { lineProgress, useSungTrail } from "../TvSing";
 import { INK, MUTED, ON, PINK, SOFT, ca, easing, soundKit, sx, wa } from "./anim";
 import { Board } from "./Board";
@@ -273,6 +274,7 @@ export function TvRound({
     const avg = done?.tuning ?? tm.live?.tuning ?? null;
     return {
       key: tm.k,
+      sid: tm.singer!.id,
       acc: avg == null ? "por cantar" : avg + "%",
       accStyle: `font-size:${avg == null ? 11 : 13}px;font-weight:700;font-variant-numeric:tabular-nums;color:${avg == null ? MUTED : INK}`,
       ring:
@@ -471,7 +473,9 @@ export function TvRound({
                 {k.pts}
               </span>
               <span style={sx(k.ring)}>
-                <span style={sx(k.av)}>{k.i}</span>
+                <span style={sx(k.av)} data-singer={k.sid}>
+                  {k.i}
+                </span>
               </span>
               <span style={{ fontSize: 13, fontWeight: 700, lineHeight: "16px" }}>{k.name}</span>
             </div>
@@ -616,9 +620,15 @@ export function TvRound({
           </div>
         )}
       </Board>
+      {/* Las reacciones del público, iguales que en el modo libre: salen de cada avatar del podio. */}
+      <div style={{ position: "fixed", inset: 0, pointerEvents: "none", zIndex: 30 }}>
+        <ReactionFx events={taki.reactions} onBoo={noop} />
+      </div>
     </div>
   );
 }
+
+const noop = () => {};
 
 /** Guía de tono chiquita: la melodía pasa por la línea de «ahora» y encima va la voz de cada quien. */
 function MiniLane({

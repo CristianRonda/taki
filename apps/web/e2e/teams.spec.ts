@@ -93,17 +93,21 @@ test("una noche por equipos: armar, proponer, sortear, cantar, votar y ganar", a
   await shot(tv, "tv-05-round-over");
   const ids = await majo.locator("[data-testid^=vote-]").evaluateAll((els) => els.map((e) => e.getAttribute("data-testid")!));
   expect(ids).toHaveLength(2);
-  await expect(majo.locator("[data-testid^=vote-]").first()).toBeDisabled();
+  // Majo puede votar por su propio equipo (Ana); Ana no puede votar por sí misma.
+  await expect(majo.locator("[data-testid^=vote-]").first()).toBeEnabled();
+  await expect(ana.getByTestId(ids[0])).toBeDisabled();
   await shot(majo, "ph-05-vote");
   for (const [p, k] of [
-    [majo, 1],
+    [majo, 0],
     [luis, 0],
     [ana, 1],
-    [diego, 0],
   ] as const) {
     await p.getByTestId(ids[k]).click();
     await p.getByTestId("team-vote").click();
   }
+  // Diego omite la votación.
+  await diego.getByTestId("team-vote-skip").click();
+  await expect(diego.getByTestId("team-vote")).toHaveText("Omitiste esta votación");
   await expect(tv.getByTestId("tv-teams-scoreboard")).toBeVisible({ timeout: 10_000 });
   await tv.waitForTimeout(1500);
   await shot(tv, "tv-06-scoreboard");

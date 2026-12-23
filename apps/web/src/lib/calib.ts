@@ -4,7 +4,8 @@
 
 export type Calib = { voiceDb: number; ambientDb: number; at: number };
 
-const KEY = "taki.mic.calib";
+// v2: desde que Android graba sin cancelación de eco (las de antes medían otra cosa).
+const KEY = "taki.mic.calib.v2";
 /** Debajo de esto (relativo a tu «aaa») ya no es tu voz: es la de al lado o la TV. */
 export const OWN_FLOOR_DB = -10;
 /** Sobre el ruido de la sala hay que estar al menos esto. */

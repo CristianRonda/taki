@@ -776,6 +776,22 @@ kbd {
   gap: 2px;
   min-width: 0;
 }
+/* La carátula junto al título: ahí aterriza la de la entrada. */
+.sing-title-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: 100%;
+  min-width: 0;
+}
+.sing-cover {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: 12px;
+  object-fit: cover;
+  box-shadow: 0 10px 24px var(--shade);
+}
 .sing-title b {
   font: 700 24px var(--font-display);
   max-width: 100%;

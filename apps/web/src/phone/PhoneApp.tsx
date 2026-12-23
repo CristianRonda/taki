@@ -503,7 +503,8 @@ function ReactScreen({ room, item, t, meId, isHost }: { room: RoomView; item: Qu
         En la TV salen <b>sin tu nombre</b>. Pero todo se cuenta: al final de la noche, <b>Los premios de la tribuna</b> revelan quién mandó
         más buhs… y a quién.
       </span>
-      {room.settings.scoring !== "voice" && !item.singers.includes(meId) && (
+      {/* En equipos no hay estrellas: el público vota al final de la ronda. */}
+      {!room.teams && room.settings.scoring !== "voice" && !item.singers.includes(meId) && (
         <VoteCard room={room} singers={item.singers} meId={meId} send={send} live />
       )}
     </div>

@@ -35,6 +35,22 @@ impl Room {
         }
     }
 
+    /// Otro juego: se vacía la cola (menos lo que está sonando) y la noche vuelve
+    /// a «Empezar la noche».
+    pub(super) fn fresh_queue(&mut self) {
+        let keep = match &self.phase {
+            Phase::UpNext { item_id, .. } | Phase::Playing { item_id, .. } => Some(item_id.clone()),
+            _ => None,
+        };
+        self.queue.retain(|q| Some(&q.id) == keep.as_ref());
+        if keep.is_none() {
+            self.started = false;
+            if matches!(self.phase, Phase::Results { .. } | Phase::Reveal { .. }) {
+                self.phase = Phase::Lobby;
+            }
+        }
+    }
+
     /// Quien llega cuando los equipos ya están armados (o se mezclan solos)
     /// entra al equipo más chico.
     pub(super) fn late_joiner(&mut self, id: &str) {
@@ -405,9 +421,10 @@ impl Room {
             .collect()
     }
 
-    /// «¿Quién lo hizo mejor?»: un voto secreto por una persona que cantó, nunca
-    /// de tu propio equipo. Si ya votaron todos, se cierra antes.
-    pub fn team_vote(&mut self, voter: &str, singer: &str, now: u64) -> CoreResult<()> {
+    /// «¿Quién lo hizo mejor?»: un voto secreto por una persona que cantó (también
+    /// de tu equipo, pero no por ti). `None` es «Omitir»: cuenta para cerrar antes,
+    /// no para los puntos. Si ya votaron todos, se cierra antes.
+    pub fn team_vote(&mut self, voter: &str, singer: Option<&str>, now: u64) -> CoreResult<()> {
         if self.player(voter).is_none() {
             return Err(CoreError::NotJoined);
         }
@@ -420,17 +437,15 @@ impl Room {
         if round.item_id != played_id || round.tiebreak {
             return Err(CoreError::NotVoting);
         }
-        if !round.singers.iter().flatten().any(|s| s == singer) {
-            return Err(CoreError::PlayerNotFound);
+        if let Some(singer) = singer {
+            if !round.singers.iter().flatten().any(|s| s == singer) {
+                return Err(CoreError::PlayerNotFound);
+            }
+            if voter == singer {
+                return Err(CoreError::SelfVote);
+            }
         }
-        if voter == singer {
-            return Err(CoreError::SelfVote);
-        }
-        let g = self.game()?;
-        if g.team_of(voter).is_some() && g.team_of(voter) == g.team_of(singer) {
-            return Err(CoreError::OwnTeamVote);
-        }
-        self.team_votes.entry(played_id.clone()).or_default().insert(voter.to_string(), singer.to_string());
+        self.team_votes.entry(played_id.clone()).or_default().insert(voter.to_string(), singer.map(str::to_string));
         let voted = self.team_votes.get(&played_id).map_or(0, |m| m.len());
         if voted >= self.connected_ids().len() {
             if let Phase::Results { votes_close, deadline, .. } = &mut self.phase {
@@ -457,14 +472,14 @@ impl Room {
         let tiebreak = round.tiebreak;
         let singers = round.singers.clone();
         let votes = self.team_votes.get(played_id);
-        let total = votes.map_or(0, |m| m.len() as u32);
+        let total = votes.map_or(0, |m| m.values().flatten().count() as u32);
         let scores: Vec<RoundScore> = singers
             .iter()
             .enumerate()
             .filter_map(|(t, s)| {
                 let s = s.as_ref()?;
                 let result = self.voice.get(s).and_then(|v| v.result());
-                let got = votes.map_or(0, |m| m.values().filter(|x| *x == s).count() as u32);
+                let got = votes.map_or(0, |m| m.values().flatten().filter(|x| *x == s).count() as u32);
                 Some(RoundScore {
                     team: t as u8,
                     singer: Some(s.clone()),

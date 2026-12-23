@@ -56,6 +56,21 @@ export function rms(w: Float32Array) {
   return Math.sqrt(s / w.length);
 }
 
+/**
+ * En Android, la cancelación de eco pone a Chrome en «modo llamada»: baja la voz y
+ * entrega ceros puros en los silencios (en los logs: silencio a −120 dB y la voz
+ * 8 dB más baja que en un iPad). El celular no suena mientras cantas, así que ahí
+ * no hace falta. En iPhone sí ayuda y se queda como estaba.
+ */
+export const isAndroid = () => /Android/i.test(navigator.userAgent);
+export const micConstraints = (): MediaTrackConstraints => ({
+  echoCancellation: !isAndroid(),
+  noiseSuppression: false,
+  autoGainControl: false,
+});
+/** Desde qué volumen se busca la nota (sin calibración). Android llega más bajito. */
+const voiceGate = () => (isAndroid() ? 0.004 : 0.01);
+
 export type MicState = "off" | "asking" | "on" | "denied" | "insecure";
 
 /**
@@ -81,7 +96,7 @@ export function useMic(active: boolean, songMs: () => number | null, onFrames: (
     (async () => {
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false },
+          audio: micConstraints(),
         });
         if (stop) return;
         ctx = new AudioContext();
@@ -98,7 +113,9 @@ export function useMic(active: boolean, songMs: () => number | null, onFrames: (
         let lastSend = performance.now();
         const farHist: boolean[] = [];
         setState("on");
-        log("info", "Micrófono encendido", { rate: ctx.sampleRate });
+        const settings = stream.getAudioTracks()[0]?.getSettings();
+        log("info", "Micrófono encendido", { rate: ctx.sampleRate, android: isAndroid(), echoCancellation: settings?.echoCancellation });
+        const gateRms = voiceGate();
         timer = window.setInterval(() => {
           an.getFloatTimeDomainData(buf);
           const r = rms(buf);
@@ -116,7 +133,7 @@ export function useMic(active: boolean, songMs: () => number | null, onFrames: (
             if (farHist.length > 30) farHist.shift();
             setFar(farHist.length >= 20 && farHist.filter(Boolean).length > farHist.length * 0.6);
           } else {
-            const hz = r > 0.01 ? yin(buf, ctx!.sampleRate) : null;
+            const hz = r > gateRms ? yin(buf, ctx!.sampleRate) : null;
             pending.push({ tMs: Math.round(t), cents: hz ? hzToCents(hz) : null });
           }
           if (performance.now() - lastSend > 200) {

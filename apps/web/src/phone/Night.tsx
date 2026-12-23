@@ -6,6 +6,7 @@ import { getJson } from "../lib/api";
 import { log } from "../lib/logger";
 import { AWARD_LABEL, fmtPoints, fmtStars, nameOf, namesOf, playerOf } from "../lib/night";
 import { loadCalib } from "../lib/calib";
+import { currentRound, relayTeamAt } from "../lib/teams";
 import { useMic } from "../lib/pitch";
 import { useNow, type Taki } from "../lib/useTaki";
 import { Avatar, Star, Stars } from "../ui/bits";
@@ -279,8 +280,17 @@ export function MicScreen({ t, room, item, meId, paused }: { t: Taki; room: Room
   const idx = synced ? lines.findLastIndex((l) => l.tMs <= ms) : -1;
   const n = item.singers.length;
   const myIdx = item.singers.indexOf(meId);
-  const who = whoSings(item, parts, idx);
-  const nextWho = whoSings(item, parts, idx + 1);
+  // En equipos por relevo, cada frase es de un equipo (el coro final, de todos).
+  const round = room.teams ? currentRound(room.teams) : null;
+  const relay = !!round?.relay && round.itemId === item.id;
+  const whoAt = (i: number): Who => {
+    if (!relay) return whoSings(item, parts, i);
+    const k = relayTeamAt(round, i);
+    const s = k >= 0 ? round!.singers[k] : null;
+    return s ? [item.singers.indexOf(s)] : item.singers.map((_, j) => j);
+  };
+  const who = whoAt(idx);
+  const nextWho = whoAt(idx + 1);
   const mineNow = n < 2 || who.includes(myIdx);
   const myRole = roleName(item, myIdx);
   const guideLabel = { off: "sin voz", low: "baja", high: "alta" }[room.guide];
@@ -372,7 +382,7 @@ export function MicScreen({ t, room, item, meId, paused }: { t: Taki; room: Room
                   t={ms}
                   lines={lines}
                   singers={meList}
-                  whoAt={(i) => (whoSings(item, parts, i).includes(myIdx) ? [0] : [])}
+                  whoAt={(i) => (whoAt(i).includes(myIdx) ? [0] : [])}
                   sung={sung.current}
                   colorOf={(w) => (w.length ? (me?.color ?? "") : (colorOfIdx(who.find((i) => i !== myIdx) ?? 0) ?? ""))}
                   win={4000}
@@ -427,23 +437,33 @@ export function MicScreen({ t, room, item, meId, paused }: { t: Taki; room: Room
           )}
         </div>
       )}
-      <section className={`mic-lyrics glass ${mineNow ? "mine" : ""}`} aria-label="Letra">
-        <p className="now" data-testid="mic-lyric" style={{ "--lc": partColor } as CSSProperties}>
-          {idx < 0 ? (
-            "♪ ♪ ♪"
-          ) : lines[idx]?.text ? (
-            <Wipe text={lines[idx].text} progress={lineProgress(lines, idx, ms, vocals ? track : null)} />
-          ) : (
-            "♪"
+      {relay && idx >= 0 && !mineNow ? (
+        // Relevo por frases: si no es tu frase, no se muestra la letra (confunde) sino de quién es.
+        <section className="mic-lyrics glass" aria-label="Letra" data-testid="mic-not-your-turn">
+          <p className="now" style={{ color: partColor }}>
+            Ahora canta {nameOf(room, item.singers[who[0] ?? 0])}
+          </p>
+          <p className="next">{nextWho.includes(myIdx) ? `Sigues tú: ${lines[idx + 1]?.text ?? ""}` : "Espera tu frase"}</p>
+        </section>
+      ) : (
+        <section className={`mic-lyrics glass ${mineNow ? "mine" : ""}`} aria-label="Letra">
+          <p className="now" data-testid="mic-lyric" style={{ "--lc": partColor } as CSSProperties}>
+            {idx < 0 ? (
+              "♪ ♪ ♪"
+            ) : lines[idx]?.text ? (
+              <Wipe text={lines[idx].text} progress={lineProgress(lines, idx, ms, vocals ? track : null)} />
+            ) : (
+              "♪"
+            )}
+          </p>
+          <p className="next">{lines[idx + 1]?.text ?? ""}</p>
+          {lineFor && (
+            <span className="muted" style={{ fontSize: 13 }}>
+              {lineFor}
+            </span>
           )}
-        </p>
-        <p className="next">{lines[idx + 1]?.text ?? ""}</p>
-        {lineFor && (
-          <span className="muted" style={{ fontSize: 13 }}>
-            {lineFor}
-          </span>
-        )}
-      </section>
+        </section>
+      )}
 
       <div className="grow" />
       <div className="mic-controls">
