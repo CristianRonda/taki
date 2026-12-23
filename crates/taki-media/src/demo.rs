@@ -91,6 +91,82 @@ pub fn duration_s(s: &DemoSong) -> u32 {
     (last + 6.0).ceil() as u32
 }
 
+/// Nombres para la biblioteca de prueba (`TAKI_DEMO_SONGS`): variados, para que
+/// la trivia tenga artistas, años y discos distintos con que armar opciones.
+const SEED_TITLES: [&str; 32] = [
+    "Noche de Cumbia",
+    "Mar de Fondo",
+    "Corazón de Papel",
+    "La Última Vuelta",
+    "Cielo Rojo",
+    "Ventana al Mar",
+    "Fuego Lento",
+    "Sombra y Sol",
+    "Dime Que Sí",
+    "Canción del Patio",
+    "Tren de Medianoche",
+    "Brisa de Abril",
+    "Pasos en la Arena",
+    "Hoy No Me Voy",
+    "Sal de Aquí",
+    "Volcán",
+    "Río de Estrellas",
+    "La Fiesta Sigue",
+    "Media Luna",
+    "Vuelve a Mí",
+    "Ciudad Dormida",
+    "Amor de Radio",
+    "El Último Baile",
+    "Tus Ojos Café",
+    "Caminito Verde",
+    "Siete Mares",
+    "Bailemos Hoy",
+    "Palabras Lindas",
+    "Otra Vez Tú",
+    "Café y Lluvia",
+    "Luz de Faro",
+    "Puerto Viejo",
+];
+const SEED_ARTISTS: [&str; 8] =
+    ["Los Takis", "DJ Prueba", "Ana y Diego", "La Sonora Demo", "Grupo Ensayo", "Majo Ríos", "Kevin Luna", "Banda Eco"];
+const SEED_STYLES: [&str; 6] = ["balada", "reggaeton", "salsa", "cumbia", "rock", "pop"];
+
+/// Llena una biblioteca vacía con `n` canciones inventadas (solo en el modo demo).
+pub fn seed(library: &crate::library::Library, dir: &Path, n: usize) -> anyhow::Result<usize> {
+    if library.count_songs()? > 0 {
+        return Ok(0);
+    }
+    let n = n.min(SEED_TITLES.len());
+    for i in 0..n {
+        let base = &CATALOG[i % CATALOG.len()];
+        let id = format!("DemoSeed{i:03}");
+        let audio = dir.join(format!("{id}.wav"));
+        let inst = dir.join(format!("{id}.instrumental.wav"));
+        write_wav(base, &audio, true)?;
+        write_wav(base, &inst, false)?;
+        let artist = SEED_ARTISTS[(i * 3) % SEED_ARTISTS.len()];
+        let year = 1975 + ((i * 7) % 49) as u16;
+        let song = taki_core::Song {
+            id: id.clone(),
+            title: SEED_TITLES[i].into(),
+            artist: artist.into(),
+            duration_s: duration_s(base),
+            has_lyrics: true,
+            synced_lyrics: true,
+            has_instrumental: true,
+            genre: Some(base.genre.into()),
+            genre_label: None,
+            year: Some(year),
+            album: Some(format!("{artist} Vol. {}", i % 3 + 1)),
+            cover: None,
+            style: Some(SEED_STYLES[i % SEED_STYLES.len()].into()),
+            voices: vec![],
+        };
+        library.save_song(&crate::library::StoredSong { song, audio, instrumental: Some(inst), lyrics: lyrics(base) })?;
+    }
+    Ok(n)
+}
+
 const RATE: u32 = 22_050;
 
 fn freq(midi: u8) -> f32 {

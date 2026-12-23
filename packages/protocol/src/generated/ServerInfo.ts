@@ -16,4 +16,8 @@ lastHost: string | null,
 /**
  * Canciones listas en la biblioteca.
  */
-librarySongs: number, };
+librarySongs: number, 
+/**
+ * Segundos por pregunta de la trivia (los elige el administrador).
+ */
+triviaSecs: number, };

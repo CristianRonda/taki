@@ -45,6 +45,7 @@ pub fn router(st: Arc<AppState>) -> Router {
         .route("/library/genre", get(library_by_genre))
         .route("/settings/groq", get(groq_get).post(groq_set))
         .route("/awards", get(awards))
+        .route("/trivia/filters", get(crate::trivia::filters))
         .route("/qr", get(qr))
         .nest("/admin", crate::admin::routes());
 

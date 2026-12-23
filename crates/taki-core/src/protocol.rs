@@ -4,6 +4,7 @@ use crate::model::*;
 use crate::room::RevealMode;
 use crate::score::{PitchFrame, VoiceLive};
 use crate::teams::TeamsSettings;
+use crate::trivia::TriviaSettings;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -182,6 +183,26 @@ pub enum ClientMsg {
     TeamVote {
         singer: Option<Id>,
     },
+    // ---------- Modo Trivia ----------
+    /// «Armar la trivia»: el anfitrión elige quiénes juegan, de qué va, largo y tiempo.
+    TriviaStart {
+        settings: TriviaSettings,
+    },
+    /// «Siguiente»: de armar equipos a jugar; desde el final, otra partida.
+    TriviaNext,
+    /// La respuesta: índice de la opción, o el año.
+    TriviaAnswer {
+        choice: u16,
+    },
+    TriviaPause {
+        paused: bool,
+    },
+    /// Saltar a la siguiente etapa (respuesta, culpa, «Así van», pregunta).
+    TriviaSkip,
+    /// Mostrar u ocultar «¿Quién tuvo la culpa?».
+    TriviaBlame {
+        on: bool,
+    },
     Ping,
 }
 
@@ -206,6 +227,8 @@ pub struct ServerInfo {
     pub last_host: Option<String>,
     /// Canciones listas en la biblioteca.
     pub library_songs: u32,
+    /// Segundos por pregunta de la trivia (los elige el administrador).
+    pub trivia_secs: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

@@ -248,8 +248,6 @@ fn add_with_partner_and_battle_mode() {
 
     let battle = NightSettings { mode: GameMode::Battle, categories: vec!["c90".into(), "regg".into()], scoring: ScoreMode::Voice };
     assert_eq!(r.configure(Actor::Player(&d), battle.clone()).unwrap_err(), CoreError::NotHost);
-    let trivia = NightSettings { mode: GameMode::Trivia, ..battle.clone() };
-    assert_eq!(r.configure(Actor::Player(&a), trivia).unwrap_err(), CoreError::ModeNotReady);
     let bad = NightSettings { categories: vec!["polka".into()], ..battle.clone() };
     assert_eq!(r.configure(Actor::Player(&a), bad).unwrap_err(), CoreError::BadCategory);
     r.configure(Actor::Player(&a), battle).unwrap();

@@ -19,6 +19,7 @@ mod jobs;
 mod review;
 mod state;
 mod tls;
+mod trivia;
 mod ws;
 mod youtube;
 

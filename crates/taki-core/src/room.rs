@@ -12,6 +12,7 @@ use std::collections::HashMap;
 
 mod night;
 mod teams;
+mod trivia;
 pub use night::RevealMode;
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -96,6 +97,10 @@ pub enum CoreError {
     NoProposals,
     #[error("Esa canción todavía se está preparando")]
     SongNotReady,
+    #[error("Esa respuesta no vale")]
+    BadAnswer,
+    #[error("Ya respondiste esta pregunta")]
+    AlreadyAnswered,
 }
 
 impl From<crate::teams::TeamsError> for CoreError {
@@ -158,6 +163,8 @@ impl CoreError {
             Self::EmptyTeam => "empty_team",
             Self::NoProposals => "no_proposals",
             Self::SongNotReady => "song_not_ready",
+            Self::BadAnswer => "bad_answer",
+            Self::AlreadyAnswered => "already_answered",
         }
     }
 }
@@ -253,6 +260,12 @@ pub struct Room {
     heard: HashMap<Id, std::collections::VecDeque<crate::teams::Heard>>,
     /// Notas que esperan un momento (a que lleguen las de los otros celulares).
     pending_frames: HashMap<Id, Vec<crate::score::PitchFrame>>,
+    /// Modo Trivia (si el anfitrión lo eligió).
+    trivia: Option<crate::trivia::TriviaGame>,
+    /// Los equipos de la noche (de Equipos o de otra trivia), para volver a usarlos.
+    night_teams: Option<Vec<crate::teams::Team>>,
+    /// Segundos por pregunta por defecto (los elige el administrador).
+    trivia_secs: u8,
 }
 
 fn token() -> String {
@@ -306,6 +319,9 @@ impl Room {
             team_votes: HashMap::new(),
             heard: HashMap::new(),
             pending_frames: HashMap::new(),
+            trivia: None,
+            night_teams: None,
+            trivia_secs: crate::trivia::DEFAULT_SECS,
         }
     }
 
@@ -361,6 +377,7 @@ impl Room {
             position: self.position,
             voted: self.voted(),
             teams: self.teams_view(),
+            trivia: self.trivia_view(),
             server_now: now,
         }
     }
@@ -705,6 +722,10 @@ impl Room {
 
     /// Si no suena nada, llama al primero de la cola que esté listo.
     pub fn advance(&mut self, now: u64) {
+        if self.trivia.is_some() {
+            // En la trivia no se canta: la cola espera a que termine.
+            return;
+        }
         if self.teams.is_some() {
             // En equipos no hay cola: las rondas las arranca el anfitrión.
             self.round_over_if_done();
@@ -799,6 +820,9 @@ impl Room {
     /// Si quien sigue no responde a tiempo, baja un puesto (una sola vez) y
     /// pasa el siguiente. Si no hay nadie más listo, la canción arranca igual.
     pub fn tick(&mut self, now: u64) -> bool {
+        if self.trivia_tick(now) {
+            return true;
+        }
         if self.tick_night(now) {
             return true;
         }
@@ -931,3 +955,5 @@ impl Room {
 mod teams_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod trivia_tests;

@@ -1,5 +1,5 @@
 use crate::Config;
-use std::sync::atomic::{AtomicU16, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use taki_core::protocol::{ServerInfo, ServerMsg};
@@ -49,6 +49,10 @@ pub struct AppState {
     /// Lo demás que corre en segundo plano (para la burbuja de actividad).
     pub activity: crate::activity::Activity,
     pub youtube: crate::youtube::YoutubeCache,
+    /// Se están armando las preguntas de la trivia.
+    pub trivia_building: AtomicBool,
+    /// Partida de trivia en el banco y cuántas preguntas ya se guardaron.
+    pub trivia_rec: Mutex<Option<(i64, usize)>>,
 }
 
 pub fn now_ms() -> u64 {
@@ -61,6 +65,13 @@ impl AppState {
             reqwest::Client::builder().user_agent(concat!("Taki/", env!("CARGO_PKG_VERSION"))).timeout(Duration::from_secs(20)).build()?;
         std::fs::create_dir_all(cfg.songs_dir())?;
         let library = Arc::new(Library::open(&cfg.db_path())?);
+        // Modo demo: con TAKI_DEMO_SONGS, una biblioteca de prueba (para la trivia sin internet).
+        if cfg.demo {
+            if let Some(n) = std::env::var("TAKI_DEMO_SONGS").ok().and_then(|v| v.parse::<usize>().ok()) {
+                let added = taki_media::demo::seed(&library, &cfg.songs_dir(), n)?;
+                tracing::info!(added, "demo: biblioteca de prueba");
+            }
+        }
         let source: Arc<dyn taki_media::MediaSource> = if cfg.demo {
             let delay = std::env::var("TAKI_DEMO_DELAY_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(1500);
             Arc::new(DemoSource { delay_ms: delay })
@@ -73,6 +84,10 @@ impl AppState {
         let code = std::env::var("TAKI_ROOM_CODE").unwrap_or_else(|_| taki_core::room::random_code());
         tracing::info!(code, songs = library.count_songs().unwrap_or(0), "sala creada");
         let (tx, _) = broadcast::channel(256);
+        let mut room = Room::new(code);
+        room.set_trivia_secs(
+            library.setting(crate::trivia::SECS_KEY).ok().flatten().and_then(|v| v.parse().ok()).unwrap_or(taki_core::trivia::DEFAULT_SECS),
+        );
         Ok(Arc::new(Self {
             port: AtomicU16::new(cfg.port),
             https_port: AtomicU16::new(0),
@@ -85,7 +100,7 @@ impl AppState {
             youtube: Default::default(),
             jobs: Default::default(),
             cfg,
-            room: Mutex::new(Room::new(code)),
+            room: Mutex::new(room),
             tx,
             library,
             pipeline,
@@ -93,6 +108,8 @@ impl AppState {
             doctor: RwLock::new(None),
             started: Instant::now(),
             host_gone_since: Mutex::new(None),
+            trivia_building: AtomicBool::new(false),
+            trivia_rec: Mutex::new(None),
         }))
     }
 
@@ -123,6 +140,7 @@ impl AppState {
             secure_join_url: self.https_port().map(|p| format!("https://{host}:{p}/join?r={code}")),
             last_host: self.last_host.lock().unwrap().clone(),
             library_songs: self.library.count_songs().unwrap_or(0) as u32,
+            trivia_secs: crate::trivia::secs_setting(self),
         }
     }
 
@@ -157,6 +175,7 @@ impl AppState {
         let view = self.room().view(now_ms());
         self.send(Audience::All, &ServerMsg::Room { room: view });
         self.persist();
+        crate::trivia::persist_results(self);
     }
 
     /// Guarda en la biblioteca lo que vale la pena recordar para otra noche:
@@ -541,6 +560,7 @@ impl AppState {
                 let mut changed = st.room().tick(now);
                 changed |= st.check_host(now);
                 st.ensure_reference();
+                crate::trivia::spawn_build_if_needed(&st);
                 if changed {
                     st.broadcast_room();
                 }

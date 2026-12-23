@@ -54,3 +54,18 @@ export type { TeamsStage } from "./generated/TeamsStage";
 export type { TeamAssign } from "./generated/TeamAssign";
 export type { SongLength } from "./generated/SongLength";
 export type { SingMode } from "./generated/SingMode";
+// Modo Trivia
+export type { TriviaGame } from "./generated/TriviaGame";
+export type { TriviaSettings } from "./generated/TriviaSettings";
+export type { TriviaStage } from "./generated/TriviaStage";
+export type { TriviaFilter } from "./generated/TriviaFilter";
+export type { FilterBy } from "./generated/FilterBy";
+export type { Question } from "./generated/Question";
+export type { QuestionKind } from "./generated/QuestionKind";
+export type { Clip } from "./generated/Clip";
+export type { Track } from "./generated/Track";
+export type { SongRef } from "./generated/SongRef";
+export type { TeamResult } from "./generated/TeamResult";
+export type { Vote } from "./generated/Vote";
+export type { BlameTag } from "./generated/BlameTag";
+export type { LineupCard } from "./generated/LineupCard";

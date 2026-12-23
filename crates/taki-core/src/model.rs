@@ -351,7 +351,7 @@ pub enum GameMode {
 
 impl GameMode {
     pub fn playable(self) -> bool {
-        matches!(self, Self::Free | Self::Battle | Self::Teams)
+        matches!(self, Self::Free | Self::Battle | Self::Teams | Self::Trivia)
     }
 }
 
@@ -471,6 +471,8 @@ pub struct RoomView {
     pub voted: Vec<Id>,
     /// Modo Equipos: equipos, canciones propuestas, rondas y puntajes.
     pub teams: Option<crate::teams::TeamGame>,
+    /// Modo Trivia: equipos, preguntas (sin las respuestas que faltan) y puntos.
+    pub trivia: Option<crate::trivia::TriviaGame>,
     /// Hora del servidor (ms) para calcular cuentas regresivas sin desfase.
     #[ts(type = "number")]
     pub server_now: u64,

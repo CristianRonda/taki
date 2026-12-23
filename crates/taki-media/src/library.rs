@@ -9,7 +9,7 @@ use taki_core::protocol::LibraryMatch;
 use taki_core::{Character, LyricLine, Song};
 
 /// Versión del esquema. Subirla y agregar el paso en `init` al cambiarlo.
-const SCHEMA_VERSION: i64 = 9;
+const SCHEMA_VERSION: i64 = 10;
 
 #[derive(Debug, Clone)]
 pub struct StoredSong {
@@ -229,10 +229,10 @@ pub struct Library {
 }
 
 /// Columnas para armar un `Song` con [`row_song`].
-const SONG_COLS: &str =
+pub(crate) const SONG_COLS: &str =
     "id,title,artist,duration_s,lyrics_json!='[]',synced,instrumental_path IS NOT NULL,genre,genre_label,year,album,cover,style,voices_json";
 
-fn row_song(r: &rusqlite::Row) -> rusqlite::Result<Song> {
+pub(crate) fn row_song(r: &rusqlite::Row) -> rusqlite::Result<Song> {
     Ok(Song {
         id: r.get(0)?,
         title: r.get(1)?,
@@ -373,6 +373,11 @@ impl Library {
             )?;
             tracing::info!(target: "taki_media::library", "base de datos actualizada al esquema v9 (revisión de letras)");
         }
+        if v < 10 {
+            // Banco de preguntas de la trivia, partidas y qué salió en cada una.
+            conn.execute_batch(crate::trivia_bank::SCHEMA)?;
+            tracing::info!(target: "taki_media::library", "base de datos actualizada al esquema v10 (banco de preguntas de la trivia)");
+        }
         // Los géneros de fábrica: los que falten se agregan (sin pisar los editados).
         for g in taki_core::genre::default_genres() {
             conn.execute(
@@ -384,7 +389,7 @@ impl Library {
         Ok(Self { conn: Mutex::new(conn) })
     }
 
-    fn c(&self) -> std::sync::MutexGuard<'_, Connection> {
+    pub(crate) fn c(&self) -> std::sync::MutexGuard<'_, Connection> {
         self.conn.lock().unwrap_or_else(|e| e.into_inner())
     }
 

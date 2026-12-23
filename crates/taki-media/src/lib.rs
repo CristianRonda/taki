@@ -27,6 +27,7 @@ pub mod review;
 pub mod separate;
 pub mod tools;
 pub mod transcribe;
+pub mod trivia_bank;
 pub mod voices;
 pub mod ytdlp;
 pub mod ytsearch;

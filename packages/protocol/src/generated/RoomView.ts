@@ -10,6 +10,7 @@ import type { QueueItem } from "./QueueItem";
 import type { ReactionCounts } from "./ReactionCounts";
 import type { StageView } from "./StageView";
 import type { TeamGame } from "./TeamGame";
+import type { TriviaGame } from "./TriviaGame";
 
 /**
  * Lo que ven todos de la sala (sin tokens ni secretos).
@@ -31,6 +32,10 @@ voted: Array<string>,
  * Modo Equipos: equipos, canciones propuestas, rondas y puntajes.
  */
 teams: TeamGame | null, 
+/**
+ * Modo Trivia: equipos, preguntas (sin las respuestas que faltan) y puntos.
+ */
+trivia: TriviaGame | null, 
 /**
  * Hora del servidor (ms) para calcular cuentas regresivas sin desfase.
  */

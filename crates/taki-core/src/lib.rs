@@ -15,6 +15,7 @@ pub mod room;
 pub mod score;
 pub mod sync;
 pub mod teams;
+pub mod trivia;
 pub mod youtube;
 
 pub use model::*;

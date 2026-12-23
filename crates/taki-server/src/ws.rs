@@ -451,6 +451,35 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
             let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
             room_op(st, conn, |r| r.team_vote(&p, singer.as_deref(), now));
         }
+        ClientMsg::TriviaStart { settings } => {
+            let Some(a) = owned_actor(conn) else { return };
+            tracing::info!(?settings, "trivia: armar");
+            room_op(st, conn, |r| r.trivia_start(a.as_actor(), settings, now));
+            crate::trivia::spawn_build_if_needed(st);
+        }
+        ClientMsg::TriviaNext => {
+            let Some(a) = owned_actor(conn) else { return };
+            room_op(st, conn, |r| r.trivia_next(a.as_actor(), now));
+            let stage = st.room().trivia().map(|g| g.stage);
+            tracing::info!(?stage, "trivia: siguiente");
+            crate::trivia::spawn_build_if_needed(st);
+        }
+        ClientMsg::TriviaAnswer { choice } => {
+            let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
+            room_op(st, conn, |r| r.trivia_answer(&p, choice, now));
+        }
+        ClientMsg::TriviaPause { paused } => {
+            let Some(a) = owned_actor(conn) else { return };
+            room_op(st, conn, |r| r.trivia_pause(a.as_actor(), paused, now));
+        }
+        ClientMsg::TriviaSkip => {
+            let Some(a) = owned_actor(conn) else { return };
+            room_op(st, conn, |r| r.trivia_skip(a.as_actor(), now));
+        }
+        ClientMsg::TriviaBlame { on } => {
+            let Some(a) = owned_actor(conn) else { return };
+            room_op(st, conn, |r| r.trivia_blame(a.as_actor(), on, now));
+        }
         ClientMsg::Ping => conn.send(&ServerMsg::Pong),
     }
 }

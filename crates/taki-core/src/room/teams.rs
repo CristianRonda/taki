@@ -30,8 +30,9 @@ impl Room {
             if self.teams.is_none() {
                 self.teams = Some(TeamGame::new(TeamsSettings::default()));
             }
-        } else {
-            self.teams = None;
+        } else if let Some(g) = self.teams.take() {
+            // Los equipos quedan para la trivia de la misma noche.
+            self.night_teams = Some(g.teams);
         }
     }
 
@@ -54,6 +55,7 @@ impl Room {
     /// Quien llega cuando los equipos ya están armados (o se mezclan solos)
     /// entra al equipo más chico.
     pub(super) fn late_joiner(&mut self, id: &str) {
+        self.trivia_late_joiner(id);
         let Some(g) = &mut self.teams else { return };
         let choosing = g.stage == TeamsStage::Forming && g.settings.assign == TeamAssign::Choose;
         if choosing || g.stage == TeamsStage::Final || g.team_of(id).is_some() {
@@ -72,7 +74,18 @@ impl Room {
         self.teams.as_mut().ok_or(CoreError::WrongPhase)
     }
 
-    fn connected_ids(&self) -> Vec<Id> {
+    /// Los equipos que se están armando: los de Equipos o los de la trivia.
+    fn roster_mut(&mut self) -> CoreResult<&mut TeamGame> {
+        if self.teams.is_some() {
+            return self.game_mut();
+        }
+        match &mut self.trivia {
+            Some(t) if matches!(t.stage, crate::trivia::TriviaStage::Setup | crate::trivia::TriviaStage::Forming) => Ok(&mut t.roster),
+            _ => Err(CoreError::WrongPhase),
+        }
+    }
+
+    pub(super) fn connected_ids(&self) -> Vec<Id> {
         self.players.iter().filter(|p| p.connected).map(|p| p.id.clone()).collect()
     }
 
@@ -81,7 +94,7 @@ impl Room {
     pub fn teams_setup(&mut self, actor: Actor, settings: TeamsSettings, seed: u64) -> CoreResult<()> {
         self.require_host(actor)?;
         let players = self.connected_ids();
-        let g = self.game_mut()?;
+        let g = self.roster_mut()?;
         match g.stage {
             TeamsStage::Forming => {
                 let reshuffle = settings.assign == TeamAssign::Shuffle
@@ -107,7 +120,7 @@ impl Room {
         if self.player(player).is_none() {
             return Err(CoreError::NotJoined);
         }
-        let g = self.game_mut()?;
+        let g = self.roster_mut()?;
         if g.stage != TeamsStage::Forming || g.settings.assign != TeamAssign::Choose {
             return Err(CoreError::WrongPhase);
         }
@@ -120,7 +133,7 @@ impl Room {
         if self.player(player).is_none() {
             return Err(CoreError::PlayerNotFound);
         }
-        let g = self.game_mut()?;
+        let g = self.roster_mut()?;
         if g.stage == TeamsStage::Final {
             return Err(CoreError::WrongPhase);
         }
@@ -131,7 +144,7 @@ impl Room {
     pub fn teams_shuffle(&mut self, actor: Actor, seed: u64) -> CoreResult<()> {
         self.require_host(actor)?;
         let players = self.connected_ids();
-        let g = self.game_mut()?;
+        let g = self.roster_mut()?;
         if g.stage != TeamsStage::Forming {
             return Err(CoreError::WrongPhase);
         }
@@ -145,7 +158,7 @@ impl Room {
         if name.is_empty() || name.chars().count() > 16 {
             return Err(CoreError::BadName);
         }
-        let g = self.game_mut()?;
+        let g = self.roster_mut()?;
         let t = g.teams.get_mut(team as usize).ok_or(CoreError::NoSuchTeam)?;
         t.name = name.to_string();
         Ok(())

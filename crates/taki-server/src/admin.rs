@@ -49,6 +49,10 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/genres", get(genres).post(create_genre))
         .route("/genres/apply", post(apply_genres))
         .route("/genres/{id}", axum::routing::put(edit_genre).delete(delete_genre))
+        .route("/trivia/questions", get(crate::trivia::bank_list))
+        .route("/trivia/questions/{id}", axum::routing::patch(crate::trivia::bank_edit))
+        .route("/trivia/generate", post(crate::trivia::bank_generate))
+        .route("/trivia/settings", get(crate::trivia::settings_get).put(crate::trivia::settings_put))
         .layer(middleware::from_fn(local_only))
 }
 

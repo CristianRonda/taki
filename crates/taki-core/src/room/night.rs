@@ -58,6 +58,7 @@ impl Room {
             self.fresh_queue();
         }
         self.teams_for_mode();
+        self.trivia_for_mode();
         Ok(())
     }
 
