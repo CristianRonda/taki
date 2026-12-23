@@ -11,7 +11,7 @@ import { join } from "node:path";
 const basePort = Number(process.env.TAKI_E2E_PORT ?? 7788);
 const external = process.env.TAKI_E2E_URL;
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1600, height: 900 } };
-const specs = external ? ["night"] : ["night", "host", "admin"];
+const specs = external ? ["night"] : ["night", "host", "admin", "teams"];
 
 const server = (port: number) => ({
   command: `cargo run -q -p taki-server -- serve --port ${port} --no-auto-update`,
@@ -32,6 +32,9 @@ const server = (port: number) => ({
 export default defineConfig({
   testDir: "e2e",
   timeout: 150_000,
+  // Cada prueba abre una TV y varios celulares: con más de dos a la vez la compu se ahoga
+  // y fallan por tiempo (no por la app).
+  workers: 2,
   reporter: [["list"]],
   outputDir: "test-results",
   // Salida de audio falsa: el reloj del audio no depende de los parlantes de la

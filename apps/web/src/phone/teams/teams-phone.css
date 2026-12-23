@@ -1,0 +1,169 @@
+/* Modo Equipos en el celular: copia del canvas (pantallas de 390×844).
+   Colores solo desde los tokens. */
+
+.ptm {
+  position: relative;
+  min-height: 100dvh;
+  overflow: hidden;
+  background: var(--atmo-deep);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+.ptm * {
+  box-sizing: border-box;
+}
+.ptm-bg {
+  position: fixed;
+  inset: 0;
+  background:
+    radial-gradient(420px 380px at 0% -4%, var(--atmo-pink), transparent 70%),
+    radial-gradient(360px 360px at 110% 40%, var(--atmo-violet), transparent 70%),
+    linear-gradient(180deg, var(--atmo-plum) 0%, var(--atmo-plum-mid) 45%, var(--atmo-plum-low) 80%, var(--atmo-deep) 100%);
+}
+.ptm-orb {
+  position: fixed;
+  left: 150px;
+  top: -60px;
+  width: 300px;
+  height: 300px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--brand-3) 38%, transparent), transparent 65%);
+  animation: tm-drift 21s ease-in-out infinite alternate-reverse;
+}
+.ptm-body {
+  position: relative;
+  min-height: 100dvh;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 28px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.ptm .g {
+  background: var(--glass-sheen);
+  background-color: var(--glass-tint);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--line);
+  box-shadow: var(--glass-shadow);
+}
+.ptm .gs {
+  background-color: color-mix(in srgb, var(--ink) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.ptm .disp {
+  font-family: var(--font-display);
+}
+.ptm .lbl {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.ptm h1 {
+  margin: 0;
+  font-size: 32px;
+  line-height: 34px;
+  letter-spacing: -0.03em;
+}
+.ptm-lead {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--ink-soft);
+}
+.ptm button {
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+}
+.ptm button:focus-visible,
+.ptm input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+.ptm input {
+  font: inherit;
+}
+/* Botones grandes de la lista (equipos y voto). */
+.ptm-pick {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 80px;
+  padding: 12px 16px 12px 12px;
+  border-radius: 22px;
+  text-align: left;
+}
+.ptm-pick:disabled {
+  cursor: not-allowed;
+}
+.ptm-go {
+  height: 52px;
+  border-radius: 999px;
+  border: 0;
+  width: 100%;
+  background: var(--brand);
+  color: var(--on-brand) !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  font-size: 15px;
+  box-shadow: var(--glow-brand);
+}
+.ptm-go:disabled {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink-muted) !important;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.ptm-note {
+  border-radius: 18px;
+  padding: 14px 16px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink-soft);
+}
+.ptm-foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ptm-ell {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ptm-seg {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ptm-seg button {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
+}
+.ptm-seg button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--on-brand);
+  border-color: var(--ink);
+}
+.ptm .rise {
+  animation: tm-rise 0.6s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ptm-orb,
+  .ptm .rise {
+    animation: none;
+  }
+}

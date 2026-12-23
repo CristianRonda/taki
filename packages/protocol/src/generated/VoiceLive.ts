@@ -8,4 +8,12 @@ export type VoiceLive = { points: number, combo: number, hint: VoiceHint,
 /**
  * Puntos ganados en este tramo («+250»).
  */
-gained: number, cents: number | null, target: number | null, };
+gained: number, cents: number | null, target: number | null, 
+/**
+ * % afinado hasta ahora (si ya hubo notas para comparar).
+ */
+tuning: number | null, 
+/**
+ * Cómo va el puntaje final (0 – 10.000) con lo cantado hasta ahora.
+ */
+score: number | null, };

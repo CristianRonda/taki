@@ -17,6 +17,8 @@ import { HostMenu, HostSetup } from "./Host";
 import { Join } from "./Join";
 import { AwardsScreen, MicScreen, MyResults, SkipBreak, VoteCard } from "./Night";
 import { CharacterArt } from "../ui/characters";
+import { PhonePropose, PhoneTeamPick, PhoneVote, PhoneWatch } from "./teams/PhoneTeams";
+import { Calibrate, useCalib } from "./teams/Calibrate";
 import "./phone.css";
 
 export type Send = Taki["client"]["send"];
@@ -96,8 +98,52 @@ function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
 
   // Pantallas que ocupan todo según la fase de la noche.
   let focus: React.ReactNode = null;
+  // Modo Equipos: cada etapa tiene su pantalla entera (sin pestañas ni cola).
+  const game = room.open ? room.teams : null;
+  const cal = useCalib();
+  const [calibOpen, setCalibOpen] = useState(false);
+  const [calibSkipped, setCalibSkipped] = useState(false);
+  let bare = false;
   if (isHost && (!room.open || setup)) focus = <HostSetup room={room} send={send} onDone={() => setSetup(false)} />;
-  else if (p.phase === "upNext" && singing)
+  else if (game) {
+    const tp = {
+      t,
+      room,
+      game,
+      meId,
+      isHost,
+      onSettings: () => setSetup(true),
+      calibrated: !!cal.calib,
+      onCalibrate: () => setCalibOpen(true),
+    };
+    bare = true;
+    const mustCalib = game.stage === "singing" && p.phase === "upNext" && singing && !cal.calib && !calibSkipped;
+    if (calibOpen || mustCalib)
+      focus = (
+        <Calibrate
+          onDone={(c) => {
+            cal.set(c);
+            setTimeout(() => setCalibOpen(false), 900);
+          }}
+          onSkip={() => {
+            setCalibOpen(false);
+            setCalibSkipped(true);
+          }}
+        />
+      );
+    else if (game.stage === "forming") focus = <PhoneTeamPick {...tp} />;
+    else if (game.stage === "proposing") focus = <PhonePropose {...tp} />;
+    else if (game.stage === "singing" && p.phase === "upNext" && singing) {
+      bare = false;
+      focus = <YourTurn room={room} item={current!} deadline={p.deadline} offset={t.clockOffset} send={send} teams />;
+    } else if (game.stage === "singing" && p.phase === "playing" && singing)
+      focus = <MicScreen t={t} room={room} item={current!} meId={meId} paused={p.paused} />;
+    else if (game.stage === "singing" && p.phase === "playing" && current) {
+      bare = false;
+      focus = <ReactScreen room={room} item={current} t={t} meId={meId} isHost={isHost} />;
+    } else if (game.stage === "singing" && p.phase === "results") focus = <PhoneVote {...tp} />;
+    else focus = <PhoneWatch {...tp} />;
+  } else if (p.phase === "upNext" && singing)
     focus = <YourTurn room={room} item={current!} deadline={p.deadline} offset={t.clockOffset} send={send} />;
   else if (p.phase === "playing" && singing) focus = <MicScreen t={t} room={room} item={current!} meId={meId} paused={p.paused} />;
   else if (p.phase === "results") focus = <MyResults t={t} room={room} meId={meId} playedId={p.playedId} votesClose={p.votesClose} />;
@@ -105,6 +151,14 @@ function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
 
   // Cantando, la pantalla es toda del micrófono (sin la cabecera de la sala).
   const onMic = p.phase === "playing" && singing && !(isHost && (!room.open || setup));
+  if (bare && !onMic)
+    return (
+      <>
+        {focus}
+        <Toast msg={toast} />
+        <Toast msg={t.lastError && t.lastError.code !== "too_fast" ? t.lastError : null} kind="err" />
+      </>
+    );
   return (
     <div className={`ph ${onMic ? "ph-mic" : ""}`} style={{ "--me": me.color, ...themeVars(genre) } as CSSProperties}>
       {!onMic && (
@@ -282,12 +336,15 @@ function YourTurn({
   deadline,
   offset,
   send,
+  teams = false,
 }: {
   room: RoomView;
   item: QueueItem;
   deadline: number;
   offset: number;
   send: Send;
+  /** En Modo Equipos no se pospone ni se pasa: canta tu equipo. */
+  teams?: boolean;
 }) {
   const now = useNow(250);
   const left = Math.max(0, Math.ceil((deadline - now - offset) / 1000));
@@ -306,7 +363,7 @@ function YourTurn({
       <span className="soft">
         {item.song.title} · {item.song.artist}
       </span>
-      {item.singers.length > 1 && (
+      {!teams && item.singers.length > 1 && (
         <span className="muted">
           {item.battle ? "Batalla" : "Dúo"} con{" "}
           {namesOf(
@@ -315,24 +372,35 @@ function YourTurn({
           )}
         </span>
       )}
-      <div className="countdown">
-        <b>{left}</b>
-        <span>segundos</span>
-      </div>
-      <p className="muted" style={{ margin: 0, textAlign: "center" }}>
-        Si no respondes, bajas un puesto{nextOther ? ` y entra ${namesOf(room, nextOther.singers)}` : ""}. No pierdes tu turno.
-      </p>
+      {teams && room.teams && (
+        <span className="muted">
+          Cantas por el equipo {room.teams.teams[room.teams.teams.findIndex((tm) => me && tm.members.includes(me.id))]?.name ?? ""}
+        </span>
+      )}
+      {!teams && (
+        <div className="countdown">
+          <b>{left}</b>
+          <span>segundos</span>
+        </div>
+      )}
+      {!teams && (
+        <p className="muted" style={{ margin: 0, textAlign: "center" }}>
+          Si no respondes, bajas un puesto{nextOther ? ` y entra ${namesOf(room, nextOther.singers)}` : ""}. No pierdes tu turno.
+        </p>
+      )}
       <button className="btn btn-primary big" onClick={() => send({ type: "ready" })} data-testid="ready">
         ¡Estoy listo!
       </button>
-      <div className="row">
-        <button className="btn grow" onClick={() => send({ type: "postpone" })}>
-          Dame un momento
-        </button>
-        <button className="btn btn-ghost grow" onClick={() => send({ type: "passTurn" })}>
-          Pasar mi turno
-        </button>
-      </div>
+      {!teams && (
+        <div className="row">
+          <button className="btn grow" onClick={() => send({ type: "postpone" })}>
+            Dame un momento
+          </button>
+          <button className="btn btn-ghost grow" onClick={() => send({ type: "passTurn" })}>
+            Pasar mi turno
+          </button>
+        </div>
+      )}
     </div>
   );
 }

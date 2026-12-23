@@ -90,6 +90,14 @@
   --atmo-top: rgba(255,92,170,.55);
   --atmo-side: rgba(120,40,140,.5);
   --atmo-deep: #07060D;
+  --atmo-plum: #3A0F36;
+  --atmo-plum-mid: #1F0A22;
+  --atmo-plum-low: #0C0611;
+  --atmo-pink: rgba(255,92,170,.85);
+  --atmo-violet: rgba(120,40,140,.6);
+  --atmo-wine: rgba(96,22,78,.55);
+  --shade: rgba(4,2,12,.55);
+  --shade-soft: rgba(4,2,12,.45);
   --avatar-gear: #2A2438;
   --avatar-pad: #3A3248;
   --avatar-fur-dark: #2A1A1E;

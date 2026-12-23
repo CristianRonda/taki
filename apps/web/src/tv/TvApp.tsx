@@ -12,6 +12,7 @@ import { ActivityBubble } from "../ui/ActivityBubble";
 import { TvDoctor } from "./TvDoctor";
 import { TvAwards, TvReveal, TvResults, TvTribune } from "./TvNight";
 import { TvSing } from "./TvSing";
+import { TvTeams, teamsSceneKey } from "./teams/TvTeams";
 import { CharacterArt } from "../ui/characters";
 import "./tv.css";
 
@@ -68,6 +69,7 @@ function TvRoom() {
   let screen;
   if (!room.open && !room.hostId && !tvHost) screen = <TvWelcome t={t} onSelf={() => setTvHost(true)} />;
   else if (!room.open) screen = <TvHome t={t} room={room} />;
+  else if (room.teams) screen = <TvTeams t={t} room={room} game={room.teams} />;
   else if (p.phase === "playing") screen = <TvSing key={p.itemId} room={room} itemId={p.itemId} paused={p.paused} taki={t} />;
   else if (p.phase === "upNext") screen = <TvUpNext room={room} itemId={p.itemId} deadline={p.deadline} offset={t.clockOffset} />;
   else if (p.phase === "results")
@@ -81,7 +83,15 @@ function TvRoom() {
       <ConnBadge state={t.state} />
       {/* Cada pantalla entra con un fundido (sin cortes de golpe entre fases). */}
       <div
-        key={!room.open ? "home" : p.phase === "playing" || p.phase === "upNext" ? `${p.phase}-${p.itemId}` : p.phase}
+        key={
+          !room.open
+            ? "home"
+            : room.teams
+              ? teamsSceneKey(room)!
+              : p.phase === "playing" || p.phase === "upNext"
+                ? `${p.phase}-${p.itemId}`
+                : p.phase
+        }
         className="tv-scene"
       >
         {screen}

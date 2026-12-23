@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { getJson } from "../lib/api";
 import { log } from "../lib/logger";
 import { AWARD_LABEL, fmtPoints, fmtStars, nameOf, namesOf, playerOf } from "../lib/night";
+import { loadCalib } from "../lib/calib";
 import { useMic } from "../lib/pitch";
 import { useNow, type Taki } from "../lib/useTaki";
 import { Avatar, Star, Stars } from "../ui/bits";
@@ -266,7 +267,9 @@ export function MicScreen({ t, room, item, meId, paused }: { t: Taki; room: Room
   const pos = room.position;
   const songMs = () => (pos ? pos.posMs + (paused ? 0 : Date.now() + t.clockOffset - pos.at) : null);
   const scoring = room.settings.scoring !== "public";
-  const mic = useMic(scoring && !paused, songMs, (frames) => send({ type: "voice", frames }));
+  // En equipos se canta con el celular en la boca: la calibración filtra la voz de al lado.
+  const calib = useMemo(() => (room.teams ? loadCalib() : null), [!!room.teams]);
+  const mic = useMic(scoring && !paused, songMs, (frames) => send({ type: "voice", frames }), calib);
   const live = t.voice[meId];
   const ms = songMs() ?? 0;
   const me = room.players.find((p) => p.id === meId);
@@ -330,6 +333,11 @@ export function MicScreen({ t, room, item, meId, paused }: { t: Taki; room: Room
         </div>
       )}
 
+      {scoring && mic.state === "on" && mic.far && (
+        <div className="card" role="status" data-testid="mic-far" style={{ textAlign: "center", fontWeight: 700 }}>
+          Acerca el celular a tu boca, como un micrófono
+        </div>
+      )}
       {scoring && mic.state === "on" && (
         <>
           <div className={`mic-orb ${hearing ? "on" : ""}`}>

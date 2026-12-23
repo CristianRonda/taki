@@ -484,6 +484,11 @@ impl AppState {
             tracing::debug!(item = %item_id, notes = track.notes.len(), "melodía de referencia cargada");
             let lyrics = st.lyrics_for(&stored).await;
             st.room().load_reference(&item_id, track, lyrics);
+            // En equipos, con la letra se calculan el pedazo y el relevo: que la TV los vea.
+            let teams = st.room().teams().is_some();
+            if teams {
+                st.broadcast_room();
+            }
         });
     }
 

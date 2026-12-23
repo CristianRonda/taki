@@ -1,0 +1,265 @@
+/* Modo Equipos en la TV: copia del canvas «Taki · Modo Equipos (flujo)».
+   Cada pantalla es un tablero fijo de 1280×720 que se escala a la TV, así las
+   medidas son las mismas del diseño. Colores solo desde los tokens. */
+
+.tm-fit {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--atmo-deep);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tm {
+  width: 1280px;
+  height: 720px;
+  flex: none;
+  position: relative;
+  overflow: hidden;
+  background: var(--atmo-deep);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  transform: scale(var(--tm-scale, 1));
+  transform-origin: center;
+}
+.tm * {
+  box-sizing: border-box;
+}
+.tm-bg {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(900px 640px at 4% -6%, var(--atmo-pink), transparent 68%),
+    radial-gradient(800px 600px at 100% 8%, var(--atmo-violet), transparent 70%),
+    radial-gradient(1000px 700px at 10% 85%, var(--atmo-wine), transparent 70%),
+    linear-gradient(180deg, var(--atmo-plum) 0%, var(--atmo-plum-mid) 45%, var(--atmo-plum-low) 80%, var(--atmo-deep) 100%);
+}
+.tm-orb {
+  position: absolute;
+  left: 560px;
+  top: 330px;
+  width: 460px;
+  height: 460px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--brand-2) 26%, transparent), transparent 65%);
+  animation: tm-drift 16s ease-in-out infinite alternate;
+}
+.tm-orb2 {
+  position: absolute;
+  left: 900px;
+  top: -140px;
+  width: 540px;
+  height: 540px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--brand-3) 40%, transparent), transparent 65%);
+  animation: tm-drift 21s ease-in-out infinite alternate-reverse;
+}
+.tm .g {
+  background: var(--glass-sheen);
+  background-color: var(--glass-tint);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--line);
+  box-shadow: var(--glass-shadow);
+}
+.tm .gs {
+  background-color: color-mix(in srgb, var(--ink) 7%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.tm .disp {
+  font-family: var(--font-display);
+}
+.tm .lbl {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.tm .tile {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 14px 30px var(--shade);
+}
+.tm .tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.tm button {
+  font: inherit;
+  cursor: pointer;
+  color: inherit;
+}
+.tm button:focus-visible {
+  outline: 2px solid var(--brand-2);
+  outline-offset: 3px;
+}
+.tm .rise {
+  animation: tm-rise 0.6s ease-out both;
+}
+.tm .beat {
+  animation: tm-beat 0.9s ease-in-out infinite alternate;
+}
+/* Barra de abajo: texto a la izquierda y el botón del anfitrión. */
+.tm-bar {
+  position: absolute;
+  left: 48px;
+  right: 48px;
+  bottom: 28px;
+  height: 64px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 8px 0 26px;
+}
+.tm-bar > span:first-child {
+  font-size: 15px;
+  color: var(--ink-soft);
+}
+.tm-go {
+  margin-left: auto;
+  height: 48px;
+  padding: 0 28px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--brand);
+  color: var(--on-brand) !important;
+  display: inline-flex;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 800;
+  box-shadow: var(--glow-brand);
+}
+.tm-go:disabled {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink-muted) !important;
+  box-shadow: none;
+  cursor: default;
+}
+.tm-pill {
+  height: 46px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: left;
+}
+.tm-pill.on {
+  background: var(--brand);
+  color: var(--on-brand);
+  border: 0;
+  box-shadow: var(--glow-brand);
+}
+.tm-av {
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  color: var(--on-brand);
+  flex: none;
+}
+.tm-ell {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@keyframes tm-drift {
+  from {
+    transform: translate(-40px, 30px) scale(0.92);
+  }
+  to {
+    transform: translate(40px, -24px) scale(1.08);
+  }
+}
+@keyframes tm-rise {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+@keyframes tm-beat {
+  from {
+    transform: scale(0.94);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tm-orb,
+  .tm-orb2,
+  .tm .rise,
+  .tm .beat {
+    animation: none;
+  }
+}
+/* El sorteo y la ronda: la misma atmósfera, más apagada (las carátulas mandan). */
+.tm-bg.dim {
+  background:
+    radial-gradient(900px 640px at 4% -6%, color-mix(in srgb, var(--atmo-pink) 53%, transparent), transparent 68%),
+    radial-gradient(800px 600px at 100% 8%, color-mix(in srgb, var(--atmo-violet) 67%, transparent), transparent 70%),
+    linear-gradient(180deg, var(--atmo-plum-mid) 0%, var(--atmo-plum-low) 60%, var(--atmo-deep) 100%);
+}
+.tm .mask {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  max-width: 100%;
+}
+.tm .cv {
+  position: absolute;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 14px 30px var(--shade);
+}
+.tm .cv img,
+.tm .cv .ph {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.tm .ph {
+  background: linear-gradient(160deg, var(--brand-3), var(--brand) 55%, var(--atmo-plum));
+}
+.tm .ell {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* TV-Final: tarjetas de vidrio y carátulas chiquitas dentro. */
+.tm .tm-card {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 28px;
+  overflow: hidden;
+  background: linear-gradient(
+    160deg,
+    var(--glass-hi),
+    color-mix(in srgb, var(--ink) 4%, transparent) 45%,
+    color-mix(in srgb, var(--ink) 7%, transparent)
+  );
+  background-color: color-mix(in srgb, var(--atmo-deep) 62%, transparent);
+  backdrop-filter: blur(26px) saturate(170%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+}
+.tm .tm-mini {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 1.5px dashed color-mix(in srgb, var(--ink) 22%, transparent);
+  display: block;
+}

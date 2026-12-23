@@ -2,6 +2,7 @@
 // captura del micrófono. Manda al servidor una nota cada 100 ms.
 import type { PitchFrame } from "@taki/protocol";
 import { useEffect, useRef, useState } from "react";
+import { gate, tooFar, toDb, type Calib } from "./calib";
 import { log } from "./logger";
 
 const MIN_HZ = 90;
@@ -61,11 +62,13 @@ export type MicState = "off" | "asking" | "on" | "denied" | "insecure";
  * Escucha el micrófono mientras `active` y llama a `onFrames` cada ~200 ms con
  * las notas oídas. `songMs()` dice en qué momento de la canción estamos.
  */
-export function useMic(active: boolean, songMs: () => number | null, onFrames: (f: PitchFrame[]) => void) {
+export function useMic(active: boolean, songMs: () => number | null, onFrames: (f: PitchFrame[]) => void, calib: Calib | null = null) {
   const [state, setState] = useState<MicState>("off");
   const [level, setLevel] = useState(0);
-  const cb = useRef({ songMs, onFrames });
-  cb.current = { songMs, onFrames };
+  // Con calibración (Modo Equipos): ¿llega bajito porque el celular está lejos de la boca?
+  const [far, setFar] = useState(false);
+  const cb = useRef({ songMs, onFrames, calib });
+  cb.current = { songMs, onFrames, calib };
 
   useEffect(() => {
     if (!active) return setState("off");
@@ -93,6 +96,7 @@ export function useMic(active: boolean, songMs: () => number | null, onFrames: (
         const buf = new Float32Array(an.fftSize);
         let pending: PitchFrame[] = [];
         let lastSend = performance.now();
+        const farHist: boolean[] = [];
         setState("on");
         log("info", "Micrófono encendido", { rate: ctx.sampleRate });
         timer = window.setInterval(() => {
@@ -101,8 +105,20 @@ export function useMic(active: boolean, songMs: () => number | null, onFrames: (
           setLevel(Math.min(1, r * 8));
           const t = cb.current.songMs();
           if (t == null) return;
-          const hz = r > 0.01 ? yin(buf, ctx!.sampleRate) : null;
-          pending.push({ tMs: Math.round(t), cents: hz ? hzToCents(hz) : null });
+          const c = cb.current.calib;
+          if (c) {
+            // Solo cuenta lo que suena como tu voz; lo de al lado o la TV queda en silencio.
+            const db = toDb(r);
+            const g = gate(db, c);
+            const hz = g.mine ? yin(buf, ctx!.sampleRate) : null;
+            pending.push({ tMs: Math.round(t), cents: hz ? hzToCents(hz) : null, level: g.level });
+            farHist.push(tooFar(db, c));
+            if (farHist.length > 30) farHist.shift();
+            setFar(farHist.length >= 20 && farHist.filter(Boolean).length > farHist.length * 0.6);
+          } else {
+            const hz = r > 0.01 ? yin(buf, ctx!.sampleRate) : null;
+            pending.push({ tMs: Math.round(t), cents: hz ? hzToCents(hz) : null });
+          }
           if (performance.now() - lastSend > 200) {
             cb.current.onFrames(pending);
             pending = [];
@@ -122,5 +138,5 @@ export function useMic(active: boolean, songMs: () => number | null, onFrames: (
     };
   }, [active]);
 
-  return { state, level };
+  return { state, level, far };
 }

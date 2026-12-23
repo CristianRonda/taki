@@ -79,6 +79,12 @@ pub struct VoiceLive {
     pub gained: u32,
     pub cents: Option<i32>,
     pub target: Option<i32>,
+    /// % afinado hasta ahora (si ya hubo notas para comparar).
+    #[serde(default)]
+    pub tuning: Option<u8>,
+    /// Cómo va el puntaje final (0 – 10.000) con lo cantado hasta ahora.
+    #[serde(default)]
+    pub score: Option<u32>,
 }
 
 /// Distancia entre dos notas sin importar la octava (−600 … 600 cents).
@@ -176,7 +182,17 @@ impl VoiceTracker {
             }
             self.live_points = (self.live_points + gained).min(self.score_cap());
         }
-        VoiceLive { points: self.live_points, combo: self.combo, hint, gained, cents: f.cents, target }
+        let so_far = self.result();
+        VoiceLive {
+            points: self.live_points,
+            combo: self.combo,
+            hint,
+            gained,
+            cents: f.cents,
+            target,
+            tuning: (self.both > 0).then(|| so_far.map_or(0, |r| r.tuning)),
+            score: so_far.map(|r| r.points),
+        }
     }
 
     fn push_window(&mut self, t_ms: u64, ok: bool) {
