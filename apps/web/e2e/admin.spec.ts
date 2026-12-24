@@ -215,6 +215,16 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await editor.getByTestId("save-lyrics").click();
   await expect(editor.getByText("Letra guardada ✓")).toBeVisible();
   await expect(editor.getByTestId("save-lyrics")).toBeDisabled();
+  // «Sacar la letra del audio» desde el editor: trae la letra y el editor sigue abierto.
+  // (Aquí no hay Whisper: se simula que el servidor la sacó y la guardó.)
+  await page.route("**/lyrics/from-audio", (r) =>
+    r.fulfill({ json: { saved: true, message: "Listo: 5 líneas sacadas de lo que se canta en el audio" } }),
+  );
+  await editor.getByTestId("editor-from-audio").click();
+  await expect(editor.getByText(/Listo: 5 líneas sacadas/)).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(editor).toBeVisible();
+  await page.unroute("**/lyrics/from-audio");
   await editor.getByRole("button", { name: "Cerrar", exact: true }).click();
   await expect(editor).toHaveCount(0);
   await expect(tools.getByText("Letra guardada ✓")).toBeVisible();
