@@ -18,7 +18,9 @@ import { PickLyricsDialog } from "./LyricsTools";
 import { Waveform } from "./Waveform";
 import { nextStep } from "./wavePeaks";
 import { Icon } from "../ui/bits";
-import { KEYBOARD, LIST, MIC, REDO, SAVE, SEARCH, UNDO, VOICES, WAVE } from "./icons";
+import { FOLLOW, KEYBOARD, LIST, MIC, NOTE, PAUSE, PLAY, REDO, SAVE, SEARCH, SHIFT, UNDO, VOICES, WAVE } from "./icons";
+import { SpeedSlider } from "./SpeedSlider";
+import { HelpTip } from "./HelpTip";
 
 /** 83400 → «1:23.4» */
 export function fmtLineTime(ms: number): string {
@@ -310,6 +312,20 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
     dragStart: (key: number, e: React.PointerEvent) => {
       if (!rows) return;
       const mod = { toggle: e.metaKey || e.ctrlKey, range: e.shiftKey };
+      // Ctrl/⌘ + arrastrar: se mueve con todas las de abajo (como «Mover también las
+      // siguientes»). Ctrl/⌘ + clic sin mover sigue eligiendo varias.
+      if (mod.toggle && !mod.range) {
+        drag.current = {
+          key,
+          y0: e.clientY,
+          base: rows,
+          keys: movingKeys(rows, sel.has(key) ? sel : new Set([key]), true),
+          moved: false,
+          single: null,
+          toggle: pickRows(rows, sel, focus, key, mod),
+        };
+        return;
+      }
       // Tocar una de varias elegidas sin teclas: se arrastran todas.
       const keep = !mod.toggle && !mod.range && sel.has(key) && sel.size > 1;
       const picked = keep ? sel : pickRows(rows, sel, focus, key, mod);
@@ -345,7 +361,16 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
   );
 
   // ---- arrastrar (en toda la ventana, para no perderlo si el mouse sale de la línea) ----
-  const drag = useRef<{ key: number; y0: number; base: Row[]; keys: Set<number>; moved: boolean; single: number | null } | null>(null);
+  const drag = useRef<{
+    key: number;
+    y0: number;
+    base: Row[];
+    keys: Set<number>;
+    moved: boolean;
+    single: number | null;
+    /** Ctrl/⌘: si no se mueve, es un clic que elige varias (esta selección). */
+    toggle?: Set<number>;
+  } | null>(null);
   const pxRef = useRef(pxPerMs);
   pxRef.current = pxPerMs;
   useEffect(() => {
@@ -354,6 +379,11 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
       if (!d) return;
       const dy = e.clientY - d.y0;
       if (!d.moved && Math.abs(dy) < 4) return;
+      // Con Ctrl/⌘ se ven elegidas todas las que se van a mover.
+      if (!d.moved && d.toggle) {
+        setSel(new Set(d.keys));
+        setFocus(d.key);
+      }
       d.moved = true;
       document.body.classList.add("dragging-line");
       const dMs = Math.round(dy / pxRef.current / 10) * 10;
@@ -372,6 +402,10 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
       document.body.classList.remove("dragging-line");
       if (!d) return;
       if (d.moved) hist.endLive();
+      else if (d.toggle) {
+        setSel(d.toggle);
+        setFocus(d.key);
+      }
       // Un toque (sin mover) sobre una de varias elegidas: queda solo esa.
       else if (d.single != null) setSel(new Set([d.single]));
     };
@@ -679,57 +713,68 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
             onTimeUpdate={(e) => !playing && setNow(e.currentTarget.currentTime * 1000)}
           />
         )}
-        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-          <button type="button" className="btn btn-sm" onClick={toggle}>
-            {playing ? "Pausa" : "Escuchar"}
+        <div className="row editor-bar">
+          <button
+            type="button"
+            className="tool-btn primary play-btn"
+            onClick={toggle}
+            aria-label={playing ? "Pausa" : "Escuchar"}
+            data-tip={playing ? "Pausa (Espacio)" : "Escuchar (Espacio)"}
+          >
+            <Icon d={playing ? PAUSE : PLAY} size={18} width={2.2} />
           </button>
           <span className="editor-clock">
             {fmtLineTime(now)} / {fmtLineTime(durationMs)}
           </span>
-          <label className="row" style={{ gap: 6 }}>
-            Velocidad
-            <select className="field" style={{ padding: "4px 8px" }} value={rate} onChange={(e) => setRate(Number(e.target.value))}>
-              <option value={1}>Normal</option>
-              <option value={0.75}>Más lenta</option>
-              <option value={0.5}>La mitad</option>
-            </select>
-          </label>
-          <label className="row" style={{ gap: 6 }}>
-            <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />
-            Seguir la canción
-          </label>
+          <SpeedSlider value={rate} onChange={setRate} />
+          <span className="tool-sep" />
+          <button
+            type="button"
+            className="tool-btn"
+            aria-pressed={follow}
+            onClick={() => setFollow(!follow)}
+            aria-label="Seguir la canción"
+            data-tip={follow ? "Sigue la canción: toca para dejarla quieta" : "Seguir la canción"}
+          >
+            <Icon d={FOLLOW} size={18} />
+          </button>
           {vocalsUrl && (
-            <div className="row" style={{ gap: 6 }} role="radiogroup" aria-label="Qué sonido se dibuja">
+            <div className="tool-group" role="radiogroup" aria-label="Qué sonido se dibuja">
               {(["vocals", "mix"] as const).map((w) => (
                 <button
                   key={w}
                   type="button"
                   role="radio"
                   aria-checked={waveOf === w}
-                  className={`btn btn-sm ${waveOf === w ? "" : "btn-ghost"}`}
+                  aria-pressed={waveOf === w}
+                  className="tool-btn"
                   onClick={() => setWaveOf(w)}
+                  aria-label={w === "vocals" ? "Solo la voz" : "Canción completa"}
+                  data-tip={w === "vocals" ? "Dibujar solo la voz" : "Dibujar la canción completa"}
                 >
-                  {w === "vocals" ? "Solo la voz" : "Canción completa"}
+                  <Icon d={w === "vocals" ? MIC : NOTE} size={18} />
                 </button>
               ))}
             </div>
           )}
           <span className="grow" />
-          <span className="muted" style={{ fontSize: 14 }}>
-            Toda la letra:
-          </span>
-          {[-500, -100, 100, 500].map((d) => (
-            <button
-              key={d}
-              type="button"
-              className="btn btn-sm btn-ghost"
-              onClick={() => act.shiftAll(d)}
-              aria-label={`Correr toda la letra ${d / 1000} s`}
-            >
-              {d > 0 ? "+" : "−"}
-              {Math.abs(d / 1000).toLocaleString("es")} s
-            </button>
-          ))}
+          <div className="nudge-all" role="group" aria-label="Correr toda la letra">
+            <span className="nudge-ic" data-tip="Correr toda la letra" aria-hidden="true">
+              <Icon d={SHIFT} size={16} />
+            </span>
+            {[-500, -100, 100, 500].map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => act.shiftAll(d)}
+                aria-label={`Correr toda la letra ${d / 1000} s`}
+                data-tip={`Toda la letra ${d > 0 ? "después" : "antes"}`}
+              >
+                {d > 0 ? "+" : "−"}
+                {Math.abs(d / 1000).toLocaleString("es")}
+              </button>
+            ))}
+          </div>
         </div>
         {audioUrl && durationMs > 0 && (
           <Waveform
@@ -788,6 +833,9 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
             </span>
             <span>
               <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + clic: elegir varias
+            </span>
+            <span>
+              <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + arrastrar: mover con todas las de abajo
             </span>
             <span>
               <kbd>⌥↑</kbd> <kbd>⌥↓</kbd> mover las elegidas 0,1 s
@@ -856,7 +904,14 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
           <section className="col" style={{ gap: 8 }} data-testid="editor-voices">
             <b className="row" style={{ gap: 6 }}>
               <Icon d={VOICES} size={16} />
-              Voces
+              <span className="grow">Voces</span>
+              <HelpTip
+                text={
+                  voices.length >= 2
+                    ? "Toca el color de una línea para cambiar quién la canta. Con varias elegidas, cambian todas."
+                    : "Una sola voz. Si la cantan varios (un dúo, un «feat.»), agrega sus voces."
+                }
+              />
             </b>
             {voices.map((v, i) => (
               <div className="row" key={i} style={{ gap: 6 }}>
@@ -897,20 +952,17 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
                 + {voices.length === 0 ? "Es un dúo o grupo" : "Agregar voz"}
               </button>
             )}
-            <span className="faint" style={{ fontSize: 13 }}>
-              {voices.length >= 2
-                ? "Toca el color de una línea para cambiar quién la canta. Con varias elegidas, cambian todas."
-                : "Una sola voz. Si la cantan varios (un dúo, un «feat.»), agrega sus voces."}
-            </span>
           </section>
           <section className="col" style={{ gap: 8 }}>
-            <b>{many ? `${sel.size} líneas elegidas` : sel.size ? "1 línea elegida" : "Ninguna línea elegida"}</b>
-            <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
+            <b className="row" style={{ gap: 6 }}>
+              <span className="grow">{many ? `${sel.size} líneas elegidas` : sel.size ? "1 línea elegida" : "Ninguna línea elegida"}</span>
+              <HelpTip text="Arrastra una línea hacia arriba o abajo para cambiar su tiempo. Con Ctrl (⌘ en la Mac) o ⌥ mientras arrastras, se mueven también todas las de abajo." />
+            </b>
+            <div className="nudge-all side" role="group" aria-label="Correr las elegidas">
               {[-500, -100, 100, 500].map((d) => (
                 <button
                   key={d}
                   type="button"
-                  className="btn btn-sm btn-ghost"
                   onClick={() => act.nudge(d)}
                   disabled={!sel.size}
                   aria-label={`Correr las elegidas ${d / 1000} s`}
@@ -920,14 +972,17 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
                 </button>
               ))}
             </div>
-            <label className="row" style={{ gap: 8 }}>
-              <input type="checkbox" checked={following} onChange={(e) => setFollowing(e.target.checked)} data-testid="move-following" />
-              Mover también las siguientes
+            <label className="row side-switch">
+              <span className="grow">Mover también las siguientes</span>
+              <input
+                type="checkbox"
+                role="switch"
+                className="mini-sw"
+                checked={following}
+                onChange={(e) => setFollowing(e.target.checked)}
+                data-testid="move-following"
+              />
             </label>
-            <span className="faint" style={{ fontSize: 13 }}>
-              Arrastra una línea hacia arriba o abajo para cambiar su tiempo. Con <kbd>⌥</kbd> mientras arrastras se mueven también todas
-              las de abajo.
-            </span>
           </section>
           <section className="col" style={{ gap: 8 }}>
             <b>Escala</b>
@@ -975,10 +1030,10 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
           <button type="button" className="btn btn-primary grow" onClick={act.mark} disabled={focus == null}>
             Aquí
           </button>
-          <span className="faint" style={{ fontSize: 13, maxWidth: 420 }}>
-            Toca una línea y luego <b>«Aquí»</b> (o Enter) justo cuando empieza a cantarse: toma el tiempo de la canción y pasa a la
-            siguiente.
-          </span>
+          <HelpTip
+            text="Toca una línea y luego «Aquí» (o Enter) justo cuando empieza a cantarse: toma el tiempo de la canción y pasa a la siguiente."
+            up
+          />
         </div>
       )}
 

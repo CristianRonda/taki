@@ -2841,3 +2841,246 @@ body.dragging-line * {
   align-items: center;
   gap: 8px;
 }
+
+/* ---------- Editor de letras: barra compacta, velocidad y ayudas en tooltip ---------- */
+.editor-bar {
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.tool-btn[aria-pressed="true"] {
+  color: var(--brand);
+  border-color: color-mix(in srgb, var(--brand) 55%, transparent);
+  background: var(--glass-sheen), color-mix(in srgb, var(--brand) 16%, var(--surface-2));
+}
+.tool-group {
+  display: inline-flex;
+  gap: 4px;
+}
+.play-btn {
+  width: 42px;
+  height: 42px;
+}
+/* Correr toda la letra: un grupo de pastillas chicas. */
+.nudge-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--glass-sheen), var(--surface-2);
+}
+.nudge-all .nudge-ic {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  color: var(--ink-muted);
+}
+.nudge-all button {
+  position: relative;
+  min-width: 42px;
+  height: 30px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.nudge-all button:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+/* Velocidad: riel de vidrio con bolita y cuatro paradas. */
+.speed {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 200px;
+  padding: 7px 14px 3px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--glass-sheen), var(--glass-tint);
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
+  box-shadow: inset 0 1px 0 var(--glass-hi);
+}
+.speed[data-tip]::after {
+  bottom: auto;
+  top: calc(100% + 8px);
+}
+.speed-rail {
+  --f: 0.333;
+  position: relative;
+  height: 18px;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+}
+.speed-rail::before,
+.speed-fill {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+}
+.speed-fill {
+  right: auto;
+  width: calc(var(--f) * 100%);
+  background: linear-gradient(90deg, var(--brand-2), var(--brand));
+  transition: width 0.2s ease;
+}
+.speed-stop {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--i) * 100%);
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 35%, transparent);
+}
+.speed-stop.on {
+  background: var(--on-brand);
+}
+.speed-knob {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--f) * 100%);
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  background: var(--glass-sheen), var(--ink);
+  box-shadow:
+    0 2px 8px var(--shade),
+    inset 0 1px 0 var(--glass-hi);
+  transition: left 0.2s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.speed-rail:active .speed-knob {
+  transform: scale(1.15);
+}
+.speed-rail:focus-visible .speed-knob {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.speed-labels {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 -8px;
+}
+.speed-labels button {
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.speed-labels button.on {
+  color: var(--ink);
+}
+/* Un «?» con la explicación en tooltip. */
+.help-tip {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--ink-muted);
+  cursor: help;
+}
+.help-tip:hover,
+.help-tip:focus-visible {
+  color: var(--ink);
+  outline: none;
+}
+.tip-wrap[data-tip]::after {
+  white-space: normal;
+  width: max-content;
+  max-width: 280px;
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: left;
+}
+.tip-end[data-tip]::after {
+  left: auto;
+  right: -6px;
+  transform: translate(0, 4px);
+}
+.tip-end.tip-below[data-tip]::after {
+  transform: translate(0, -4px);
+}
+.tip-end[data-tip]:hover::after,
+.tip-end[data-tip]:focus-visible::after {
+  transform: translate(0, 0);
+}
+/* Interruptor chico del panel del editor. */
+.side-switch {
+  gap: 10px;
+  align-items: center;
+  cursor: pointer;
+  font-size: 14px;
+}
+.mini-sw {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  position: relative;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.mini-sw::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--ink);
+  transition: transform 0.2s;
+}
+.mini-sw:checked {
+  background: var(--brand);
+  border-color: transparent;
+}
+.mini-sw:checked::after {
+  transform: translateX(16px);
+  background: var(--on-brand);
+}
+.mini-sw:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.nudge-all.side {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+.nudge-all button:disabled {
+  opacity: 0.45;
+  cursor: default;
+  background: transparent;
+}

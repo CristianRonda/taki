@@ -13,3 +13,12 @@ export const SAVE = "M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6";
 export const VOICES = "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20a6 6 0 0 1 12 0M16 11a3 3 0 1 0 0-6M18 20a6 6 0 0 0-3-5.2";
 export const KEYBOARD = "M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10";
 export const SEARCH = "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-5-5";
+export const PLAY = "M7 4.5l12 7.5-12 7.5z";
+export const PAUSE = "M7 5h3.5v14H7zM13.5 5H17v14h-3.5z";
+/** Seguir la canción: la vista va con lo que suena. */
+export const FOLLOW = "M12 3v3M12 18v3M3 12h3M18 12h3M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z";
+/** La canción completa: una nota. */
+export const NOTE = "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z";
+/** Correr toda la letra: flechas a los lados. */
+export const SHIFT = "M8 7l-5 5 5 5M16 7l5 5-5 5M3 12h18";
+export const HELP = "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01";

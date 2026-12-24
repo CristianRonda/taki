@@ -2,6 +2,7 @@
 // la canción, con una marca por línea (se arrastran para moverlas); abajo la
 // canción entera para saltar. Por defecto se dibuja la voz separada: se ve
 // clarito dónde arranca a cantar alguien.
+import { HelpTip } from "./HelpTip";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { log } from "../lib/logger";
 import { clampStart, computePeaks, followStart, hitMarker, nextStep, peakBetween, zoomAround } from "./wavePeaks";
@@ -286,13 +287,13 @@ export function Waveform({ url, nowMs, durationMs, marks, selected, current, fol
         aria-label="La canción entera: toca para saltar"
       />
       <div className="row" style={{ gap: 8 }}>
-        <span className="faint" style={{ fontSize: 12 }}>
-          {err
-            ? "No se pudo dibujar el sonido"
-            : peaks
-              ? "Arrastra una marca para mover su línea · arrastra el fondo para recorrer · pellizca (o Ctrl + rueda) para acercar"
-              : "Dibujando el sonido…"}
-        </span>
+        {err || !peaks ? (
+          <span className="faint" style={{ fontSize: 12 }}>
+            {err ? "No se pudo dibujar el sonido" : "Dibujando el sonido…"}
+          </span>
+        ) : (
+          <HelpTip text="Arrastra una marca para mover su línea · arrastra el fondo para recorrer · pellizca (o Ctrl + rueda) para acercar" />
+        )}
         <span className="grow" />
         <button
           type="button"

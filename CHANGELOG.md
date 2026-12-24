@@ -16,6 +16,10 @@ Todos los cambios importantes de Taki. El formato sigue
 
 ### Arreglos
 
+- **Editor de letras** más compacto: los controles son íconos con tooltip, las
+  explicaciones largas pasaron a un «?», y la velocidad es un riel con bolita
+  (0,5× · 1× · 1,5× · 2×). **Ctrl (⌘) + arrastrar** una línea mueve también todas
+  las de abajo; Ctrl + clic sigue eligiendo varias.
 - **Hoja del anfitrión** más compacta: grupos con su ícono (La noche, Personas,
   La TV), cada ajuste en una fila con su color, la vista y la voz guía en la misma
   fila, y «Los Premios» y «Terminar la noche» lado a lado.

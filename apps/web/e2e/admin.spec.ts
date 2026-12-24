@@ -68,7 +68,7 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await tools.getByTestId("edit-lyrics").click();
   const editor = page.getByTestId("lyrics-editor");
   await expect(editor.getByTestId("waveform")).toBeVisible();
-  await expect(editor.getByText(/Arrastra una marca/)).toBeVisible({ timeout: 10_000 });
+  await expect(editor.getByLabel(/Arrastra una marca/)).toBeVisible({ timeout: 10_000 });
   // Sale al centro de la pantalla, no encerrado en el panel de vidrio de la canción.
   const box = (await editor.boundingBox())!;
   const view = page.viewportSize()!;
@@ -146,6 +146,35 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await page.screenshot({ path: "test-results/shots/lyrics-timeline.png" });
   await page.keyboard.press("ControlOrMeta+z");
   await expect(time(4)).toHaveValue("0:06.3");
+  // Ctrl/⌘ + arrastrar: se mueven también todas las de abajo (y las de arriba no)
+  const g2 = (await grip(4).boundingBox())!;
+  await page.keyboard.down("ControlOrMeta");
+  await page.mouse.move(g2.x + g2.width / 2, g2.y + g2.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(g2.x + g2.width / 2, g2.y + g2.height / 2 + 20, { steps: 4 });
+  await page.mouse.move(g2.x + g2.width / 2, g2.y + g2.height / 2 + 40, { steps: 4 });
+  await page.mouse.up();
+  await page.keyboard.up("ControlOrMeta");
+  await expect(time(4)).toHaveValue("0:07.3");
+  await expect(time(5)).toHaveValue("0:11.6");
+  await expect(time(3)).toHaveValue("0:05.1");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(time(5)).toHaveValue("0:10.6");
+  // La velocidad: la bolita va por paradas (0,5× · 1× · 1,5× · 2×) y el audio la sigue
+  const speed = editor.getByTestId("editor-speed");
+  await expect(speed).toHaveAttribute("aria-valuetext", "Normal");
+  const rate = () => editor.locator("audio").evaluate((a: HTMLAudioElement) => a.playbackRate);
+  const sb = (await speed.boundingBox())!;
+  await page.mouse.click(sb.x + sb.width - 2, sb.y + sb.height / 2);
+  await expect(speed).toHaveAttribute("aria-valuenow", "2");
+  await expect.poll(rate).toBe(2);
+  await speed.press("ArrowLeft");
+  await expect(speed).toHaveAttribute("aria-valuenow", "1.5");
+  await page.screenshot({ path: "test-results/shots/lyrics-speed.png" });
+  await speed.press("Home");
+  await expect.poll(rate).toBe(0.5);
+  await speed.press("ArrowRight");
+  await expect.poll(rate).toBe(1);
   // «+» en la onda vertical: una línea nueva justo en ese punto (y se deshace).
   const lines = editor.locator(".editor-lines li");
   const before = await lines.count();
