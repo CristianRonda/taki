@@ -96,6 +96,11 @@ test("una noche de karaoke de punta a punta", async ({ page: tv, browser, baseUR
   await ana.getByRole("button", { name: "Listo" }).click();
   await expect(tv.getByText(/Letra corrida/)).toBeVisible();
 
+  // Diego (canta) pausa desde el celular. Así la canción, que dura ~35 s, no se
+  // acaba mientras Majo entra, pide y reacciona (en una compu lenta no alcanzaba).
+  await diego.getByRole("button", { name: "Pausar" }).click();
+  await expect(tv.getByText("En pausa")).toBeVisible();
+
   // 5. Majo reacciona: fuego (estrellitas) y luego buh (nube con lluvia)
   const majo = await phone(browser, baseURL!);
   await join(majo, "/join", "Majo");
@@ -132,10 +137,9 @@ test("una noche de karaoke de punta a punta", async ({ page: tv, browser, baseUR
   await shot(tv, "tv-07-stage3d");
   await tv.keyboard.press("v");
 
-  // 6. Diego (canta) pausa desde el celular
-  await diego.getByRole("button", { name: "Pausar" }).click();
-  await expect(tv.getByText("En pausa")).toBeVisible();
+  // 6. Diego (canta) sigue desde el celular: la canción no avanzó mientras tanto
   await diego.getByRole("button", { name: "Seguir" }).click();
+  await expect(tv.getByText("En pausa")).toHaveCount(0);
 
   // 7. Majo vota en secreto mientras cantan; la canción termina y salen los resultados
   for (const who of ["Ana", "Diego"])

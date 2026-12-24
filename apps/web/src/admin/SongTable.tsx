@@ -117,6 +117,7 @@ function SongRow({
 }) {
   const player = useListen(s);
   const [menu, setMenu] = useState<Menu | null>(null);
+  const rowRef = useRef<HTMLLIElement>(null);
   const [picking, setPicking] = useState(false);
   const st = songLight(s);
   const [busy, setBusy] = useState(false);
@@ -145,6 +146,7 @@ function SongRow({
 
   return (
     <li
+      ref={rowRef}
       className={`st-row${canPlay ? " can-play" : ""}${player.on ? " playing" : ""}${menu ? " menu-open" : ""}${trivia?.selected.has(s.id) ? " selected" : ""}`}
       data-song={s.id}
       onClick={(e) => !interactive(e.target) && onOpen()}
@@ -264,6 +266,7 @@ function SongRow({
       {menu && (
         <SongMenu
           at={menu}
+          anchor={rowRef}
           title={s.title}
           onClose={() => setMenu(null)}
           items={
@@ -299,11 +302,14 @@ function SongRow({
 /** El menú de una canción, en la pantalla (fijo): del ⋯ o del clic derecho. */
 function SongMenu({
   at,
+  anchor,
   title,
   items,
   onClose,
 }: {
   at: Menu;
+  /** La fila de la que salió: si se desplaza su lista, el menú se cierra. */
+  anchor: React.RefObject<HTMLElement | null>;
   title: string;
   items: { label: string; hint?: string; run: () => void; disabled?: boolean }[];
   onClose: () => void;
@@ -335,13 +341,19 @@ function SongMenu({
         all[(i + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus();
       }
     };
+    // Se cierra si se mueve la lista que lo contiene (el menú quedaría en el aire),
+    // no si se desplaza otro panel, como la burbuja de actividad.
+    const scroll = (e: Event) => {
+      const t = e.target;
+      if (t === document || (t instanceof Node && anchor.current && t.contains(anchor.current))) onClose();
+    };
     addEventListener("pointerdown", out, true);
     addEventListener("keydown", key, true);
-    addEventListener("scroll", onClose, true);
+    addEventListener("scroll", scroll, true);
     return () => {
       removeEventListener("pointerdown", out, true);
       removeEventListener("keydown", key, true);
-      removeEventListener("scroll", onClose, true);
+      removeEventListener("scroll", scroll, true);
     };
   }, [onClose]);
   return createPortal(
