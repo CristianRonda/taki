@@ -18,7 +18,8 @@ export function whoSings(
   const n = item.singers.length;
   const everyone = Array.from({ length: n }, (_, i) => i);
   if (n < 2 || idx < 0) return n ? [0] : [];
-  if (item.battle) return [idx % 2];
+  // Batalla: la misma canción para los dos, de principio a fin.
+  if (item.battle) return everyone;
   const voices = item.song.voices ?? [];
   if (voices.length >= 2 && parts && parts.length) {
     const v = parts[idx];

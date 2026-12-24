@@ -90,6 +90,9 @@ pub async fn settings_put(State(st): St, Json(patch): Json<Value>) -> Response {
     if !(0.0..=1000.0).contains(&s.cap) {
         return err(StatusCode::BAD_REQUEST, "El tope va de 0 a 1000 dólares");
     }
+    if !(1..=taki_core::ai::MAX_PER_HOUR).contains(&s.per_hour) {
+        return err(StatusCode::BAD_REQUEST, "Las consultas por hora van de 1 a 600");
+    }
     if !["local", "groq"].contains(&s.lyrics_at.as_str()) {
         return err(StatusCode::BAD_REQUEST, "Ese lugar para la letra no vale");
     }
@@ -108,10 +111,10 @@ pub async fn settings_put(State(st): St, Json(patch): Json<Value>) -> Response {
         st.ai.forget_rate();
         crate::ai_queue::wake();
     }
-    if old.background_on != s.background_on {
+    if old.background_on != s.background_on || old.per_hour != s.per_hour {
         crate::ai_queue::wake();
     }
-    tracing::info!(cap = s.cap, trivia = %s.trivia_model, datos = %s.facts_model, letra = %s.lyrics_at, "IA: ajustes guardados");
+    tracing::info!(cap = s.cap, per_hour = s.per_hour, trivia = %s.trivia_model, datos = %s.facts_model, letra = %s.lyrics_at, "IA: ajustes guardados");
     Json(json!({ "settings": s })).into_response()
 }
 

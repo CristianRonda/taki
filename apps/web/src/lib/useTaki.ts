@@ -72,6 +72,9 @@ export type Duplicate = {
 
 let seq = 0;
 
+/** Cuánto puede estar oculto el celular antes de soltar la conexión. */
+const AWAY_MS = 8_000;
+
 export function useTaki(role: ClientRole): Taki {
   const client = useMemo(
     () =>
@@ -181,9 +184,21 @@ export function useTaki(role: ClientRole): Taki {
     const off2 = client.onState(setState);
     client.connect();
     setLogContext({ role });
+    // Un celular con la pantalla apagada o en otra app no está jugando: tras 8 s
+    // oculto suelta la conexión (la sala deja de esperarlo) y vuelve al mostrarse.
+    let hidden: ReturnType<typeof setTimeout> | null = null;
+    const onVis = () => {
+      if (hidden) clearTimeout(hidden);
+      hidden = null;
+      if (document.visibilityState === "hidden") hidden = setTimeout(() => client.goAway(), AWAY_MS);
+      else client.back();
+    };
+    if (role === "phone") document.addEventListener("visibilitychange", onVis);
     return () => {
       off1();
       off2();
+      if (hidden) clearTimeout(hidden);
+      document.removeEventListener("visibilitychange", onVis);
       client.close();
     };
   }, [client, role]);

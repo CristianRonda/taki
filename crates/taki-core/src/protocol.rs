@@ -106,6 +106,16 @@ pub enum ClientMsg {
         nominee: String,
     },
     CloseAwards,
+    /// «No votar» en la categoría de Los Premios en curso.
+    AwardSkip,
+    /// «Saltar votación» (anfitrión): cierra ya la categoría en curso.
+    SkipAward,
+    /// «Terminar la noche» (anfitrión): vacía la cola y va a los resultados.
+    EndNight,
+    /// El anfitrión saca a alguien de la sala (por ejemplo, un celular que ya no se usa).
+    KickPlayer {
+        player: Id,
+    },
     SetStage {
         view: StageView,
     },

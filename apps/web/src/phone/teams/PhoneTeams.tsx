@@ -12,6 +12,8 @@ import { fmtTime } from "../../ui/common";
 import type { Send } from "../PhoneApp";
 import "../../tv/teams/teams.css";
 import "./teams-phone.css";
+import { buzz } from "../../lib/haptics";
+import { inRoom } from "../../lib/night";
 
 type P = {
   t: Taki;
@@ -227,7 +229,7 @@ export function PhoneTeamPick({ t, room, game, meId, isHost, onSettings, calibra
 /** El anfitrión: tocar a alguien lo pasa al siguiente equipo. */
 function HostMoves({ t, room, game }: { t: Taki; room: RoomView; game: TeamGame }) {
   const s = send(t);
-  const loose = room.players.filter((p) => teamOf(game, p.id) == null);
+  const loose = inRoom(room).filter((p) => teamOf(game, p.id) == null);
   const all = [...game.teams.flatMap((tm) => tm.members), ...loose.map((p) => p.id)];
   if (all.length < 2) return null;
   return (
@@ -661,7 +663,7 @@ function AddBtn({ label, onClick }: { label: string; onClick: () => void }) {
 
 // ---------- ¿Quién lo hizo mejor? ----------
 
-export function PhoneVote({ t, room, game, meId }: P) {
+export function PhoneVote({ t, room, game, meId, isHost }: P) {
   const round = currentRound(game);
   const mine = teamOf(game, meId);
   const [pick, setPick] = useState<string | null>(null);
@@ -763,6 +765,7 @@ export function PhoneVote({ t, room, game, meId }: P) {
           onClick={() => {
             if (!chosen) return;
             t.client.send({ type: "teamVote", singer: chosen });
+            buzz();
             setSent(chosen);
           }}
         >
@@ -781,12 +784,35 @@ export function PhoneVote({ t, room, game, meId }: P) {
             data-testid="team-vote-skip"
             onClick={() => {
               t.client.send({ type: "teamVote", singer: null });
+              buzz();
               setSent("");
             }}
             style={{ height: 44, borderRadius: 999, fontSize: 14, fontWeight: 700 }}
           >
             Omitir
           </button>
+        )}
+        {isHost && (
+          <div style={{ display: "flex", gap: 8 }}>
+            <button
+              type="button"
+              className="gs"
+              data-testid="skip-team-vote"
+              onClick={() => t.client.send({ type: "teamsNext" })}
+              style={{ flex: 1, height: 44, borderRadius: 999, fontSize: 14, fontWeight: 700 }}
+            >
+              Saltar votación
+            </button>
+            <button
+              type="button"
+              className="gs"
+              data-testid="end-night"
+              onClick={() => confirm("¿Terminar la noche? Se vacía la cola y salen los resultados.") && t.client.send({ type: "endNight" })}
+              style={{ flex: 1, height: 44, borderRadius: 999, fontSize: 14, fontWeight: 700 }}
+            >
+              Terminar la noche
+            </button>
+          </div>
         )}
       </div>
     </Shell>

@@ -245,7 +245,7 @@ impl Room {
         if self.player(voter).is_none() {
             return Err(CoreError::NotJoined);
         }
-        if self.settings.scoring == ScoreMode::Voice || self.teams.is_some() {
+        if self.settings.scoring == ScoreMode::Voice || !self.settings.voting || self.teams.is_some() {
             return Err(CoreError::NotVoting);
         }
         let (song, singers) = self.voting_song(now).ok_or(CoreError::NotVoting)?;
@@ -371,8 +371,41 @@ impl Room {
         self.close_votes();
         self.award_votes.clear();
         self.awards_given.clear();
+        if !self.settings.voting {
+            // «Sin votación»: directo a los resultados de la noche.
+            self.award_queue.clear();
+            self.phase = Phase::Tribune;
+            return Ok(());
+        }
         self.award_queue = AwardCategory::ALL.iter().rev().copied().collect();
         self.next_award(now);
+        Ok(())
+    }
+
+    /// «Terminar la noche» (anfitrión): sin más votación, la cola se vacía y se va
+    /// directo a los resultados de la noche (la tribuna). En Equipos, al final de
+    /// la partida con los puntos que hay.
+    pub fn end_night(&mut self, actor: Actor, _now: u64) -> CoreResult<()> {
+        self.require_host(actor)?;
+        if self.teams.is_some() {
+            if matches!(self.phase, Phase::Results { .. }) {
+                // Cuentan los votos que llegaron.
+                self.close_votes();
+            }
+            self.end_team_game()?;
+            self.queue.clear();
+            self.phase = Phase::Lobby;
+            return Ok(());
+        }
+        if self.history.iter().all(|h| h.skipped) {
+            return Err(CoreError::NothingSung);
+        }
+        if matches!(self.phase, Phase::Results { .. }) {
+            self.close_votes();
+        }
+        self.queue.clear();
+        self.award_queue.clear();
+        self.phase = Phase::Tribune;
         Ok(())
     }
 
@@ -437,12 +470,53 @@ impl Room {
         }
         let cat = *category;
         self.award_votes.entry(cat).or_default().insert(voter.to_string(), nominee.to_string());
-        // Si ya votaron todos los conectados, no hace falta esperar.
-        let connected = self.players.iter().filter(|p| p.connected).count();
-        if self.award_votes.get(&cat).map_or(0, |m| m.len()) >= connected {
+        self.award_close_if_all(cat, now);
+        Ok(())
+    }
+
+    /// «No votar» en la categoría en curso: cuenta para cerrar antes, no para nadie.
+    pub fn award_skip(&mut self, voter: &str, now: u64) -> CoreResult<()> {
+        if self.player(voter).is_none() {
+            return Err(CoreError::NotJoined);
+        }
+        let Phase::Awards { category, stage: AwardStage::Voting, .. } = &self.phase else {
+            return Err(CoreError::NotVoting);
+        };
+        let cat = *category;
+        self.award_votes.entry(cat).or_default().insert(voter.to_string(), String::new());
+        self.award_close_if_all(cat, now);
+        Ok(())
+    }
+
+    /// «Saltar votación» (anfitrión): cierra ya la categoría con los votos que hay.
+    pub fn skip_award(&mut self, actor: Actor, now: u64) -> CoreResult<()> {
+        self.require_host(actor)?;
+        if !matches!(self.phase, Phase::Awards { stage: AwardStage::Voting, .. }) {
+            return Err(CoreError::NotVoting);
+        }
+        self.announce_winner(now);
+        Ok(())
+    }
+
+    /// Si ya votaron (o dijeron «No votar») todos los que juegan, no se espera.
+    fn award_close_if_all(&mut self, cat: AwardCategory, now: u64) {
+        let votes = self.award_votes.get(&cat);
+        if self.connected_ids().iter().all(|id| votes.is_some_and(|m| m.contains_key(id))) {
             self.announce_winner(now);
         }
-        Ok(())
+    }
+
+    /// Alguien dejó de contar (se fue): si con eso ya votaron todos los que
+    /// quedan, la votación en curso se cierra sin esperar al reloj.
+    pub(super) fn close_if_all_voted(&mut self, now: u64) -> bool {
+        match self.phase.clone() {
+            Phase::Awards { category, stage: AwardStage::Voting, .. } => {
+                self.award_close_if_all(category, now);
+                !matches!(self.phase, Phase::Awards { stage: AwardStage::Voting, .. })
+            }
+            Phase::Results { played_id, .. } if self.teams.is_some() => self.team_close_if_all(&played_id, now),
+            _ => false,
+        }
     }
 
     fn announce_winner(&mut self, now: u64) {

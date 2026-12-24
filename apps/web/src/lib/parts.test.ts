@@ -26,9 +26,15 @@ test("una voz que nadie eligió la cantan todos; solo canta todo", () => {
   expect(whoSings(item(["ana"], [0], ["A", "B"]), [1], 0)).toEqual([0]);
 });
 
-test("sin voces: el reparto de siempre; batalla por turnos", () => {
+test("sin voces: el reparto de siempre; en batalla cantan los dos todo", () => {
   const it = item(["ana", "diego"], [0, 1]);
   expect([0, 1, 2, 3].map((i) => whoSings(it, null, i))).toEqual([[0], [1], [0, 1], [0]]);
-  expect(whoSings(item(["a", "b"], [0, 1], [], true), null, 3)).toEqual([1]);
+  const battle = item(["a", "b"], [0, 1], [], true);
+  expect([0, 1, 3].map((i) => whoSings(battle, null, i))).toEqual([
+    [0, 1],
+    [0, 1],
+    [0, 1],
+  ]);
+  expect(whoSings({ ...battle, song: { ...battle.song, voices: ["A", "B"] } }, [0, 1], 1)).toEqual([0, 1]);
   expect(maxSingers(item(["a"], [0]))).toBe(2);
 });

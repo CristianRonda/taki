@@ -153,15 +153,15 @@ test("el anfitrión maneja la cola, la biblioteca y el control", async ({ page: 
   // Pasar el control: Sofi se lo da a Leo desde «Personas»
   await closeQueue(sofi);
   await sofi.getByTestId("dock-host").click();
-  await sofi.getByRole("button", { name: /Personas/ }).click();
-  await sofi.locator(".row", { hasText: "Leo" }).getByRole("button", { name: "Hacer anfitrión" }).click();
+  await sofi.getByTestId("person-Leo").getByRole("button", { name: "Hacer anfitrión a Leo" }).click();
   await expect(leo.getByTestId("me")).toContainText("Anfitrión");
   await expect(sofi.getByTestId("me")).not.toContainText("Anfitrión");
 
   // Leo cierra la página: mientras vuelve, Sofi toma el control sin QR
   const leoCtx = leo.context();
   await leo.close();
-  await expect(sofi.getByTestId("take-host")).toContainText("Leo se desconectó");
+  // (La sala espera 10 s por si vuelve antes de darlo por ido.)
+  await expect(sofi.getByTestId("take-host")).toContainText("Leo se desconectó", { timeout: 20_000 });
   await sofi.getByTestId("take-host").getByRole("button", { name: "Ser el anfitrión" }).click();
   await expect(sofi.getByTestId("me")).toContainText("Anfitrión");
   // Vuelve Leo (mismo celular): se lo pide a Sofi y ella se lo da
@@ -187,7 +187,7 @@ test("el anfitrión maneja la cola, la biblioteca y el control", async ({ page: 
   );
   await turn.getByTestId("ready").click();
   await expect(tv.getByTestId("lyric-current")).toBeVisible({ timeout: 15_000 });
-  if (await leo.getByTestId("mic").isVisible()) await leo.getByRole("button", { name: "Saltar mi canción" }).click();
+  if (await leo.getByTestId("mic").isVisible()) await leo.getByRole("button", { name: "Saltar canción" }).click();
   else await leo.getByRole("button", { name: "Saltar" }).first().click();
   await expect(tv.getByTestId("results")).toBeVisible({ timeout: 10_000 });
   await expect(tv.getByTestId("next-up")).toContainText("Le toca a");

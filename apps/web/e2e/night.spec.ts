@@ -80,8 +80,10 @@ test("una noche de karaoke de punta a punta", async ({ page: tv, browser, baseUR
   await ana.getByTestId("ready").click();
   await expect(tv.getByTestId("lyric-current")).not.toHaveText("♪ ♪ ♪", { timeout: 10_000 });
   // El celular de quien canta sigue la letra al mismo ritmo que la TV
-  const anaNow = ana.getByTestId("mic-lyric");
+  // (En dúo, cuando la línea es del otro sale «Espera tu turno» con la cuenta.)
+  const anaNow = ana.locator(".mic-lyrics");
   await expect(anaNow).not.toHaveText("♪ ♪ ♪", { timeout: 10_000 });
+  await expect(diego.getByTestId("mic-wait-turn").or(diego.getByTestId("mic-lyric"))).toBeVisible();
   const first = await anaNow.textContent();
   await expect(anaNow).not.toHaveText(first!, { timeout: 15_000 });
   // Si la letra no calza, quien canta la corre desde el celular y la TV lo muestra
@@ -169,7 +171,7 @@ test("una noche de karaoke de punta a punta", async ({ page: tv, browser, baseUR
   await majo.getByTestId("skip-break").click();
   await expect(tv.getByTestId("reveal")).toHaveCount(0, { timeout: 5_000 });
 
-  // 9. Los Premios: Ana los empieza, Majo vota y Ana los cierra
+  // 9. Los Premios: Ana los empieza, Majo vota, Ana salta y termina la noche
   await ana.getByTestId("dock-host").click({ timeout: 15_000 });
   await shot(ana, "ph-10-host-menu");
   await ana.getByTestId("start-awards").click();
@@ -180,9 +182,28 @@ test("una noche de karaoke de punta a punta", async ({ page: tv, browser, baseUR
   await tv.screenshot({ path: "test-results/tv-awards.png" });
   await shot(tv, "tv-10-awards");
   await shot(majo, "ph-09-awards");
-  await ana.getByRole("button", { name: "Cerrar Los Premios" }).click();
+  // Votar no es obligatorio: Ana salta esta votación (sale la ganadora) y termina la noche
+  await ana.getByTestId("skip-award").click();
+  await expect(ana.getByTestId("skip-award")).toHaveCount(0);
+  ana.once("dialog", (d) => d.accept());
+  await ana.getByTestId("end-night").click();
+  await expect(tv.getByTestId("tribune")).toBeVisible({ timeout: 10_000 });
   await expect(tv.getByTestId("awards")).toHaveCount(0);
   await shot(tv, "tv-11-after-awards");
+  // Ana tenía abierta su hoja de anfitrión: vuelve encima y desde ahí cierra Los Premios
+  const hostSheet = ana.getByTestId("host-sheet");
+  await hostSheet.getByRole("button", { name: "Cerrar Los Premios", exact: true }).click();
+  await expect(tv.getByTestId("tribune")).toHaveCount(0);
+  await hostSheet.getByRole("button", { name: "Cerrar", exact: true }).click();
+  await expect(hostSheet).toHaveCount(0);
+  // «Mi noche»: compartir abre la imagen encima (antes quedaba tapada por la hoja)
+  await ana.getByTestId("dock-night").click();
+  await expect(ana.getByTestId("my-night")).toBeVisible();
+  await ana.getByTestId("share-night").click();
+  const shareSheet = ana.getByRole("dialog", { name: "Compartir tu resultado" });
+  await expect(shareSheet.getByTestId("share-img")).toBeVisible({ timeout: 10_000 });
+  await shareSheet.getByRole("button", { name: "Cerrar" }).click();
+  await expect(shareSheet).toHaveCount(0);
 
   // 10. Debug: hay logs de servidor y celulares, y el reporte se copia
   const dbg = await tv.context().newPage();

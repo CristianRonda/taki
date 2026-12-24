@@ -514,7 +514,8 @@ export function TvAnswer({ room, g }: { room: RoomView; g: TriviaGame }) {
   const year = q.kind === "year";
   const by = new Map<number, number[]>();
   res.forEach((r) => r.choice != null && by.set(r.choice, [...(by.get(r.choice) ?? []), r.team]));
-  const shown = res.length > 6 ? [...res].sort((a, b) => b.points - a.points).slice(0, 6) : res;
+  // Como podio: primero el que más ganó en esta pregunta (con muchos, solo los 6 de arriba).
+  const shown = [...res].sort((a, b) => b.points - a.points || a.team - b.team).slice(0, 6);
   const playing = q.playing ?? song;
   const next =
     g.settings.blame && !g.settings.versus && res.some((r) => r.votes.length) ? "luego, ¿quién tuvo la culpa?" : "luego, así van";

@@ -8,6 +8,7 @@ import { Avatar } from "../../ui/bits";
 import { Board } from "../teams/Board";
 import { useWaitMusic, type WaitTrack } from "./useWaitMusic";
 import "./waits.css";
+import { inRoom } from "../../lib/night";
 
 const qrSrc = (data: string) => `/api/qr?data=${encodeURIComponent(data)}`;
 const PALETTE = ["var(--brand)", "var(--brand-2)", "var(--lime)", "var(--gold)", "var(--brand-3)", "var(--coral)"];
@@ -112,8 +113,8 @@ function RoomCode({ room }: { room: RoomView }) {
 function Players({ room }: { room: RoomView }) {
   return (
     <div className="wt-players" data-testid="players">
-      {room.players.length === 0 && <span className="wt-muted">Todavía no hay nadie. ¡Escanea el código!</span>}
-      {room.players.map((p) => (
+      {inRoom(room).length === 0 && <span className="wt-muted">Todavía no hay nadie. ¡Escanea el código!</span>}
+      {inRoom(room).map((p) => (
         <span key={p.id} className={`g wt-player ${p.connected ? "" : "off"}`}>
           <i style={{ background: p.color }} />
           {p.name}

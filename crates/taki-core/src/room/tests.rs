@@ -246,7 +246,8 @@ fn add_with_partner_and_battle_mode() {
     assert_eq!(r.add_item(Actor::Player(&a), song("y"), ItemStatus::Ready, Some(&a)).unwrap_err(), CoreError::AlreadySinging);
     assert_eq!(r.add_item(Actor::Player(&a), song("y"), ItemStatus::Ready, Some("nadie")).unwrap_err(), CoreError::PlayerNotFound);
 
-    let battle = NightSettings { mode: GameMode::Battle, categories: vec!["c90".into(), "regg".into()], scoring: ScoreMode::Voice };
+    let battle =
+        NightSettings { mode: GameMode::Battle, categories: vec!["c90".into(), "regg".into()], scoring: ScoreMode::Voice, voting: true };
     assert_eq!(r.configure(Actor::Player(&d), battle.clone()).unwrap_err(), CoreError::NotHost);
     let bad = NightSettings { categories: vec!["polka".into()], ..battle.clone() };
     assert_eq!(r.configure(Actor::Player(&a), bad).unwrap_err(), CoreError::BadCategory);
@@ -437,6 +438,55 @@ fn awards_vote_each_category_and_end_in_the_tribune() {
 }
 
 #[test]
+fn awards_can_be_skipped_by_voters_and_by_the_host() {
+    let (mut r, a, d, m) = sung_night();
+    r.start_awards(Actor::Player(&a), 10).unwrap();
+    // «No votar» cuenta para cerrar antes, no para nadie.
+    r.award_vote(&a, &m, 11).unwrap();
+    r.award_skip(&d, 11).unwrap();
+    assert_eq!(r.view(11).voted.len(), 2);
+    r.award_skip(&m, 12).unwrap();
+    let Phase::Awards { stage, given, .. } = r.phase().clone() else { panic!() };
+    assert_eq!(stage, AwardStage::Winner, "votaron o se abstuvieron todos: no se espera");
+    assert_eq!(given[0].winner.as_ref().map(|w| (w.key.clone(), w.votes)), Some((m.clone(), 1)));
+    // El anfitrión salta la votación de la categoría siguiente.
+    r.tick(12 + AWARD_WINNER_MS);
+    assert!(matches!(r.phase(), Phase::Awards { stage: AwardStage::Voting, .. }));
+    assert_eq!(r.skip_award(Actor::Player(&d), 30_000).unwrap_err(), CoreError::NotHost);
+    r.skip_award(Actor::Player(&a), 30_000).unwrap();
+    assert!(matches!(r.phase(), Phase::Awards { stage: AwardStage::Winner, .. }));
+    assert_eq!(r.skip_award(Actor::Player(&a), 30_001).unwrap_err(), CoreError::NotVoting);
+}
+
+#[test]
+fn end_night_empties_the_queue_and_goes_to_the_tribune() {
+    let (mut r, a, d, m) = sung_night();
+    r.add_item(Actor::Player(&m), song("c"), ItemStatus::Ready, None).unwrap();
+    assert_eq!(r.end_night(Actor::Player(&d), 10).unwrap_err(), CoreError::NotHost);
+    r.end_night(Actor::Player(&a), 10).unwrap();
+    assert_eq!(r.phase(), &Phase::Tribune);
+    assert!(r.view(10).queue.is_empty(), "la cola se vacía");
+    // Sin haber cantado nada, no hay resultados que mostrar.
+    let (mut empty, host, _, _) = room();
+    assert_eq!(empty.end_night(Actor::Player(&host), 0).unwrap_err(), CoreError::NothingSung);
+}
+
+#[test]
+fn without_voting_there_are_no_stars_and_awards_go_straight_to_the_tribune() {
+    let (mut r, a, d, m) = room();
+    r.configure(Actor::Player(&a), NightSettings { voting: false, ..NightSettings::default() }).unwrap();
+    let it = r.add_item(Actor::Player(&a), song("a"), ItemStatus::Ready, None).unwrap();
+    r.start_night(Actor::Player(&a), 0).unwrap();
+    r.ready(&a).unwrap();
+    assert_eq!(r.vote(&d, &a, 5, 1).unwrap_err(), CoreError::NotVoting);
+    r.song_ended(&it, 2);
+    r.skip(Actor::Tv, 3).unwrap();
+    let _ = &m;
+    r.start_awards(Actor::Player(&a), 4).unwrap();
+    assert_eq!(r.phase(), &Phase::Tribune);
+}
+
+#[test]
 fn stage_and_camera_belong_to_the_host() {
     let (mut r, a, d, _) = room();
     assert_eq!(r.set_stage(Actor::Player(&d), StageView::Stage3d).unwrap_err(), CoreError::NotHost);
@@ -585,4 +635,43 @@ fn kick_frees_the_place_and_drops_pending_songs() {
     r.kick(&ana).unwrap();
     assert!(r.host_id.is_none());
     assert_eq!(r.kick("nadie").unwrap_err(), CoreError::NotJoined);
+}
+
+#[test]
+fn kicking_someone_who_sang_hides_them_but_keeps_their_results() {
+    let (mut r, a, d, m) = sung_night();
+    // Majo cantó: no se borra (sus resultados quedan), pero sale de la sala.
+    r.kick(&m).unwrap();
+    let p = r.player(&m).unwrap();
+    assert!(p.removed && !p.connected);
+    assert!(r.history.iter().any(|h| h.singers.contains(&m)));
+    // No cuenta para las votaciones: con Ana y Diego basta.
+    r.start_awards(Actor::Player(&a), 10).unwrap();
+    r.award_skip(&a, 11).unwrap();
+    r.award_skip(&d, 11).unwrap();
+    assert!(matches!(r.phase(), Phase::Awards { stage: AwardStage::Winner, .. }));
+    // Si vuelve a entrar con su nombre, recupera su lugar.
+    let (back, _) = r.join("majo", "#7CFF6B", Character::Oso, 20).unwrap();
+    assert_eq!(back.id, m);
+    assert!(!back.removed);
+}
+
+#[test]
+fn when_the_last_voter_leaves_the_award_is_announced() {
+    let (mut r, a, d, m) = sung_night();
+    r.start_awards(Actor::Player(&a), 10).unwrap();
+    r.award_vote(&a, &m, 11).unwrap();
+    r.award_skip(&d, 11).unwrap();
+    assert!(matches!(r.phase(), Phase::Awards { stage: AwardStage::Voting, .. }), "falta Majo");
+    // Un voto de alguien que ya se fue no cuenta para cerrar, pero sí suma.
+    assert!(r.leave(&m, 12));
+    let Phase::Awards { stage, given, .. } = r.phase().clone() else { panic!() };
+    assert_eq!(stage, AwardStage::Winner);
+    assert_eq!(given[0].winner.as_ref().map(|w| w.votes), Some(1));
+    // Vuelve a entrar: cuenta otra vez para la categoría siguiente.
+    r.set_connected(&m, true);
+    r.tick(12 + AWARD_WINNER_MS);
+    r.award_skip(&a, 30_000).unwrap();
+    r.award_skip(&d, 30_000).unwrap();
+    assert!(matches!(r.phase(), Phase::Awards { stage: AwardStage::Voting, .. }), "Majo volvió: se la espera");
 }

@@ -2,7 +2,7 @@
 // «TV-Final»): tarjetas con contadores tipo tragamonedas, las carátulas de cada
 // ronda que caen a la tarjeta, el marco que salta en el suspenso y la medalla.
 import type { RoomView, TeamGame } from "@taki/protocol";
-import { useMemo } from "react";
+import { Fragment, useMemo } from "react";
 import type { Taki } from "../../lib/useTaki";
 import { initial, listJoin, places, playerName, teamColor, thousands, tint } from "../../lib/teams";
 import { INK, ON, PINK, SOFT, ca, easing, seeded, soundKit, sx, useTimeline, wa } from "./anim";
@@ -446,6 +446,7 @@ function finalFrame(P: FPlan, t: number) {
   const COLS = R > 5 ? Math.ceil(R / 2) : R;
   const MINI = Math.min(56, Math.floor((W - 40 - (COLS - 1) * 10) / COLS));
   const miniPad = Math.max(0, (W - (COLS * MINI + (COLS - 1) * 10)) / 2);
+  const NDIG = Math.max(3, String(Math.round(Math.max(0, ...final))).length);
   const cards = teams.map((tm, i) => {
     const hs = hist[i];
     let c = 0;
@@ -496,9 +497,12 @@ function finalFrame(P: FPlan, t: number) {
 
     // Contador tipo tragamonedas.
     const v = Math.max(0, value(i)),
-      fin = final[i],
-      stops = [F, F + 0.12, F + 0.24];
-    const digits = [2, 1, 0].map((k, col) => {
+      fin = final[i];
+    // Tantas columnas como dígitos tenga el puntaje más alto (la trivia pasa de
+    // 10 000); cada columna para un poco después de la anterior.
+    const cols = Array.from({ length: NDIG }, (_, c) => NDIG - 1 - c),
+      stops = cols.map((_, c) => F + c * 0.12);
+    const digits = cols.map((k, col) => {
       const pow = Math.pow(10, k);
       let pos,
         blur = 0,
@@ -519,13 +523,16 @@ function finalFrame(P: FPlan, t: number) {
       const m = ((pos % 10) + 10) % 10;
       return {
         key: k,
+        // El punto de los miles va pegado a la columna de las unidades de mil.
+        sep: k === 3 && !hide,
         box: `display:inline-block;width:${hide ? 0 : 38}px;height:${LH}px;overflow:hidden;vertical-align:top`,
         strip:
           `display:block;line-height:${LH}px;text-align:center;transform:translateY(${(-m * LH).toFixed(1)}px)` +
           (blur > 0.2 ? `;filter:blur(${blur.toFixed(1)}px)` : ""),
       };
     });
-    const csc = 1 + 0.2 * Math.exp(-7 * (last >= 0 && t < Ts ? since(T[last]) : Infinity)) + 0.18 * Math.exp(-6 * since(F + 0.24));
+    const csc =
+      1 + 0.2 * Math.exp(-7 * (last >= 0 && t < Ts ? since(T[last]) : Infinity)) + 0.18 * Math.exp(-6 * since(stops[stops.length - 1]));
     const counter = `position:absolute;left:0;right:0;top:100px;display:flex;justify-content:center;font-size:62px;font-weight:700;font-variant-numeric:tabular-nums;color:${tm.color};transform:scale(${csc.toFixed(3)})`;
 
     // «+84»: salta junto al contador y se va.
@@ -724,11 +731,14 @@ export function TvFinal({ room, game }: { t: Taki; room: RoomView; game: TeamGam
             </div>
             <div className="disp" style={sx(c.counter)}>
               {c.digits.map((dg) => (
-                <span key={dg.key} style={sx(dg.box)}>
-                  <span style={sx(dg.strip)}>
-                    0<br />1<br />2<br />3<br />4<br />5<br />6<br />7<br />8<br />9<br />0
+                <Fragment key={dg.key}>
+                  <span style={sx(dg.box)}>
+                    <span style={sx(dg.strip)}>
+                      0<br />1<br />2<br />3<br />4<br />5<br />6<br />7<br />8<br />9<br />0
+                    </span>
                   </span>
-                </span>
+                  {dg.sep && <span>.</span>}
+                </Fragment>
               ))}
             </div>
             <span className="disp" style={sx(c.plus)}>

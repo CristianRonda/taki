@@ -83,7 +83,7 @@ export function AiQueue() {
         : q.pace
           ? q.pace.reserve
             ? `Guardo ${q.pace.keep ? thousandsEs(q.pace.keep) + " consultas" : "una parte"} del día para lo que pidas tú. Lo automático sigue ${clock(q.pace.until)}.`
-            : `Queda menos de la mitad del día en Groq: lo automático va al ritmo en que se renueva. La próxima ${clock(q.pace.until)}.`
+            : `Lo automático va parejo, al ritmo que elegiste en Ajustes de IA. La próxima ${clock(q.pace.until)}.`
           : "Empieza en un momento."
       : q.state === "off"
         ? (q.blocked ?? "Revisa la clave y el tope de gasto.")

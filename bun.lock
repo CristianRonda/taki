@@ -7,14 +7,14 @@
     },
     "apps/desktop": {
       "name": "@taki/desktop",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "devDependencies": {
         "@tauri-apps/cli": "^2.5.0",
       },
     },
     "apps/manual": {
       "name": "manual",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "dependencies": {
         "@astrojs/starlight": "0.37.7",
         "@fontsource/inter": "^5.1.0",
@@ -29,7 +29,7 @@
     },
     "apps/web": {
       "name": "@taki/web",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "dependencies": {
         "@fontsource/inter": "^5.1.0",
         "@fontsource/space-grotesk": "^5.1.0",
@@ -52,7 +52,7 @@
     },
     "apps/wiki": {
       "name": "wiki",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "dependencies": {
         "@astrojs/starlight": "0.37.7",
         "@fontsource/inter": "^5.1.0",
@@ -67,11 +67,11 @@
     },
     "packages/design-tokens": {
       "name": "@taki/design-tokens",
-      "version": "0.2.1",
+      "version": "0.2.2",
     },
     "packages/protocol": {
       "name": "@taki/protocol",
-      "version": "0.2.1",
+      "version": "0.2.2",
     },
   },
   "packages": {

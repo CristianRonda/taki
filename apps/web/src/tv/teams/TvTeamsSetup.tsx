@@ -6,6 +6,7 @@ import { useState, type CSSProperties, type DragEvent } from "react";
 import type { Taki } from "../../lib/useTaki";
 import { initial, lengthOf, listJoin, playerName, suggestedRounds, teamColor, teamLimit, tint } from "../../lib/teams";
 import { Bar, Board, Chip, Head } from "./Board";
+import { inRoom } from "../../lib/night";
 
 type Props = { t: Taki; room: RoomView; game: TeamGame };
 
@@ -69,7 +70,7 @@ export function TvForming({ t, room, game, trivia = false }: Props & { trivia?: 
               alignSelf: "flex-start",
             }}
           >
-            {room.players.length} en la sala · Código{" "}
+            {inRoom(room).length} en la sala · Código{" "}
             <b className="disp" style={{ color: "var(--ink)", fontSize: 20, letterSpacing: ".12em" }}>
               {room.code}
             </b>

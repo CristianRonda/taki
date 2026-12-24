@@ -80,7 +80,7 @@ function SharePreview({ spec, onClose }: { spec: ShareSpec; onClose: () => void 
     }
   };
   return createPortal(
-    <div className="sheet-bg" onClick={onClose}>
+    <div className="sheet-bg share-bg" onClick={onClose}>
       <section className="sheet share-sheet" role="dialog" aria-label="Compartir tu resultado" onClick={(e) => e.stopPropagation()}>
         <b style={{ fontSize: 20 }}>Tu resultado para redes</b>
         {err ? (

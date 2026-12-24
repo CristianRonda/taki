@@ -34,6 +34,17 @@ export function AddSong({ room, meId, send, info }: { room: RoomView; meId: stri
   const [songs, setSongs] = useState<Listed[]>(() => lastList?.songs ?? []);
   const [genres, setGenres] = useState<GenreCount[] | null>(null);
   const others = room.players.filter((p) => p.id !== meId && p.connected);
+  // En Batalla a dúo lo normal es retar a alguien: arranca con la primera persona
+  // elegida (si tocas «Solo», se respeta).
+  const picked = useRef(false);
+  const rival = room.settings.mode === "battle" ? others[0]?.id : undefined;
+  useEffect(() => {
+    if (rival && !picked.current && partner == null) setPartner(rival);
+  }, [rival]);
+  const choosePartner = (p: string | null) => {
+    picked.current = true;
+    setPartner(p);
+  };
 
   // De a PAGE_SIZE, con «Anterior / Siguiente» (antes «Ver más» alargaba la lista sin fin).
   const [page, setPage] = useState(1);
@@ -188,7 +199,7 @@ export function AddSong({ room, meId, send, info }: { room: RoomView; meId: stri
           <span className="muted ellipsis" style={{ fontSize: 13 }}>
             {q.trim()}
           </span>
-          {others.length > 0 && <SoloDuo room={room} others={others} partner={partner} setPartner={setPartner} />}
+          {others.length > 0 && <SoloDuo room={room} others={others} partner={partner} setPartner={choosePartner} />}
           <button
             className="btn btn-primary"
             onClick={() => {
@@ -290,7 +301,7 @@ export function AddSong({ room, meId, send, info }: { room: RoomView; meId: stri
         <section className="col" style={{ gap: 8 }} aria-label="Resultados">
           <div className="row" style={{ alignItems: "center" }}>
             <h2 className="eyebrow muted find-h grow">Canciones</h2>
-            {others.length > 0 && <SoloDuo room={room} others={others} partner={partner} setPartner={setPartner} compact />}
+            {others.length > 0 && <SoloDuo room={room} others={others} partner={partner} setPartner={choosePartner} compact />}
           </div>
           <ul key={loading && slow ? "sk" : loadN} className={`song-list glass view-in${loading ? " stale" : ""}`} aria-label="Canciones">
             {loading && slow && <SkeletonItems n={Math.min(Math.max(songs.length, 4), PAGE_SIZE)} />}
@@ -385,7 +396,14 @@ export function AddSong({ room, meId, send, info }: { room: RoomView; meId: stri
       </p>
 
       {linkOpen && (
-        <LinkSheet room={room} others={others} partner={partner} setPartner={setPartner} send={send} onClose={() => setLinkOpen(false)} />
+        <LinkSheet
+          room={room}
+          others={others}
+          partner={partner}
+          setPartner={choosePartner}
+          send={send}
+          onClose={() => setLinkOpen(false)}
+        />
       )}
     </div>
   );

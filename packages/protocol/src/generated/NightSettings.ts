@@ -6,4 +6,9 @@ export type NightSettings = { mode: GameMode,
 /**
  * Ids de `CATEGORIES` (ej. `mix`, `c90`, `regg`).
  */
-categories: Array<string>, scoring: ScoreMode, };
+categories: Array<string>, scoring: ScoreMode, 
+/**
+ * `false`: «Sin votación». No hay votos de la gente: ni estrellas, ni voto
+ * por ronda en Equipos, ni Los Premios (al terminar se va directo a la tribuna).
+ */
+voting: boolean, };

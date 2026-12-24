@@ -410,13 +410,14 @@ impl Room {
             p.color = color;
             p.character = character;
             p.connected = true;
+            p.removed = false;
             self.tokens.retain(|_, id| *id != p.id);
             p.clone()
         } else {
-            if self.players.len() >= MAX_PLAYERS {
+            if self.players.iter().filter(|p| !p.removed).count() >= MAX_PLAYERS {
                 return Err(CoreError::RoomFull);
             }
-            let p = Player { id: new_id(), name: name.to_string(), color, character, connected: true, joined_at: now };
+            let p = Player { id: new_id(), name: name.to_string(), color, character, connected: true, joined_at: now, removed: false };
             self.players.push(p.clone());
             self.late_joiner(&p.id);
             p
@@ -460,11 +461,26 @@ impl Room {
             self.host_id = None;
         }
         if self.referenced(id) {
-            self.set_connected(id, false);
+            // Ya dejó rastro: se esconde de la sala, pero sus resultados quedan.
+            if let Some(p) = self.players.iter_mut().find(|p| p.id == id) {
+                p.connected = false;
+                p.removed = true;
+            }
         } else {
             self.players.retain(|x| x.id != id);
         }
         Ok(p)
+    }
+
+    /// El anfitrión saca a alguien desde su celular (no a sí mismo).
+    pub fn host_kick(&mut self, actor: Actor, id: &str) -> CoreResult<Player> {
+        self.require_host(actor)?;
+        if let Actor::Player(me) = actor {
+            if me == id {
+                return Err(CoreError::NotAllowed);
+            }
+        }
+        self.kick(id)
     }
 
     /// ¿Aparece en algo de la noche que hay que poder seguir mostrando?
@@ -475,6 +491,14 @@ impl Room {
             || self.teams.as_ref().is_some_and(|g| in_teams(&g.teams))
             || self.trivia.as_ref().is_some_and(|g| in_teams(&g.teams) || in_teams(&g.roster.teams))
             || self.night_teams.as_ref().is_some_and(|ts| in_teams(ts))
+    }
+
+    /// Se fue de verdad (perdió la conexión y no volvió a tiempo): deja de contar
+    /// para las votaciones y, si ya votaron todos los demás, se cierra la que va.
+    /// `true` si cambió algo más que su estado.
+    pub fn leave(&mut self, id: &str, now: u64) -> bool {
+        self.set_connected(id, false);
+        self.close_if_all_voted(now)
     }
 
     pub fn set_connected(&mut self, id: &str, connected: bool) {

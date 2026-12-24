@@ -16,12 +16,16 @@ Toca **Anfitrión** en la barra de abajo.
 
 - **El modo de la noche** (por ejemplo, **Karaoke libre**) y **Cómo se califica**: **Solo
   voz**, **Voz + público** o **Solo público**. Se puede cambiar en cualquier momento.
-- **Cambiar modo y categorías** vuelve a [Arma la noche](/empezar/ser-el-anfitrion/#armar-la-noche).
-- **Pasar anfitrión a…**: le das el mando a otra persona de la sala («¿Pasarle el control
-  a Diego?»).
-- **Personas**: quiénes están (y quién se desconectó), con **Hacer anfitrión** para pasarle
-  el mando a alguien.
+- **Cambiar** (junto al modo) vuelve a [Arma la noche](/empezar/ser-el-anfitrion/#armar-la-noche).
+- **Votación del público**: apágala si esta noche solo cuenta la voz (sin estrellas, sin
+  voto por ronda y sin Los Premios).
+- **Personas**: quiénes están, con un punto verde si están en línea. En cada persona, la
+  **corona** le pasa el mando («¿Pasarle el control a Diego?») y la **✕** la quita de la
+  sala. Si ya cantó, sus canciones siguen en los resultados; si vuelve a entrar con su
+  nombre, recupera su lugar. Quien se desconecta deja de contar para las votaciones a los
+  10 segundos.
 - **Empezar Los Premios**: ver [Los Premios](/anfitrion/premios/).
+- **Terminar la noche**: vacía la cola y va directo a los resultados de la noche.
 - **La TV**: la **Vista en la TV** (**Clásica**, con la letra grande, o **Escenario 3D**,
   con los personajes) y la **Voz guía** para todos (**Sin voz**, **Baja** o **Alta**).
 - **Debug y logs**: para cuando algo falla. Ver [Problemas comunes](/ayuda/problemas-comunes/).

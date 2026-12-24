@@ -19,6 +19,7 @@ type Settings = {
   factsOn: boolean;
   triviaOn: boolean;
   backgroundOn: boolean;
+  perHour: number;
 };
 type Totals = { cost: number; n: number; failed: number; tokensIn: number; tokensOut: number };
 type Day = { day: string; trivia: number; facts: number; lyrics: number };
@@ -215,6 +216,7 @@ export function AiPanel({ onOpenFact }: { onOpenFact: (id: number) => void }) {
               />
             </label>
           ))}
+          <PerHour value={s.perHour} onSave={(perHour) => save({ perHour })} />
           <div className="row" style={{ gap: 10, alignItems: "center", flexWrap: "wrap" }}>
             <span className="faint grow" style={{ fontSize: 13 }}>
               {st.coverage.lookedUp} de {st.coverage.songs} canciones buscadas en Wikipedia ({st.coverage.withFacts} con datos) ·{" "}
@@ -724,5 +726,45 @@ function AiRequests({ onOpenFact, tick }: { onOpenFact: (id: number) => void; ti
         />
       )}
     </div>
+  );
+}
+
+/** Cuántas consultas por hora hace lo de segundo plano (parejo, sin ráfagas). */
+function PerHour({ value, onSave }: { value: number; onSave: (v: number) => Promise<unknown> }) {
+  const [v, setV] = useState(String(value));
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => setV(String(value)), [value]);
+  const n = Number(v);
+  const ok = Number.isInteger(n) && n >= 1 && n <= 600;
+  const commit = () => {
+    if (!ok || n === value) return;
+    setErr(null);
+    onSave(n).catch((e) => setErr((e as Error).message));
+  };
+  return (
+    <label className="ai-switch-row">
+      <span className="col grow" style={{ gap: 2 }}>
+        <b>Consultas por hora en segundo plano</b>
+        <span className="faint" style={{ fontSize: 13 }}>
+          {ok ? `Una cada ${Math.round(3600 / n)} s, unas ${(n * 24).toLocaleString("es-EC")} al día.` : "Entre 1 y 600."}{" "}
+          {err ?? "Lo que pides tú no espera."}
+        </span>
+      </span>
+      <input
+        type="number"
+        min={1}
+        max={600}
+        step={1}
+        inputMode="numeric"
+        className="field"
+        style={{ width: 90, textAlign: "right" }}
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === "Enter" && commit()}
+        aria-invalid={!ok}
+        data-testid="ai-per-hour"
+      />
+    </label>
   );
 }

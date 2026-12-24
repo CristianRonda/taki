@@ -8,7 +8,7 @@ import { useKeepAwake } from "../lib/awake";
 import { useFreshBuild } from "../lib/fresh";
 import { themeOf, themeVars } from "../lib/genre";
 import { log } from "../lib/logger";
-import { namesOf, turnsUntilMine } from "../lib/night";
+import { inRoom, namesOf, turnsUntilMine } from "../lib/night";
 import { useNow, useTaki, type Taki } from "../lib/useTaki";
 import { Avatar, CROWN, Icon } from "../ui/bits";
 import { ConnBadge, Toast, fmtTime } from "../ui/common";
@@ -23,6 +23,7 @@ import { PhonePropose, PhoneTeamPick, PhoneVote, PhoneWatch } from "./teams/Phon
 import { Calibrate, useCalib } from "./teams/Calibrate";
 import { PhoneTrivia } from "./trivia/PhoneTrivia";
 import "./phone.css";
+import { buzzDouble } from "../lib/haptics";
 
 export type Send = Taki["client"]["send"];
 
@@ -32,6 +33,11 @@ export function PhoneApp() {
   useFreshBuild(t.room?.phase.phase === "playing");
   useKeepAwake(!!t.me);
   const me = t.me && t.room?.players.find((p) => p.id === t.me!.playerId);
+  // La página del celular no se desplaza: lo hace #root (ver styles.css).
+  useEffect(() => {
+    document.documentElement.classList.add("phone");
+    return () => document.documentElement.classList.remove("phone");
+  }, []);
 
   // Llegó escaneando el QR de anfitrión: lo reclama apenas entra.
   useEffect(() => {
@@ -93,6 +99,19 @@ function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
     if (t.duplicate) setOver((o) => (o === "add" ? null : o));
   }, [t.duplicate]);
 
+  // Doble vibración cuando se cierra una votación y salen los resultados.
+  const resultsKey =
+    p.phase === "awards" && p.stage === "winner"
+      ? `award-${p.index}`
+      : room.teams?.stage === "scoreboard"
+        ? `teams-${room.teams.current}`
+        : p.phase === "tribune"
+          ? "tribune"
+          : null;
+  useEffect(() => {
+    if (resultsKey) buzzDouble();
+  }, [resultsKey]);
+
   const host = room.hostId ? room.players.find((x) => x.id === room.hostId) : null;
   // Nadie manda: no hay anfitrión o se desconectó. Cualquiera puede tomar el control.
   const leaderless = !host || !host.connected;
@@ -151,7 +170,7 @@ function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
     else if (game.stage === "proposing") focus = <PhonePropose {...tp} />;
     else if (game.stage === "singing" && p.phase === "upNext" && singing) {
       bare = false;
-      focus = <YourTurn room={room} item={current!} deadline={p.deadline} offset={t.clockOffset} send={send} teams />;
+      focus = <YourTurn room={room} meId={meId} item={current!} deadline={p.deadline} offset={t.clockOffset} send={send} teams />;
     } else if (game.stage === "singing" && p.phase === "playing" && singing)
       focus = <MicScreen t={t} room={room} item={current!} meId={meId} paused={p.paused} />;
     else if (game.stage === "singing" && p.phase === "playing" && current) {
@@ -160,7 +179,7 @@ function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
     } else if (game.stage === "singing" && p.phase === "results") focus = <PhoneVote {...tp} />;
     else focus = <PhoneWatch {...tp} />;
   } else if (p.phase === "upNext" && singing)
-    focus = <YourTurn room={room} item={current!} deadline={p.deadline} offset={t.clockOffset} send={send} />;
+    focus = <YourTurn room={room} meId={meId} item={current!} deadline={p.deadline} offset={t.clockOffset} send={send} />;
   else if (p.phase === "playing" && singing) focus = <MicScreen t={t} room={room} item={current!} meId={meId} paused={p.paused} />;
   else if (p.phase === "results") focus = <MyResults t={t} room={room} meId={meId} playedId={p.playedId} votesClose={p.votesClose} />;
   else if (p.phase === "awards") focus = <AwardsScreen room={room} phase={p} meId={meId} send={send} isHost={isHost} />;
@@ -216,7 +235,7 @@ function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
               )}
             </b>
             <span className="muted" style={{ fontSize: 13 }}>
-              Sala {room.code} · {room.players.length} {room.players.length === 1 ? "persona" : "personas"}
+              Sala {room.code} · {inRoom(room).length} {inRoom(room).length === 1 ? "persona" : "personas"}
             </span>
           </div>
           {turns != null && !singing && (
@@ -414,6 +433,7 @@ function HostRequestSheet({ room, from, send, onClose }: { room: RoomView; from:
 /** «¡Te toca, Pablo!»: listo, un momento o pasar el turno. */
 function YourTurn({
   room,
+  meId,
   item,
   deadline,
   offset,
@@ -421,6 +441,8 @@ function YourTurn({
   teams = false,
 }: {
   room: RoomView;
+  /** Quien tiene este celular: en dúo o batalla no es siempre el primero de la canción. */
+  meId: string;
   item: QueueItem;
   deadline: number;
   offset: number;
@@ -430,7 +452,7 @@ function YourTurn({
 }) {
   const now = useNow(250);
   const left = Math.max(0, Math.ceil((deadline - now - offset) / 1000));
-  const me = room.players.find((p) => item.singers.includes(p.id));
+  const me = room.players.find((p) => p.id === meId);
   const nextOther = room.queue.find((q) => q.id !== item.id && !q.singers.some((s) => item.singers.includes(s)));
   useEffect(() => void navigator.vibrate?.([200, 100, 200]), []);
   return (

@@ -4,6 +4,9 @@ import type { ServerMsg } from "./generated/ServerMsg";
 
 export type ClientState = "connecting" | "open" | "closed";
 
+/** Cada cuánto el cliente avisa que sigue ahí (el servidor corta a los 25 s). */
+export const PING_MS = 10_000;
+
 type Logger = (level: "debug" | "info" | "warn" | "error", msg: string, ctx?: Record<string, unknown>) => void;
 
 export interface ClientOptions {
@@ -28,6 +31,7 @@ export class TakiClient {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private stopped = false;
+  private away = false;
   private queue: ClientMsg[] = [];
   state: ClientState = "connecting";
 
@@ -45,7 +49,8 @@ export class TakiClient {
       this.setState("open");
       this.rawSend({ type: "hello", role: this.opts.role, token: this.opts.getToken?.() ?? null });
       for (const m of this.queue.splice(0)) this.rawSend(m);
-      this.pingTimer = setInterval(() => this.rawSend({ type: "ping" }), 20_000);
+      // El servidor corta a quien pasa 25 s callado: un latido cada 10 s.
+      this.pingTimer = setInterval(() => this.rawSend({ type: "ping" }), PING_MS);
     };
     ws.onmessage = (ev) => {
       let msg: ServerMsg;
@@ -60,8 +65,9 @@ export class TakiClient {
     };
     ws.onclose = (ev) => {
       if (this.pingTimer) clearInterval(this.pingTimer);
+      if (this.ws !== ws) return; // una conexión vieja que se cerró tarde
       this.setState("closed");
-      if (this.stopped) return;
+      if (this.stopped || this.away) return;
       const wait = Math.min(5000, 300 * 2 ** this.retries++);
       this.opts.log?.(this.retries > 3 ? "warn" : "info", "WebSocket cerrado; reintentando", {
         code: ev.code,
@@ -71,6 +77,26 @@ export class TakiClient {
       this.timer = setTimeout(() => this.connect(), wait);
     };
     ws.onerror = () => this.opts.log?.("debug", "error de WebSocket");
+  }
+
+  /**
+   * La página quedó oculta (pantalla apagada, otra app): se suelta la conexión
+   * para que la sala no cuente a esta persona mientras no está. `back()` vuelve.
+   */
+  goAway() {
+    if (this.away || this.stopped) return;
+    this.away = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.opts.log?.("info", "La página quedó oculta: se suelta la conexión");
+    this.ws?.close();
+  }
+
+  back() {
+    if (!this.away) return;
+    this.away = false;
+    this.retries = 0;
+    this.opts.log?.("info", "La página volvió: reconectando");
+    this.connect();
   }
 
   close() {

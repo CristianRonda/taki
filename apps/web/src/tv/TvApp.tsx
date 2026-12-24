@@ -5,7 +5,7 @@ import { useKeepAwake } from "../lib/awake";
 import { useFreshBuild } from "../lib/fresh";
 import { themeVars } from "../lib/genre";
 import { log } from "../lib/logger";
-import { CATEGORIES, MODES, modeOf, namesOf } from "../lib/night";
+import { CATEGORIES, MODES, inRoom, modeOf, namesOf } from "../lib/night";
 import { useNow, useTaki, type Taki } from "../lib/useTaki";
 import { Avatar, GenreBackdrop, Icon } from "../ui/bits";
 import { ConnBadge, Logo, Toast } from "../ui/common";
@@ -218,7 +218,7 @@ function TvHome({ t, room }: { t: Taki; room: RoomView }) {
         <div className="row" style={{ gap: 16 }}>
           <span className="chip">{t.info?.librarySongs ?? 0} canciones listas</span>
           <span className="chip">
-            Sala <b>{room.code}</b> · {room.players.length} {room.players.length === 1 ? "persona" : "personas"}
+            Sala <b>{room.code}</b> · {inRoom(room).length} {inRoom(room).length === 1 ? "persona" : "personas"}
           </span>
         </div>
       </div>
@@ -343,7 +343,7 @@ function TvLobby({ t, room }: { t: Taki; room: RoomView }) {
         </section>
         <section className="tv-panel">
           <div className="row">
-            <h2 className="tv-title grow">En la sala ({room.players.length})</h2>
+            <h2 className="tv-title grow">En la sala ({inRoom(room).length})</h2>
             {host && (
               <span className="chip">
                 Anfitrión: <b style={{ color: host.color }}>{host.name}</b>
@@ -351,8 +351,8 @@ function TvLobby({ t, room }: { t: Taki; room: RoomView }) {
             )}
           </div>
           <div className="tv-players" data-testid="players">
-            {room.players.length === 0 && <span className="tv-hint">Todavía no hay nadie. ¡Escanea el código!</span>}
-            {room.players.map((p) => (
+            {inRoom(room).length === 0 && <span className="tv-hint">Todavía no hay nadie. ¡Escanea el código!</span>}
+            {inRoom(room).map((p) => (
               <span key={p.id} className={`tv-player ${p.connected ? "" : "off"}`}>
                 <i className="dot" style={{ color: p.color }} />
                 {p.name}

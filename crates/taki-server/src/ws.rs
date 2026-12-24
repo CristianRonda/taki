@@ -41,6 +41,12 @@ impl Conn {
     }
 }
 
+/// Cuánto se espera a que alguien vuelva antes de dejar de contarlo.
+const LEAVE_GRACE: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Sin mensajes en este tiempo, la conexión se da por cerrada (el cliente late cada 10 s).
+const IDLE: std::time::Duration = std::time::Duration::from_secs(25);
+
 static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 pub async fn handle(socket: WebSocket, st: Arc<AppState>, addr: SocketAddr) {
@@ -57,11 +63,20 @@ pub async fn handle(socket: WebSocket, st: Arc<AppState>, addr: SocketAddr) {
         }
     });
     let mut bus = st.tx.subscribe();
+    // Un celular bloqueado puede dejar el socket abierto sin cerrarlo nunca: si
+    // pasa `IDLE` sin mandar nada (el cliente late cada 10 s), se da por ido.
+    let idle = tokio::time::sleep(IDLE);
+    tokio::pin!(idle);
 
     loop {
         tokio::select! {
+            () = &mut idle => {
+                tracing::info!(conn = conn.id, player = ?conn.player, "conexión callada: se da por cerrada");
+                break;
+            }
             msg = stream.next() => {
                 let Some(Ok(msg)) = msg else { break };
+                idle.as_mut().reset(tokio::time::Instant::now() + IDLE);
                 match msg {
                     Message::Text(t) => match serde_json::from_str::<ClientMsg>(&t) {
                         Ok(m) => on_message(&st, &mut conn, m).await,
@@ -80,6 +95,7 @@ pub async fn handle(socket: WebSocket, st: Arc<AppState>, addr: SocketAddr) {
                         if conn.player.as_ref() == Some(id) {
                             let _ = conn.out.send(o.json.to_string());
                             tracing::info!(conn = conn.id, player = %id, "lo sacaron de la sala");
+                            st.unlink(id);
                             conn.player = None;
                         }
                         continue;
@@ -98,9 +114,21 @@ pub async fn handle(socket: WebSocket, st: Arc<AppState>, addr: SocketAddr) {
         }
     }
 
-    if let Some(p) = &conn.player {
-        st.room().set_connected(p, false);
-        st.broadcast_room();
+    // Solo si era su última conexión, y tras un margen: un corte corto (cambiar
+    // de WiFi, recargar) no la saca de las votaciones. Si vuelve antes, sigue.
+    if let Some(p) = conn.player.clone() {
+        if st.unlink(&p) {
+            let st = st.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(LEAVE_GRACE).await;
+                if st.linked(&p) {
+                    return;
+                }
+                let closed = st.room().leave(&p, now_ms());
+                tracing::info!(player = %p, closed, "se fue de la sala (no volvió a conectarse)");
+                st.broadcast_room();
+            });
+        }
     }
     tracing::info!(conn = conn.id, addr = %conn.addr, player = ?conn.player, "conexión cerrada");
     writer.abort();
@@ -132,6 +160,7 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
             if let (ClientRole::Phone, Some(t)) = (role, token) {
                 if let Some(p) = st.room().rejoin(&t) {
                     tracing::info!(conn = conn.id, player = %p.name, "volvió a entrar");
+                    st.link(&p.id);
                     conn.player = Some(p.id);
                     tok = Some(t);
                 }
@@ -149,6 +178,7 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
                     if let Err(e) = st.library.remember_player(&p.name, &p.color, p.character) {
                         tracing::warn!(error = %e, "no se pudo guardar el jugador");
                     }
+                    st.link(&p.id);
                     conn.player = Some(p.id);
                     welcome(st, conn, Some(token));
                     st.broadcast_room();
@@ -385,6 +415,31 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
         ClientMsg::CloseAwards => {
             let Some(a) = owned_actor(conn) else { return };
             room_op(st, conn, |r| r.close_awards(a.as_actor(), now));
+        }
+        ClientMsg::AwardSkip => {
+            let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
+            room_op(st, conn, |r| r.award_skip(&p, now));
+        }
+        ClientMsg::SkipAward => {
+            let Some(a) = owned_actor(conn) else { return };
+            room_op(st, conn, |r| r.skip_award(a.as_actor(), now));
+        }
+        ClientMsg::KickPlayer { player } => {
+            let Some(a) = owned_actor(conn) else { return };
+            let res = st.room().host_kick(a.as_actor(), &player);
+            match res {
+                Ok(p) => {
+                    tracing::info!(player = %p.name, "el anfitrión sacó a alguien de la sala");
+                    st.send(Audience::Kick(player), &ServerMsg::Kicked);
+                    st.broadcast_room();
+                }
+                Err(e) => conn.core_err(e),
+            }
+        }
+        ClientMsg::EndNight => {
+            let Some(a) = owned_actor(conn) else { return };
+            tracing::info!("el anfitrión terminó la noche");
+            room_op(st, conn, |r| r.end_night(a.as_actor(), now));
         }
         ClientMsg::SetStage { view } => {
             let Some(a) = owned_actor(conn) else { return };

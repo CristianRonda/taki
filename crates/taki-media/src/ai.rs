@@ -120,6 +120,13 @@ pub struct AiSettings {
     pub trivia_on: bool,
     /// Generar en segundo plano (solo con la compu libre).
     pub background_on: bool,
+    /// Consultas por hora de lo de segundo plano.
+    #[serde(default = "default_per_hour")]
+    pub per_hour: u32,
+}
+
+fn default_per_hour() -> u32 {
+    rules::DEFAULT_PER_HOUR
 }
 
 impl Default for AiSettings {
@@ -133,6 +140,7 @@ impl Default for AiSettings {
             facts_on: true,
             trivia_on: true,
             background_on: true,
+            per_hour: rules::DEFAULT_PER_HOUR,
         }
     }
 }

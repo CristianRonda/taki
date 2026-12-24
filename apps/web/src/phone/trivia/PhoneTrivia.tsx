@@ -4,7 +4,7 @@
 import { ShareResult } from "../../ui/ShareResult";
 import { FloatingQs } from "../WaitBits";
 import type { FilterBy, Question, RoomView, TriviaFilter, TriviaGame, TriviaSettings } from "@taki/protocol";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { getJson } from "../../lib/api";
 import { log } from "../../lib/logger";
 import { initial, listJoin, thousands, tint } from "../../lib/teams";
@@ -27,6 +27,8 @@ import type { Send } from "../PhoneApp";
 import { PhoneTeamPick, Shell, WaitHost } from "../teams/PhoneTeams";
 import "../teams/teams-phone.css";
 import "./trivia-phone.css";
+import { buzz, tick } from "../../lib/haptics";
+import { inRoom } from "../../lib/night";
 
 type P = { t: Taki; room: RoomView; game: TriviaGame; meId: string; isHost: boolean; onSettings?: () => void };
 const send = (t: Taki): Send => t.client.send.bind(t.client);
@@ -60,7 +62,7 @@ export function PhoneTrivia(p: P) {
 
 // ---------- arriba ----------
 
-function Top({ room, game, meId, onSettings }: P) {
+function Top({ t, room, game, meId, isHost, onSettings }: P) {
   const me = room.players.find((x) => x.id === meId);
   const k = teamOfPlayer(game, meId);
   const color = k == null ? (me?.color ?? "var(--brand-3)") : sideColor(game, k);
@@ -100,6 +102,7 @@ function Top({ room, game, meId, onSettings }: P) {
         </span>
         <span className="ptm-ell">{label}</span>
       </span>
+      {isHost && IN_GAME.includes(game.stage) && <HostIcons t={t} game={game} />}
       {onSettings && (
         <button
           type="button"
@@ -221,7 +224,7 @@ export function PhoneTriviaSetup(p: P) {
   const list = tab === "all" ? [] : (f?.[tab] ?? []);
   const pickFilter = (filter: TriviaFilter) => setS((x) => ({ ...x, filter }));
   const n = s.filter.by === "all" ? (f?.total ?? 0) : (f?.[s.filter.by]?.find((o) => o.value === s.filter.value)?.n ?? 0);
-  const people = room.players.length;
+  const people = inRoom(room).length;
   const tooFew = !!f && n < min;
   const teams = game.roster.teams.filter((tm) => tm.members.length);
   return (
@@ -423,6 +426,88 @@ function ShapeIcon({ q, i, size }: { q: Question; i: number; size: number }) {
 }
 
 const THIS_YEAR = new Date().getFullYear();
+const MIN_YEAR = 1950;
+/** Cuántos px de recorrido del dedo son un año. */
+const PX_PER_YEAR = 24;
+
+/**
+ * El año con el dedo: arrastrar hacia arriba o a la derecha sube, hacia abajo o
+ * a la izquierda baja, desde donde sea que empieces a tocar. El panel atrapa el
+ * gesto: la página no se mueve ni se recarga. «−» y «+» para el ajuste fino.
+ */
+function YearPad({ year, setYear }: { year: number; setYear: (f: (y: number) => number) => void }) {
+  const drag = useRef<{ x: number; y: number; from: number; id: number } | null>(null);
+  const [active, setActive] = useState(false);
+  const clamp = (y: number) => Math.max(MIN_YEAR, Math.min(THIS_YEAR, y));
+  const set = (next: number) =>
+    setYear((y) => {
+      const v = clamp(next);
+      if (v !== y) tick();
+      return v;
+    });
+  return (
+    <div className="ptv-ypad-wrap">
+      <div
+        className={`ptv-ypad ${active ? "on" : ""}`}
+        role="slider"
+        tabIndex={0}
+        aria-label="Año: desliza hacia arriba para subir y hacia abajo para bajar"
+        aria-valuemin={MIN_YEAR}
+        aria-valuemax={THIS_YEAR}
+        aria-valuenow={year}
+        data-testid="year-pad"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = { x: e.clientX, y: e.clientY, from: year, id: e.pointerId };
+          setActive(true);
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (!d || d.id !== e.pointerId) return;
+          const moved = e.clientX - d.x + (d.y - e.clientY);
+          set(d.from + Math.round(moved / PX_PER_YEAR));
+        }}
+        onPointerUp={() => {
+          drag.current = null;
+          setActive(false);
+        }}
+        onPointerCancel={() => {
+          drag.current = null;
+          setActive(false);
+        }}
+        onKeyDown={(e) => {
+          const k = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
+          if (k) {
+            e.preventDefault();
+            set(year + k);
+          }
+        }}
+      >
+        <span className="ptv-ypad-hint" aria-hidden="true">
+          ▲
+        </span>
+        <span className="disp ptv-ypad-n" data-testid="year-value">
+          {year}
+        </span>
+        <span className="ptv-ypad-hint" aria-hidden="true">
+          ▼
+        </span>
+        <span className="ptv-ypad-help">Desliza el dedo: arriba sube, abajo baja</span>
+      </div>
+      <div className="ptv-ypad-steps">
+        <button type="button" className="gs ptv-step" aria-label="Un año menos" onClick={() => set(year - 1)}>
+          −
+        </button>
+        <span className="ptv-ypad-range">
+          {MIN_YEAR} – {THIS_YEAR}
+        </span>
+        <button type="button" className="gs ptv-step" aria-label="Un año más" onClick={() => set(year + 1)}>
+          +
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function PhoneAnswer(p: P) {
   const { t, game: g, meId, isHost } = p;
@@ -439,7 +524,7 @@ function PhoneAnswer(p: P) {
     if (done) return;
     setMine({ key, choice });
     send(t)({ type: "triviaAnswer", choice });
-    navigator.vibrate?.(30);
+    buzz();
   };
   const tf = isTF(q);
   const header = (
@@ -549,46 +634,7 @@ function PhoneAnswer(p: P) {
       {header}
       {q.kind === "year" ? (
         <div className="g" style={{ borderRadius: 26, padding: 18, display: "flex", flexDirection: "column", gap: 18 }}>
-          <div
-            className="disp"
-            style={{
-              textAlign: "center",
-              fontSize: 64,
-              lineHeight: "70px",
-              fontWeight: 700,
-              color: "var(--gold)",
-              fontVariantNumeric: "tabular-nums",
-            }}
-            data-testid="year-value"
-          >
-            {year}
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <button type="button" className="gs ptv-step" aria-label="Un año menos" onClick={() => setYear((y) => Math.max(1950, y - 1))}>
-              −
-            </button>
-            <input
-              className="ptv-year"
-              type="range"
-              min={1950}
-              max={THIS_YEAR}
-              value={year}
-              aria-label="Año"
-              onChange={(e) => setYear(Number(e.target.value))}
-            />
-            <button
-              type="button"
-              className="gs ptv-step"
-              aria-label="Un año más"
-              onClick={() => setYear((y) => Math.min(THIS_YEAR, y + 1))}
-            >
-              +
-            </button>
-          </div>
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: MUTED }}>
-            <span>1950</span>
-            <span>{THIS_YEAR}</span>
-          </div>
+          <YearPad year={year} setYear={setYear} />
           <button
             type="button"
             className="ptm-go"
@@ -923,14 +969,61 @@ const STEPS: { stage: TriviaGame["stage"]; label: string }[] = [
   { stage: "standings", label: "Así van" },
 ];
 
-function HostControls({ t, game: g }: P) {
+const IN_GAME: TriviaGame["stage"][] = ["question", "answer", "blame", "standings"];
+const PLAY = "M7 4.5l12 7.5-12 7.5z";
+const PAUSE = "M7 5h4v14H7zM13 5h4v14h-4z";
+const NEXT = "M5 5l10 7-10 7zM19 5v14";
+
+/** Arriba, junto a tu nombre: pausar y pasar a lo siguiente, como íconos. */
+function HostIcons({ t, game: g }: { t: Taki; game: TriviaGame }) {
   const s = send(t);
   const paused = g.pausedAt != null;
-  const steps = STEPS.filter((x) => x.stage !== "blame" || (g.settings.blame && !g.settings.versus));
-  const at = steps.findIndex((x) => x.stage === g.stage);
   const last = g.current + 1 >= g.total;
   const skip =
     g.stage === "question" ? "Cerrar la pregunta" : g.stage === "standings" ? (last ? "Ir al final" : "Siguiente pregunta") : "Saltar";
+  return (
+    <span className="ptm-hicons" role="group" aria-label="Controles del anfitrión">
+      <button
+        type="button"
+        className="gs ptm-hicon"
+        aria-label={paused ? "Seguir" : "Pausar"}
+        title={paused ? "Seguir" : "Pausar"}
+        onClick={() => s({ type: "triviaPause", paused: !paused })}
+        data-testid="trivia-pause"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d={paused ? PLAY : PAUSE} />
+        </svg>
+      </button>
+      <button
+        type="button"
+        className="gs ptm-hicon main"
+        aria-label={skip}
+        title={skip}
+        onClick={() => s({ type: "triviaSkip" })}
+        data-testid="trivia-skip"
+      >
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d={NEXT} />
+        </svg>
+      </button>
+    </span>
+  );
+}
+
+function HostControls({ t, game: g }: P) {
+  const s = send(t);
+  const steps = STEPS.filter((x) => x.stage !== "blame" || (g.settings.blame && !g.settings.versus));
+  const at = steps.findIndex((x) => x.stage === g.stage);
   return (
     <div
       className="g"
@@ -963,26 +1056,6 @@ function HostControls({ t, game: g }: P) {
             {x.label}
           </span>
         ))}
-      </div>
-      <div style={{ display: "flex", gap: 8 }}>
-        <button
-          type="button"
-          className="gs"
-          onClick={() => s({ type: "triviaPause", paused: !paused })}
-          data-testid="trivia-pause"
-          style={{ flex: 1, height: 46, borderRadius: 999, fontSize: 14, fontWeight: 700 }}
-        >
-          {paused ? "Seguir" : "Pausar"}
-        </button>
-        <button
-          type="button"
-          className="gs"
-          onClick={() => s({ type: "triviaSkip" })}
-          data-testid="trivia-skip"
-          style={{ flex: 1.3, height: 46, borderRadius: 999, fontSize: 14, fontWeight: 700 }}
-        >
-          {skip}
-        </button>
       </div>
       {!g.settings.versus && (
         <button

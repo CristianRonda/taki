@@ -132,3 +132,8 @@ export function turnsUntilMine(room: RoomView, me: string): number | null {
   const i = room.queue.findIndex((q) => q.singers.includes(me));
   return i < 0 ? null : i;
 }
+
+/** Quienes están en la sala (sin los que el anfitrión quitó; esos siguen en los resultados). */
+export function inRoom(room: Pick<RoomView, "players">) {
+  return room.players.filter((p) => !p.removed);
+}

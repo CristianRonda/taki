@@ -42,7 +42,7 @@ En el celular aparece **Arma la noche** y la TV muestra lo mismo mientras eliges
 ## Preguntas frecuentes
 
 **Alguien escaneó primero el QR de anfitrión.** El anfitrión puede pasarte el mando desde
-su menú (**Pasar anfitrión a…**). Ver [El menú del anfitrión](/anfitrion/menu/).
+su menú: la **corona** junto a tu nombre, en **Personas**. Ver [El menú del anfitrión](/anfitrion/menu/).
 
 **El anfitrión se fue.** Si se desconecta, en los demás celulares aparece **Ser el
 anfitrión** para que otra persona tome el mando.

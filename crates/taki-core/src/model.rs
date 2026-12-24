@@ -79,6 +79,10 @@ pub struct Player {
     pub connected: bool,
     #[ts(type = "number")]
     pub joined_at: u64,
+    /// El anfitrión lo quitó, pero ya había cantado (o estaba en un equipo):
+    /// no sale en la sala ni cuenta, y sus canciones siguen en los resultados.
+    #[serde(default)]
+    pub removed: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -373,11 +377,19 @@ pub struct NightSettings {
     /// Ids de `CATEGORIES` (ej. `mix`, `c90`, `regg`).
     pub categories: Vec<String>,
     pub scoring: ScoreMode,
+    /// `false`: «Sin votación». No hay votos de la gente: ni estrellas, ni voto
+    /// por ronda en Equipos, ni Los Premios (al terminar se va directo a la tribuna).
+    #[serde(default = "yes")]
+    pub voting: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl Default for NightSettings {
     fn default() -> Self {
-        Self { mode: GameMode::Free, categories: vec!["mix".into()], scoring: ScoreMode::VoicePublic }
+        Self { mode: GameMode::Free, categories: vec!["mix".into()], scoring: ScoreMode::VoicePublic, voting: true }
     }
 }
 

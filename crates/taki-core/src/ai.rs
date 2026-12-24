@@ -400,33 +400,34 @@ pub fn wait_for_tokens(info: &RateInfo, need: u64) -> Option<f64> {
 /// Parte de las consultas del día que se guarda para lo que pide el administrador.
 pub const RESERVE: f64 = 0.2;
 
+/// Consultas por hora de lo de segundo plano si no se configuró otra cosa: 720
+/// al día, que en el plan gratis (1.000) deja margen para lo que pides tú.
+pub const DEFAULT_PER_HOUR: u32 = 30;
+/// Tope del ajuste: más rápido choca con el límite por minuto de Groq.
+pub const MAX_PER_HOUR: u32 = 600;
+
 /// Por qué lo de segundo plano espera antes de la próxima consulta.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Pace {
-    /// Queda menos de la mitad del día: va al ritmo en que Groq las renueva.
+    /// Va al ritmo configurado (consultas por hora): parejo, sin ráfagas.
     Drip(f64),
     /// Solo queda la reserva: lo de segundo plano para hasta que se renueven.
     Reserve(f64),
 }
 
-/// Antes de una consulta de segundo plano: `None` si puede ir ya. Con más de la
-/// mitad del día va sin freno; con menos, gotea (una cada `86400 / límite` s,
-/// lo que Groq tarda en devolver una), y la reserva queda para el administrador.
+/// Antes de una consulta de segundo plano: `None` si puede ir ya. Va parejo,
+/// una cada `3600 / per_hour` s (así no hay ráfagas que terminan en «429» ni
+/// goteos lentos), y la reserva del día queda para el administrador.
 /// `since_last_s`: segundos desde la última consulta de segundo plano.
-pub fn background_pace(info: &RateInfo, since_last_s: f64) -> Option<Pace> {
-    let (limit, left) = (info.req_limit?, info.req_left?);
-    if limit == 0 {
-        return None;
+pub fn background_pace(info: &RateInfo, since_last_s: f64, per_hour: u32) -> Option<Pace> {
+    let every = 3600.0 / per_hour.clamp(1, MAX_PER_HOUR) as f64;
+    if let (Some(limit), Some(left)) = (info.req_limit, info.req_left) {
+        let reserve = ((limit as f64 * RESERVE).ceil() as u64).max(1);
+        if limit > 0 && left <= reserve {
+            return Some(Pace::Reserve((86_400.0 / limit as f64).max(60.0)));
+        }
     }
-    let every = 86_400.0 / limit as f64;
-    let reserve = ((limit as f64 * RESERVE).ceil() as u64).max(1);
-    if left <= reserve {
-        return Some(Pace::Reserve(every.max(60.0)));
-    }
-    if left * 2 < limit && since_last_s < every {
-        return Some(Pace::Drip(every - since_last_s));
-    }
-    None
+    (since_last_s < every).then_some(Pace::Drip(every - since_last_s))
 }
 
 /// ¿Esa espera es por el límite del día (y no del minuto)?

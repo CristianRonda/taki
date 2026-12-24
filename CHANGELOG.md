@@ -4,6 +4,42 @@ Todos los cambios importantes de Taki. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [versionado semántico](https://semver.org/lang/es/).
 
+## [0.2.2] · 2026-12-23
+
+### Arreglos
+
+- **Trivia**: el puntaje grande del final ya no se corta (13.544 salía como 544) y
+  la pantalla de después de cada pregunta ordena a los equipos por lo que ganaron
+  en esa pregunta.
+- **Votar ya no es obligatorio**: «No votar» en Los Premios, «Saltar votación» y
+  «Terminar la noche» para el anfitrión (vacía la cola y va a los resultados), en
+  el karaoke libre y en Equipos. El ajuste «Votación del público» la apaga toda.
+- **Batalla a dúo**: el celular de la segunda persona mostraba a quien eligió la
+  canción; ahora cada quien se ve a sí mismo. En la batalla los dos cantan toda la
+  canción, y la hoja de agregar arranca en «Batalla».
+- **Personas que no están**: el anfitrión puede quitar a alguien desde Personas,
+  también a quien ya cantó (sale de la sala y sus canciones quedan en los
+  resultados; si vuelve con su nombre, recupera su lugar). Un celular oculto o sin
+  conexión deja de contar a los 10 s y, si era el último que faltaba por votar, la
+  votación se cierra sin esperar al reloj.
+- **Hoja del anfitrión más clara**: la noche, las personas (con su estado y la
+  corona o la ✕ en cada una) y los botones de la noche, sin amontonarse.
+- **El celular ya no se recarga al deslizar** (jalar para actualizar), así no
+  vuelve a pedir el micrófono en plena canción. Los controles de la canción (voz
+  guía, desde el inicio, pausa, ajustar letra y saltar) pasan arriba como íconos,
+  y la barra de desplazamiento ya no se ve.
+- **Dúo en modo libre**: solo cuenta tu voz en tus líneas. Cuando le toca a la
+  otra persona sale «Espera tu turno» con los segundos que faltan.
+- **Trivia**: el año se elige en un panel grande deslizando el dedo (arriba o a
+  la derecha sube), con «−» y «+». Pausa y siguiente pregunta van arriba.
+- Vibración corta al votar y doble cuando salen los resultados (en Android).
+- **Compartir desde «Mi noche»**: la imagen para redes se abría detrás de la
+  hoja y no se veía. Ahora sale encima.
+- **IA con Groq más pareja**: lo de segundo plano iba sin freno hasta la mitad
+  del día (con ráfagas que Groq frenaba con «429») y después a una consulta cada
+  86 s. Ahora va al ritmo de «Consultas por hora en segundo plano» (30 por
+  defecto, de 1 a 600) en Ajustes de IA. La reserva del día sigue intacta.
+
 ## [0.2.1] · 2026-12-23
 
 ### Arreglos

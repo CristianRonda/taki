@@ -254,6 +254,20 @@ impl Room {
         Ok(())
     }
 
+    /// «Terminar la noche» en Equipos: la partida acaba con los puntos que hay.
+    pub(super) fn end_team_game(&mut self) -> CoreResult<()> {
+        if !self.game()?.rounds.iter().any(|r| !r.scores.is_empty()) {
+            return Err(CoreError::NothingSung);
+        }
+        let g = self.game_mut()?;
+        // Las rondas que no se cantaron no salen en el final.
+        g.rounds.retain(|r| !r.scores.is_empty());
+        g.current = g.rounds.len().checked_sub(1).map(|c| c as u32);
+        g.winners = g.compute_winners();
+        g.stage = TeamsStage::Final;
+        Ok(())
+    }
+
     /// Desempate entre los que empataron: una canción que no salió en el
     /// sorteo o, si no queda ninguna, la primera de la noche. Solo la voz.
     fn add_tiebreak(&mut self) {
@@ -459,20 +473,32 @@ impl Room {
             }
         }
         self.team_votes.entry(played_id.clone()).or_default().insert(voter.to_string(), singer.map(str::to_string));
-        let voted = self.team_votes.get(&played_id).map_or(0, |m| m.len());
-        if voted >= self.connected_ids().len() {
-            if let Phase::Results { votes_close, deadline, .. } = &mut self.phase {
+        self.team_close_if_all(&played_id, now);
+        Ok(())
+    }
+
+    /// Si ya votaron (u omitieron) todos los que siguen conectados, no se espera
+    /// al reloj. `true` si cerró.
+    pub(super) fn team_close_if_all(&mut self, played_id: &str, now: u64) -> bool {
+        let votes = self.team_votes.get(played_id);
+        let all = self.connected_ids().iter().all(|id| votes.is_some_and(|m| m.contains_key(id)));
+        if !all {
+            return false;
+        }
+        match &mut self.phase {
+            Phase::Results { votes_close, deadline, .. } if now < *votes_close => {
                 *votes_close = now;
                 *deadline = now + AFTER_VOTE_MS;
+                true
             }
+            _ => false,
         }
-        Ok(())
     }
 
     /// Al terminar una ronda: votar (salvo el desempate, que es solo voz).
     pub(super) fn team_results_times(&self, now: u64) -> Option<(u64, u64)> {
         let r = self.current_round()?;
-        let wait = if r.tiebreak || self.connected_ids().is_empty() { 0 } else { TEAM_VOTE_MS };
+        let wait = if r.tiebreak || !self.settings.voting || self.connected_ids().is_empty() { 0 } else { TEAM_VOTE_MS };
         Some((now + wait, now + wait + AFTER_VOTE_MS))
     }
 

@@ -16,6 +16,8 @@ import { Avatar, Star, Stars } from "../ui/bits";
 import { PitchLane, Wipe, lineProgress, useSungTrail } from "../tv/TvSing";
 import { roleName, whoSings, type Who } from "../lib/parts";
 import type { Send } from "./PhoneApp";
+import { buzz } from "../lib/haptics";
+import { SongControls } from "./SongControls";
 
 const CAPTIONS = ["", "Uy… ¿seguro?", "Le faltó", "Ahí vamos", "¡Bien cantado!", "¡Estrella total!"];
 
@@ -89,7 +91,7 @@ export function VoteCard({
         onClick={() => {
           for (const s of targets) send({ type: "vote", singer: s, stars: picked[s] });
           setSent(true);
-          navigator.vibrate?.(20);
+          buzz();
         }}
       >
         {sent || voted ? "Cambiar voto" : "Enviar voto"}
@@ -275,7 +277,18 @@ export function MicScreen({ t, room, item, meId, paused }: { t: Taki; room: Room
   const scoring = room.settings.scoring !== "public";
   // En equipos se canta con el celular en la boca: la calibración filtra la voz de al lado.
   const calib = useMemo(() => (room.teams ? loadCalib() : null), [!!room.teams]);
-  const mic = useMic(scoring && !paused, songMs, (frames) => send({ type: "voice", frames }), calib);
+  // Dúo en modo libre: solo cuenta tu voz en tus líneas (y en las de los dos).
+  // En la batalla cantan los dos todo; en equipos manda el relevo.
+  const byTurns = !room.teams && !item.battle && item.singers.length > 1;
+  const mic = useMic(
+    scoring && !paused,
+    songMs,
+    (frames) => {
+      const mine = byTurns ? frames.filter((f) => isMineAt(f.tMs)) : frames;
+      if (mine.length) send({ type: "voice", frames: mine });
+    },
+    calib,
+  );
   const live = t.voice[meId];
   const ms = songMs() ?? 0;
   const me = room.players.find((p) => p.id === meId);
@@ -297,9 +310,18 @@ export function MicScreen({ t, room, item, meId, paused }: { t: Taki; room: Room
   const who = whoAt(idx);
   const nextWho = whoAt(idx + 1);
   const mineNow = n < 2 || who.includes(myIdx);
+  /** ¿La línea que suena en `tMs` es tuya? (Antes de la primera línea, de nadie.) */
+  function isMineAt(tMs: number) {
+    const i = lines.findLastIndex((l) => l.tMs <= tMs);
+    return i >= 0 && whoAt(i).includes(myIdx);
+  }
+  // Tu próxima línea, para la cuenta de «Espera tu turno».
+  const myNext = useMemo(() => {
+    for (let j = idx + 1; j < lines.length; j++) if (whoAt(j).includes(myIdx)) return j;
+    return -1;
+  }, [idx, lines, myIdx, parts, item]);
+  const waitS = myNext >= 0 ? Math.max(0, Math.ceil((lines[myNext].tMs - ms) / 1000)) : null;
   const myRole = roleName(item, myIdx);
-  const guideLabel = { off: "sin voz", low: "baja", high: "alta" }[room.guide];
-  const nextGuide = room.guide === "off" ? "low" : room.guide === "low" ? "high" : "off";
   const secure = t.info?.secureJoinUrl && t.me ? `${t.info.secureJoinUrl}&t=${encodeURIComponent(t.me.token)}` : null;
   const lineFor = useMemo(() => {
     if (n < 2) return null;
@@ -328,6 +350,7 @@ export function MicScreen({ t, room, item, meId, paused }: { t: Taki; room: Room
           {item.song.title} · {fmtClock(ms)}
         </span>
       </header>
+      <SongControls room={room} paused={paused} send={send} onLyrics={() => setFixLyrics(true)} />
       {myRole && (
         <span className="muted" style={{ fontSize: 13, textAlign: "center" }}>
           Tu voz: {myRole}
@@ -442,7 +465,22 @@ export function MicScreen({ t, room, item, meId, paused }: { t: Taki; room: Room
           )}
         </div>
       )}
-      {relay && idx >= 0 && !mineNow ? (
+      {byTurns && synced && !mineNow ? (
+        // Dúo libre: si la línea no es tuya, no se muestra la letra sino cuánto falta.
+        <section className="mic-lyrics glass mic-wait" aria-label="Letra" data-testid="mic-wait-turn">
+          <p className="now">Espera tu turno</p>
+          {waitS != null ? (
+            <>
+              <b className="mic-wait-n" style={{ color: "var(--me)" }} data-testid="mic-wait-seconds">
+                {waitS}
+              </b>
+              <p className="next">{waitS <= 3 ? lines[myNext]?.text : `Ahora canta ${nameOf(room, item.singers[who[0] ?? 0])}`}</p>
+            </>
+          ) : (
+            <p className="next">Ya cantaste tus líneas</p>
+          )}
+        </section>
+      ) : relay && idx >= 0 && !mineNow ? (
         // Relevo por frases: si no es tu frase, no se muestra la letra (confunde) sino de quién es.
         <section className="mic-lyrics glass" aria-label="Letra" data-testid="mic-not-your-turn">
           <p className="now" style={{ color: partColor }}>
@@ -471,57 +509,6 @@ export function MicScreen({ t, room, item, meId, paused }: { t: Taki; room: Room
       )}
 
       <div className="grow" />
-      <div className="mic-controls">
-        <div className="row">
-          <button className="btn grow pill-btn" onClick={() => send({ type: "setGuide", level: nextGuide })}>
-            <svg
-              aria-hidden="true"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7" />
-            </svg>
-            {room.guide === "off" ? "Sin voz guía" : `Voz guía: ${guideLabel}`}
-          </button>
-          <button className="btn grow pill-btn" onClick={() => send({ type: paused ? "resume" : "pause" })}>
-            {paused ? (
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M7 4v16l13-8z" />
-              </svg>
-            ) : (
-              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M6 4h4v16H6zM14 4h4v16h-4z" />
-              </svg>
-            )}
-            {paused ? "Seguir" : "Pausar"}
-          </button>
-        </div>
-        <div className="row mic-more">
-          <button
-            className="btn btn-ghost btn-sm grow"
-            aria-label="Empezar de nuevo"
-            onClick={() => confirm("¿Empezar la canción de nuevo?") && send({ type: "restart" })}
-          >
-            De nuevo
-          </button>
-          <button className="btn btn-ghost btn-sm grow" onClick={() => setFixLyrics(true)}>
-            Ajustar letra
-          </button>
-          <button
-            className="btn btn-ghost btn-sm grow skip"
-            aria-label="Saltar mi canción"
-            onClick={() => confirm("¿Saltar esta canción?") && send({ type: "skip" })}
-          >
-            Saltar
-          </button>
-        </div>
-      </div>
       {fixLyrics && (
         <div className="sheet-bg" onClick={() => setFixLyrics(false)}>
           <section className="sheet" role="dialog" aria-label="Ajustar la letra" onClick={(e) => e.stopPropagation()}>
@@ -613,6 +600,7 @@ export function AwardsScreen({
                   disabled={me}
                   onClick={() => {
                     setPick(n.key);
+                    buzz();
                     send({ type: "awardVote", nominee: n.key });
                   }}
                 >
@@ -632,6 +620,18 @@ export function AwardsScreen({
             })}
             {phase.nominees.length === 0 && <span className="muted">No hay nominados en esta categoría.</span>}
           </div>
+          <button
+            type="button"
+            className={`btn btn-ghost ${pick === "" ? "on" : ""}`}
+            onClick={() => {
+              setPick("");
+              buzz();
+              send({ type: "awardSkip" });
+            }}
+            data-testid="award-skip"
+          >
+            {pick === "" ? "✓ No votaste en esta" : "No votar"}
+          </button>
         </>
       ) : iWon ? (
         <section className="card col" style={{ alignItems: "center", textAlign: "center" }}>
@@ -651,9 +651,20 @@ export function AwardsScreen({
         </div>
       )}
       {isHost && (
-        <button className="btn btn-ghost" onClick={() => send({ type: "closeAwards" })}>
-          Cerrar Los Premios
-        </button>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          {phase.stage === "voting" && (
+            <button className="btn btn-ghost" onClick={() => send({ type: "skipAward" })} data-testid="skip-award">
+              Saltar votación
+            </button>
+          )}
+          <button
+            className="btn btn-ghost"
+            onClick={() => confirm("¿Terminar la noche? Se vacía la cola y salen los resultados.") && send({ type: "endNight" })}
+            data-testid="end-night"
+          >
+            Terminar la noche
+          </button>
+        </div>
       )}
     </div>
   );

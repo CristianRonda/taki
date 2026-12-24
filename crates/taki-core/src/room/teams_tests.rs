@@ -170,6 +170,39 @@ fn a_whole_night_with_votes_and_scoreboard() {
 }
 
 #[test]
+fn ending_the_night_mid_game_goes_to_the_final_with_the_rounds_sung() {
+    let (mut r, ids) = ready_to_sing();
+    r.teams_next(host(&ids), 0, 1).unwrap();
+    let Phase::UpNext { item_id, .. } = r.phase().clone() else { panic!() };
+    // Sin ninguna ronda cantada no hay final que mostrar.
+    assert_eq!(r.end_night(host(&ids), 1).unwrap_err(), CoreError::NothingSung);
+    r.ready(&ids[3]).unwrap();
+    r.load_reference(&item_id, RefTrack { step_ms: 100, notes: vec![Some(6000); 400] }, vec![LyricLine { t_ms: 0, text: "la la".into() }]);
+    r.voice(&ids[0], &frames(0, 40, 6000, -2.0)).unwrap();
+    r.song_ended(&item_id, 100);
+    // En plena votación, el anfitrión termina: cuentan los votos que hay.
+    r.team_vote(&ids[1], Some(&ids[0]), 101).unwrap();
+    r.end_night(host(&ids), 102).unwrap();
+    let g = r.teams().unwrap();
+    assert_eq!(g.stage, TeamsStage::Final);
+    assert_eq!(g.rounds.len(), 1, "la ronda que no se cantó no sale");
+    assert_eq!(g.rounds[0].scores.iter().map(|s| s.votes).sum::<u32>(), 1);
+    assert!(r.view(102).queue.is_empty());
+}
+
+#[test]
+fn without_voting_a_team_round_closes_right_away() {
+    let (mut r, ids) = ready_to_sing();
+    let s = NightSettings { mode: GameMode::Teams, voting: false, ..NightSettings::default() };
+    r.configure(host(&ids), s).unwrap();
+    r.teams_next(host(&ids), 0, 1).unwrap();
+    let Phase::UpNext { item_id, .. } = r.phase().clone() else { panic!() };
+    r.ready(&ids[3]).unwrap();
+    r.song_ended(&item_id, 100);
+    assert!(matches!(r.phase(), Phase::Results { votes_close: 100, .. }), "{:?}", r.phase());
+}
+
+#[test]
 fn a_tie_goes_to_a_voice_only_round() {
     let (mut r, ids) = ready_to_sing();
     r.teams_next(host(&ids), 0, 1).unwrap();
@@ -266,4 +299,23 @@ fn after_the_final_teams_again_starts_over_and_other_modes_start_with_an_empty_q
     assert!(r.queue.is_empty());
     assert!(r.teams().is_none());
     assert!(!r.view(6).started, "se vuelve a «Empezar la noche»");
+}
+
+#[test]
+fn when_the_last_voter_leaves_the_team_vote_closes() {
+    let (mut r, ids) = ready_to_sing();
+    r.teams_next(host(&ids), 0, 1).unwrap();
+    let Phase::UpNext { item_id, .. } = r.phase().clone() else { panic!() };
+    r.ready(&ids[3]).unwrap();
+    r.song_ended(&item_id, 100);
+    for v in &ids[1..4] {
+        r.team_vote(v, Some(&ids[0]), 101).unwrap();
+    }
+    r.team_vote(&ids[4], None, 101).unwrap();
+    assert!(matches!(r.phase(), Phase::Results { votes_close, .. } if *votes_close > 101), "falta Ana");
+    // Ana se fue (su celular se apagó): ya votaron todos los que quedan.
+    assert!(r.leave(&ids[0], 105));
+    assert!(matches!(r.phase(), Phase::Results { votes_close: 105, .. }), "{:?}", r.phase());
+    // Si ya estaba cerrada, irse no cambia nada.
+    assert!(!r.leave(&ids[1], 106));
 }

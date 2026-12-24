@@ -183,18 +183,21 @@ fn facts_for_several_songs_come_back_in_their_place() {
 }
 
 #[test]
-fn background_drips_below_half_and_keeps_a_reserve() {
+fn background_goes_at_the_set_pace_and_keeps_a_reserve() {
     let r = |left| RateInfo { req_limit: Some(100), req_left: Some(left), ..Default::default() };
-    // Sin saber los límites, o con más de la mitad: va ya.
-    assert_eq!(background_pace(&RateInfo::default(), 0.0), None);
-    assert_eq!(background_pace(&r(80), 0.0), None);
-    // Menos de la mitad: una cada 864 s (lo que Groq tarda en devolver una).
-    assert_eq!(background_pace(&r(40), 64.0), Some(Pace::Drip(800.0)));
-    assert_eq!(background_pace(&r(40), 900.0), None);
-    // El 20 % es para lo que pide el administrador.
-    assert_eq!(background_pace(&r(20), 5000.0), Some(Pace::Reserve(864.0)));
-    assert_eq!(background_pace(&r(21), 5000.0), None);
+    // 30 por hora: una cada 120 s, sepa o no los límites de Groq (sin ráfagas).
+    assert_eq!(background_pace(&RateInfo::default(), 0.0, 30), Some(Pace::Drip(120.0)));
+    assert_eq!(background_pace(&r(80), 20.0, 30), Some(Pace::Drip(100.0)));
+    assert_eq!(background_pace(&r(80), 120.0, 30), None);
+    assert_eq!(background_pace(&r(80), f64::MAX, 30), None, "la primera va ya");
+    // Más por hora, más rápido; 0 cuenta como 1 y hay un tope.
+    assert_eq!(background_pace(&r(80), 0.0, 120), Some(Pace::Drip(30.0)));
+    assert_eq!(background_pace(&r(80), 0.0, 0), Some(Pace::Drip(3600.0)));
+    assert_eq!(background_pace(&r(80), 0.0, 10_000), Some(Pace::Drip(6.0)));
+    // El 20 % del día es para lo que pide el administrador.
+    assert_eq!(background_pace(&r(20), 5000.0, 30), Some(Pace::Reserve(864.0)));
+    assert_eq!(background_pace(&r(21), 5000.0, 30), None);
     // Con un límite grande, la reserva igual espera al menos un minuto.
     let big = RateInfo { req_limit: Some(14_400), req_left: Some(100), ..Default::default() };
-    assert_eq!(background_pace(&big, 0.0), Some(Pace::Reserve(60.0)));
+    assert_eq!(background_pace(&big, 0.0, 30), Some(Pace::Reserve(60.0)));
 }

@@ -27,6 +27,26 @@ body {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
+/* Celular: la página nunca se desplaza (así «jalar para actualizar» no recarga
+   en plena canción ni vuelve a pedir el micrófono); se desplaza #root. */
+html.phone,
+html.phone body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+html.phone #root {
+  overflow-y: auto;
+  overscroll-behavior: none;
+  -webkit-overflow-scrolling: touch;
+}
+/* En el celular se desliza igual, pero sin la barra (se veía fea). */
+html.phone *,
+html.phone #root {
+  scrollbar-width: none;
+}
+html.phone *::-webkit-scrollbar {
+  display: none;
+}
 /* El iPhone hace zoom al tocar un campo con letra de menos de 16 px. */
 @media (pointer: coarse) {
   input,

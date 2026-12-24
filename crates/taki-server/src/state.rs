@@ -37,6 +37,9 @@ pub struct AppState {
     /// Puerto HTTPS (para el micrófono de los celulares), si se pudo abrir.
     https_port: AtomicU16,
     host_gone_since: Mutex<Option<u64>>,
+    /// Cuántas conexiones abiertas tiene cada persona: al reconectar, la vieja
+    /// puede cerrarse después y no debe marcarla como ida.
+    links: Mutex<std::collections::HashMap<String, usize>>,
     /// Canciones de la noche ya guardadas en la biblioteca (récords y estadísticas).
     persisted: Mutex<std::collections::HashSet<String>>,
     last_host: Mutex<Option<String>>,
@@ -64,6 +67,29 @@ pub fn now_ms() -> u64 {
 }
 
 impl AppState {
+    /// Una conexión nueva de `player`.
+    pub fn link(&self, player: &str) {
+        *self.links.lock().unwrap_or_else(|e| e.into_inner()).entry(player.to_string()).or_default() += 1;
+    }
+
+    /// ¿Tiene alguna conexión abierta?
+    pub fn linked(&self, player: &str) -> bool {
+        self.links.lock().unwrap_or_else(|e| e.into_inner()).get(player).is_some_and(|n| *n > 0)
+    }
+
+    /// Se cerró una conexión de `player`. `true` si era la última.
+    pub fn unlink(&self, player: &str) -> bool {
+        let mut links = self.links.lock().unwrap_or_else(|e| e.into_inner());
+        let n = links.entry(player.to_string()).or_default();
+        *n = n.saturating_sub(1);
+        if *n == 0 {
+            links.remove(player);
+            true
+        } else {
+            false
+        }
+    }
+
     pub async fn new(cfg: Config) -> anyhow::Result<Arc<Self>> {
         let http =
             reqwest::Client::builder().user_agent(concat!("Taki/", env!("CARGO_PKG_VERSION"))).timeout(Duration::from_secs(20)).build()?;
@@ -98,6 +124,7 @@ impl AppState {
             https_port: AtomicU16::new(0),
             last_host: Mutex::new(library.setting("last_host").ok().flatten()),
             persisted: Mutex::new(Default::default()),
+            links: Mutex::new(Default::default()),
             loading_ref: Mutex::new(None),
             imports: crate::import::Imports::load(library.clone()),
             reviews: Default::default(),

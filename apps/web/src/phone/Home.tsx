@@ -10,13 +10,11 @@ import { useNow, type Taki } from "../lib/useTaki";
 import { Icon } from "../ui/bits";
 import { fmtTime } from "../ui/common";
 import { REACTIONS, ReactionIcon } from "../ui/reactions";
-import { VoteCard } from "./Night";
+import { LyricsNudge, VoteCard } from "./Night";
+import { SongControls } from "./SongControls";
 import type { Send } from "./PhoneApp";
 
 const PLUS = "M12 5v14M5 12h14";
-const PLAY = "M7 4.5l12 7.5-12 7.5z";
-const SKIP = "M5 5l10 7-10 7zM19 5v14";
-const RESTART = "M4 4v6h6M4.5 15a8 8 0 1 0 2-8.5L4 10";
 const CROWN_D = "M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z";
 const CLOSE = "M6 6l12 12M18 6L6 18";
 
@@ -42,6 +40,7 @@ export function NowStage({ room, item, t, meId, isHost }: { room: RoomView; item
   const [cool, setCool] = useState(false);
   const [mine, setMine] = useState<Record<ReactionKind, number>>({ fire: 0, clap: 0, dale: 0, boo: 0 });
   const [last, setLast] = useState("");
+  const [fixLyrics, setFixLyrics] = useState(false);
   const now = useNow(500);
   useEffect(() => setMine({ fire: 0, clap: 0, dale: 0, boo: 0 }), [item.id]);
   const who = namesOf(room, item.singers);
@@ -68,6 +67,18 @@ export function NowStage({ room, item, t, meId, isHost }: { room: RoomView; item
   const pct = pos != null && dur > 0 ? Math.min(100, Math.max(0, pos / (dur * 10))) : null;
   return (
     <section className="stage col" data-testid="now-playing" aria-label="Ahora suena">
+      {isHost && playing && <SongControls room={room} paused={paused} send={send} onLyrics={() => setFixLyrics(true)} />}
+      {fixLyrics && (
+        <div className="sheet-bg" onClick={() => setFixLyrics(false)}>
+          <section className="sheet" role="dialog" aria-label="Ajustar la letra" onClick={(e) => e.stopPropagation()}>
+            <b style={{ fontSize: 20 }}>Ajustar la letra</b>
+            <LyricsNudge t={t} songId={item.song.id} />
+            <button className="btn" onClick={() => setFixLyrics(false)}>
+              Listo
+            </button>
+          </section>
+        </div>
+      )}
       <SongArt song={item.song} size={160} className="stage-art" />
       <div className="col stage-meta">
         <span className="eyebrow stage-who">
@@ -96,39 +107,6 @@ export function NowStage({ room, item, t, meId, isHost }: { room: RoomView; item
           aria-valuemax={100}
         >
           <i style={{ width: `${pct}%`, transition: "none" }} />
-        </div>
-      )}
-      {isHost && playing && (
-        <div className="row stage-ctl" role="group" aria-label="Controles del anfitrión">
-          <button
-            type="button"
-            className="ctl-pill"
-            aria-label="Volver a empezar"
-            onClick={() => confirm("¿Empezar la canción de nuevo?") && send({ type: "restart" })}
-          >
-            <Icon d={RESTART} size={18} />
-            Desde el inicio
-          </button>
-          <button
-            type="button"
-            className="ctl-main"
-            aria-label={paused ? "Seguir" : "Pausar"}
-            title={paused ? "Seguir" : "Pausar"}
-            onClick={() => send({ type: paused ? "resume" : "pause" })}
-          >
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path d={paused ? PLAY : "M7 5h4v14H7zM13 5h4v14h-4z"} />
-            </svg>
-          </button>
-          <button
-            type="button"
-            className="ctl-pill"
-            aria-label="Saltar"
-            onClick={() => confirm("¿Saltar esta canción?") && send({ type: "skip" })}
-          >
-            <Icon d={SKIP} size={18} />
-            Saltar
-          </button>
         </div>
       )}
       <div className="row stage-react" data-testid="react-bar">

@@ -302,7 +302,8 @@ async fn step(st: &Arc<AppState>) -> Step {
     // Lo de segundo plano gotea y deja una reserva del día para lo que pidas tú.
     if !item.mine {
         let since = QUEUE.lock().unwrap().last_bg.map_or(f64::MAX, |t| t.elapsed().as_secs_f64());
-        if let Some(p) = taki_core::ai::background_pace(&st.ai.rate().info, since) {
+        let per_hour = st.ai.settings().per_hour;
+        if let Some(p) = taki_core::ai::background_pace(&st.ai.rate().info, since, per_hour) {
             let secs = match p {
                 Pace::Drip(s) | Pace::Reserve(s) => s,
             };

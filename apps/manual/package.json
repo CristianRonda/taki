@@ -1,7 +1,7 @@
 {
   "name": "manual",
   "private": true,
-  "version": "0.2.1",
+  "version": "0.2.2",
   "type": "module",
   "description": "Manual de usuario de Taki (para quien arma la noche y para los invitados)",
   "scripts": {
