@@ -1,0 +1,65 @@
+name: Release
+
+# Al subir un tag vX.Y.Z compila la app de escritorio para Mac (universal: Apple
+# Silicon e Intel) y Windows, y la deja en el Release de GitHub de ese tag.
+# También se puede correr a mano desde la pestaña Actions con un tag que ya exista.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag a compilar (por ejemplo v0.2.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            args: --target universal-apple-darwin
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+          - os: windows-latest
+            args: ""
+            rust_targets: ""
+    runs-on: ${{ matrix.os }}
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      # tauri-action llama a `tauri build` directo: la web se compila antes.
+      - run: bun run build
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: apps/desktop
+          tauriScript: bunx tauri
+          args: ${{ matrix.args }}
+          tagName: ${{ env.TAG }}
+          releaseName: "Taki ${{ env.TAG }}"
+          releaseBody: |
+            Instaladores de Taki para Mac y Windows. Los cambios están en [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/${{ env.TAG }}/CHANGELOG.md).
+
+            - **Mac** (Apple Silicon e Intel): abre el `.dmg` y arrastra Taki a Aplicaciones. Como la app aún no está firmada, la primera vez ábrela con clic derecho → **Abrir**.
+            - **Windows**: corre el `*-setup.exe`. Si SmartScreen avisa, toca **Más información** → **Ejecutar de todas formas**.
+
+            Al abrirla, el Doctor instala lo que falte (yt-dlp, ffmpeg y, si quieres, la IA para quitar la voz).
+          releaseDraft: false
+          prerelease: false

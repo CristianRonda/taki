@@ -206,13 +206,18 @@ cd apps/desktop && bun run build
 
 | Sistema | Lo que sale | Dónde |
 | --- | --- | --- |
-| macOS | `Taki.app` y `Taki_0.2.0_*.dmg` | `target/release/bundle/macos/` y `bundle/dmg/` |
-| Windows | Instalador NSIS `Taki_0.2.0_x64-setup.exe` | `target/release/bundle/nsis/` |
+| macOS | `Taki.app` y `Taki_0.2.0_*.dmg` | `apps/desktop/src-tauri/target/release/bundle/macos/` y `…/dmg/` |
+| Windows | Instalador NSIS `Taki_0.2.0_x64-setup.exe` | `apps/desktop/src-tauri/target/release/bundle/nsis/` |
 
 - Identificador `app.taki.karaoke`, categoría Música. Los íconos se rehacen con
   `bun run icons` desde `apps/desktop/app-icon.png`.
 - No hay compilación cruzada: el `.dmg` se arma en una Mac y el `.exe` en Windows.
 - yt-dlp, ffmpeg y la IA no van dentro del instalador: el Doctor los baja la primera vez.
+- **Release automático**: al subir un tag `vX.Y.Z`, [`release.yml`](.github/workflows/release.yml)
+  compila la app para Mac (universal: Apple Silicon e Intel) y Windows y la sube al
+  Release de GitHub de ese tag. Las apps aún no están firmadas: la primera vez, en Mac
+  ábrela con clic derecho → **Abrir**; en Windows, **Más información** → **Ejecutar de
+  todas formas**.
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 
