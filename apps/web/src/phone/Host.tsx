@@ -133,7 +133,42 @@ const CAMS: { id: CameraPreset; label: string }[] = [
   { id: "free", label: "Libre" },
 ];
 
-/** La hoja del anfitrión (la corona de la barra): modo y puntaje, personas, Los Premios y la TV. Pausar y saltar van en el escenario; ordenar, en la cola. */
+// Íconos de la hoja (trazos de 24×24).
+const I = {
+  mode: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3",
+  score: "M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3l-5.5 2.9 1-6.2L3 9.6l6.2-.9z",
+  vote: "M7 10v11M15 5.9L14 10h5.8a2 2 0 0 1 2 2.3l-1.4 7a2 2 0 0 1-2 1.7H7V10l4-8a3 3 0 0 1 4 3.9z",
+  people:
+    "M16 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM22 20v-1a4 4 0 0 0-3-3.9M16 4.1a3.5 3.5 0 0 1 0 6.8",
+  trophy: "M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4",
+  moon: "M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z",
+  tv: "M3 5h18v12H3zM8 21h8M12 17v4",
+  cam: "M3 8h4l2-3h6l2 3h4v11H3zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z",
+  guide: "M11 5L6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14",
+  bug: "M9 7a3 3 0 0 1 6 0M6 10h12v4a6 6 0 0 1-12 0zM2 13h4M18 13h4M4 7l3 3M20 7l-3 3M4 20l3-3M20 20l-3-3",
+  chevron: "M9 6l6 6-6 6",
+};
+
+/** Un ícono en su cuadrito de color: distingue cada ajuste de un vistazo. */
+function Tile({ d, c }: { d: string; c: string }) {
+  return (
+    <span className="hm-tile" style={{ "--tc": c } as CSSProperties} aria-hidden="true">
+      <Icon d={d} size={18} width={2.1} />
+    </span>
+  );
+}
+
+/** El título de un grupo, con su ícono. */
+function GroupHead({ d, children }: { d: string; children: React.ReactNode }) {
+  return (
+    <h3 className="hm-ghead">
+      <Icon d={d} size={14} width={2.4} />
+      {children}
+    </h3>
+  );
+}
+
+/** La hoja del anfitrión (la corona de la barra): la noche, sus acciones, personas y la TV, en listas compactas con íconos. Pausar y saltar van en el escenario; ordenar, en la cola. */
 export function HostMenu({ t, room, meId, send, onSetup }: { t: Taki; room: RoomView; meId: string; send: Send; onSetup: () => void }) {
   const p = room.phase;
   const nowId = p.phase === "playing" || p.phase === "upNext" ? p.itemId : null;
@@ -145,51 +180,95 @@ export function HostMenu({ t, room, meId, send, onSetup }: { t: Taki; room: Room
   const setCam = (patch: Partial<typeof cam>) => send({ type: "setCamera", camera: { ...cam, ...patch } });
   const canAwards = room.history.some((h) => !h.skipped) && ["lobby", "results", "tribune"].includes(p.phase);
   const canEnd = room.teams ? room.teams.rounds.some((r) => r.scores.length > 0) : room.history.some((h) => !h.skipped);
+  const configure = (patch: Partial<RoomView["settings"]>) => send({ type: "configure", settings: { ...room.settings, ...patch } });
+  const awardsOpen = p.phase === "awards" || p.phase === "tribune";
 
   return (
     <div className="col host-menu" data-testid="host-menu">
-      <section className="card col hm-card" aria-label="La noche">
-        <div className="row hm-head">
-          <div className="col grow" style={{ gap: 0, minWidth: 0 }}>
-            <span className="hm-eyebrow">La noche</span>
-            <h2 className="ellipsis" style={{ margin: 0 }}>
-              {modeOf(room.settings.mode).name}
-            </h2>
-          </div>
-          <button type="button" className="btn btn-sm" onClick={onSetup} aria-label="Cambiar modo y categorías">
-            Cambiar
+      <section className="hm-group" aria-label="La noche">
+        <GroupHead d={I.mode}>La noche</GroupHead>
+        <div className="hm-list">
+          <button type="button" className="hm-row hm-tap" onClick={onSetup} aria-label="Cambiar modo y categorías">
+            <Tile d={I.mode} c="var(--brand)" />
+            <span className="col grow hm-text">
+              <b className="ellipsis">{modeOf(room.settings.mode).name}</b>
+              <span className="hm-faint">Cambiar modo y categorías</span>
+            </span>
+            <Icon d={I.chevron} size={18} color="var(--ink-muted)" />
           </button>
+          <div className="hm-row hm-stack">
+            <div className="row" style={{ gap: 12, alignItems: "center" }}>
+              <Tile d={I.score} c="var(--gold)" />
+              <b className="grow">Cómo se califica</b>
+            </div>
+            <ScoringPicker value={room.settings.scoring} onPick={(v) => configure({ scoring: v })} />
+          </div>
+          <label className="hm-row">
+            <Tile d={I.vote} c="var(--lime)" />
+            <span className="col grow hm-text">
+              <b>Votación del público</b>
+              <span className="hm-faint">{room.settings.voting ? "Estrellas, rondas y Los Premios" : "Apagada: solo cuenta la voz"}</span>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              className="sw"
+              checked={room.settings.voting}
+              onChange={(e) => configure({ voting: e.target.checked })}
+              data-testid="voting-switch"
+            />
+          </label>
         </div>
-        <div className="col" style={{ gap: 6 }}>
-          <span className="hm-label">Cómo se califica</span>
-          <ScoringPicker
-            value={room.settings.scoring}
-            onPick={(v) => send({ type: "configure", settings: { ...room.settings, scoring: v } })}
-          />
+        <div className="hm-actions">
+          {awardsOpen ? (
+            <button type="button" className="hm-action primary" onClick={() => send({ type: "closeAwards" })}>
+              <Icon d={I.trophy} size={20} />
+              Cerrar Los Premios
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="hm-action primary"
+              disabled={!canAwards}
+              onClick={() => send({ type: "startAwards" })}
+              data-testid="start-awards"
+            >
+              <Icon d={I.trophy} size={20} />
+              {room.settings.voting ? "Empezar Los Premios" : "Ver los resultados"}
+            </button>
+          )}
+          {canEnd && p.phase !== "tribune" && (
+            <button
+              type="button"
+              className="hm-action"
+              onClick={() => confirm("¿Terminar la noche? Se vacía la cola y salen los resultados.") && send({ type: "endNight" })}
+              data-testid="end-night"
+            >
+              <Icon d={I.moon} size={20} />
+              Terminar la noche
+            </button>
+          )}
         </div>
-        <VotingSwitch on={room.settings.voting} onToggle={(v) => send({ type: "configure", settings: { ...room.settings, voting: v } })} />
       </section>
 
-      <section className="card col hm-card" aria-label="Personas">
-        <div className="row hm-head">
-          <span className="hm-eyebrow grow">
-            Personas · {people.length}
-            {online < people.length && <span className="hm-faint"> ({online} en línea)</span>}
-          </span>
-        </div>
-        <ul className="hm-people">
+      <section className="hm-group" aria-label="Personas">
+        <GroupHead d={I.people}>
+          Personas · {people.length}
+          {online < people.length && <span className="hm-faint"> · {online} en línea</span>}
+        </GroupHead>
+        <ul className="hm-list hm-people">
           {people.map((pl) => {
             const me = pl.id === meId;
             return (
-              <li key={pl.id} className={`hm-person ${pl.connected ? "" : "off"}`} data-testid={`person-${pl.name}`}>
-                <Avatar name={pl.name} color={pl.color} character={pl.character} size={36} />
-                <div className="col grow" style={{ gap: 1, minWidth: 0 }}>
+              <li key={pl.id} className={`hm-row hm-person ${pl.connected ? "" : "off"}`} data-testid={`person-${pl.name}`}>
+                <Avatar name={pl.name} color={pl.color} character={pl.character} size={34} />
+                <span className="col grow hm-text">
                   <b className="ellipsis">{pl.name}</b>
                   <span className="hm-status">
                     <i aria-hidden="true" />
                     {me ? "Tú · anfitrión" : pl.connected ? "En línea" : "Desconectado"}
                   </span>
-                </div>
+                </span>
                 {!me && (
                   <>
                     <button
@@ -199,7 +278,7 @@ export function HostMenu({ t, room, meId, send, onSetup }: { t: Taki; room: Room
                       title="Hacer anfitrión"
                       onClick={() => confirm(`¿Pasarle el control a ${pl.name}?`) && send({ type: "transferHost", to: pl.id })}
                     >
-                      <Icon d={CROWN} size={18} color="var(--gold)" width={2.2} />
+                      <Icon d={CROWN} size={17} color="var(--gold)" width={2.2} />
                     </button>
                     <button
                       type="button"
@@ -209,7 +288,7 @@ export function HostMenu({ t, room, meId, send, onSetup }: { t: Taki; room: Room
                       onClick={() => confirm(`¿Sacar a ${pl.name} de la sala?`) && send({ type: "kickPlayer", player: pl.id })}
                       data-testid={`kick-${pl.name}`}
                     >
-                      <Icon d="M6 6l12 12M18 6L6 18" size={18} />
+                      <Icon d="M6 6l12 12M18 6L6 18" size={17} />
                     </button>
                   </>
                 )}
@@ -219,48 +298,28 @@ export function HostMenu({ t, room, meId, send, onSetup }: { t: Taki; room: Room
         </ul>
       </section>
 
-      <div className="col" style={{ gap: 8 }}>
-        {p.phase === "awards" || p.phase === "tribune" ? (
-          <button className="btn btn-primary" onClick={() => send({ type: "closeAwards" })}>
-            Cerrar Los Premios
-          </button>
-        ) : (
-          <button
-            className="btn btn-primary"
-            disabled={!canAwards}
-            onClick={() => send({ type: "startAwards" })}
-            data-testid="start-awards"
-          >
-            {room.settings.voting ? "Empezar Los Premios" : "Ver los resultados de la noche"}
-          </button>
-        )}
-        {canEnd && p.phase !== "tribune" && (
-          <button
-            className="btn btn-ghost"
-            onClick={() => confirm("¿Terminar la noche? Se vacía la cola y salen los resultados.") && send({ type: "endNight" })}
-            data-testid="end-night"
-          >
-            Terminar la noche
-          </button>
-        )}
-      </div>
-      <section className="card col" aria-label="La TV">
-        <h2 style={{ margin: 0 }}>La TV</h2>
+      <section className="hm-group" aria-label="La TV">
+        <GroupHead d={I.tv}>La TV</GroupHead>
         {p.phase === "playing" && now && <LyricsNudge t={t} songId={now.song.id} />}
-        <div className="col" style={{ gap: 6 }}>
-          <span className="muted" style={{ fontSize: 13 }}>
-            Vista en la TV
-          </span>
-          <div className="seg" role="radiogroup" aria-label="Vista en la TV">
-            <button type="button" aria-selected={room.stage === "classic"} onClick={() => send({ type: "setStage", view: "classic" })}>
-              Clásica
-            </button>
-            <button type="button" aria-selected={room.stage === "stage3d"} onClick={() => send({ type: "setStage", view: "stage3d" })}>
-              Escenario 3D
-            </button>
+        <div className="hm-list">
+          <div className="hm-row">
+            <Tile d={I.tv} c="var(--brand-2)" />
+            <b className="grow">Vista</b>
+            <div className="seg hm-seg" role="radiogroup" aria-label="Vista en la TV">
+              <button type="button" aria-selected={room.stage === "classic"} onClick={() => send({ type: "setStage", view: "classic" })}>
+                Clásica
+              </button>
+              <button type="button" aria-selected={room.stage === "stage3d"} onClick={() => send({ type: "setStage", view: "stage3d" })}>
+                3D
+              </button>
+            </div>
           </div>
           {room.stage === "stage3d" && (
-            <>
+            <div className="hm-row hm-stack">
+              <div className="row" style={{ gap: 12, alignItems: "center" }}>
+                <Tile d={I.cam} c="var(--brand-3)" />
+                <b className="grow">Cámara</b>
+              </div>
               <div className="row" style={{ flexWrap: "wrap", gap: 6 }} role="radiogroup" aria-label="Cámara">
                 {CAMS.map((c) => (
                   <button
@@ -275,28 +334,35 @@ export function HostMenu({ t, room, meId, send, onSetup }: { t: Taki; room: Room
                 ))}
               </div>
               {cam.preset === "free" && <CameraPad yaw={cam.yaw} pitch={cam.pitch} zoom={cam.zoom} onChange={setCam} />}
-            </>
+            </div>
           )}
-          <span className="muted" style={{ fontSize: 13 }}>
-            Voz guía (la original, bajito)
-          </span>
-          <div className="seg three" role="radiogroup" aria-label="Voz guía">
-            {(
-              [
-                ["off", "Sin voz"],
-                ["low", "Baja"],
-                ["high", "Alta"],
-              ] as const
-            ).map(([id, l]) => (
-              <button key={id} type="button" aria-selected={room.guide === id} onClick={() => send({ type: "setGuide", level: id })}>
-                {l}
-              </button>
-            ))}
+          <div className="hm-row">
+            <Tile d={I.guide} c="var(--coral)" />
+            <span className="col grow hm-text">
+              <b>Voz guía</b>
+              <span className="hm-faint">La original, bajito</span>
+            </span>
+            <div className="seg three hm-seg" role="radiogroup" aria-label="Voz guía">
+              {(
+                [
+                  ["off", "No"],
+                  ["low", "Baja"],
+                  ["high", "Alta"],
+                ] as const
+              ).map(([id, l]) => (
+                <button key={id} type="button" aria-selected={room.guide === id} onClick={() => send({ type: "setGuide", level: id })}>
+                  {l}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </section>
-      <a className="btn btn-ghost" href="/debug">
-        Debug y logs
+
+      <a className="hm-list hm-row hm-tap" href="/debug">
+        <Tile d={I.bug} c="var(--ink-muted)" />
+        <b className="grow">Debug y logs</b>
+        <Icon d={I.chevron} size={18} color="var(--ink-muted)" />
       </a>
     </div>
   );

@@ -16,6 +16,9 @@ Todos los cambios importantes de Taki. El formato sigue
 
 ### Arreglos
 
+- **Hoja del anfitrión** más compacta: grupos con su ícono (La noche, Personas,
+  La TV), cada ajuste en una fila con su color, la vista y la voz guía en la misma
+  fila, y «Los Premios» y «Terminar la noche» lado a lado.
 - **Fondos al cantar**: el Neón Taki (el de las canciones sin género) y el de cumbia
   y tropical estaban quietos; ahora se mueven como los demás. Al terminar la noche,
   la tribuna muestra las carátulas de lo que se cantó subiendo por detrás.
