@@ -1,0 +1,202 @@
+/* Esperas del celular: solo transform y opacidad. */
+.wb-next {
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  overflow: hidden;
+}
+.wb-vinyl {
+  position: relative;
+  width: 132px;
+  height: 132px;
+  margin: 6px 0 8px;
+}
+.wb-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--me, var(--brand-2));
+  animation: wb-ring 2s ease-out infinite;
+}
+.wb-ring.late {
+  animation-delay: 1s;
+}
+.wb-disc {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle, var(--surface-0) 0 2px, var(--atmo-deep) 2px 5px);
+  box-shadow: 0 16px 32px var(--shade);
+  animation: wb-spin 4s linear infinite;
+}
+.wb-disc i {
+  position: absolute;
+  left: 45px;
+  top: 45px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 35% 30%,
+    color-mix(in srgb, var(--me, var(--brand-2)) 60%, var(--ink)),
+    var(--me, var(--brand-2)) 50%,
+    var(--brand-3)
+  );
+}
+.wb-disc i::after {
+  content: "";
+  position: absolute;
+  left: 18px;
+  top: 5px;
+  width: 6px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--shade);
+}
+.wb-title {
+  font-size: 26px;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.wb-prep {
+  width: 100%;
+  gap: 6px;
+  margin-top: 4px;
+  text-align: left;
+}
+@keyframes wb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes wb-ring {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+.wb-votes {
+  position: relative;
+  width: 100%;
+  gap: 10px;
+  overflow: hidden;
+  padding-top: 8px;
+}
+.wb-beam {
+  position: absolute;
+  left: 50%;
+  top: -60px;
+  width: 240px;
+  height: 260px;
+  margin-left: -120px;
+  transform-origin: 50% 0;
+  clip-path: polygon(45% 0, 55% 0, 100% 100%, 0 100%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 28%, transparent), transparent 70%);
+  animation: wb-sweep 5s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 0;
+}
+.wb-votes > :not(.wb-beam) {
+  position: relative;
+  z-index: 1;
+}
+@keyframes wb-sweep {
+  0%,
+  100% {
+    transform: rotate(-24deg);
+  }
+  50% {
+    transform: rotate(24deg);
+  }
+}
+.wb-stars {
+  position: relative;
+  justify-content: center;
+  gap: 14px;
+  margin: 10px 0 6px;
+}
+.wb-stars svg {
+  animation: wb-tw 1.6s ease-in-out infinite;
+}
+@keyframes wb-tw {
+  0%,
+  100% {
+    transform: scale(0.6) rotate(0deg);
+    opacity: 0.4;
+  }
+  50% {
+    transform: scale(1) rotate(20deg);
+    opacity: 1;
+  }
+}
+.wb-vote-bars {
+  gap: 6px;
+}
+.wb-vote-bars span {
+  flex: 1;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--line);
+  transition: background 0.3s;
+}
+.wb-vote-bars span.on {
+  background: var(--gold);
+}
+
+.wb-qs {
+  position: relative;
+  width: 100%;
+  height: 180px;
+  overflow: hidden;
+}
+.wb-qs span {
+  position: absolute;
+  top: 40px;
+  font-weight: 700;
+  line-height: 1;
+  opacity: 0;
+  animation: wb-rise 6s linear infinite;
+}
+@keyframes wb-rise {
+  0% {
+    transform: translateY(140px) rotate(-10deg);
+    opacity: 0;
+  }
+  20%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-140px) rotate(10deg);
+    opacity: 0;
+  }
+}
+
+/* Equipos: tu equipo respira mientras se arman. */
+.ptm-pick.wb-breathe {
+  animation: wb-breathe 3s ease-in-out infinite;
+}
+@keyframes wb-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.025);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [class*="wb-"],
+  [class*="wb-"] * {
+    animation: none !important;
+  }
+  .wb-qs span {
+    opacity: 0.7;
+  }
+}

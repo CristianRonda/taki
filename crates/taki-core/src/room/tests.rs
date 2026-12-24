@@ -540,3 +540,49 @@ fn each_singer_picks_a_voice_of_the_song() {
     assert_eq!(it.roles, vec![1, 0, 2]);
     assert_eq!(r.set_role("nadie", &id, 0).unwrap_err(), CoreError::NotAllowed);
 }
+
+#[test]
+fn up_to_twelve_people_with_their_own_colors() {
+    let mut r = Room::new("LUNA");
+    for (i, c) in crate::PALETTE.iter().enumerate() {
+        r.join(&format!("P{i}"), c, Character::Oso, 0).unwrap();
+    }
+    assert_eq!(r.players().len(), crate::MAX_PLAYERS);
+    assert_eq!(r.join("Otra", "#7FFFD4", Character::Oso, 0).unwrap_err(), CoreError::RoomFull);
+    // Un color propio (fuera de la paleta) también sirve, si se ve en lo oscuro.
+    let mut r = Room::new("SOL");
+    assert!(r.join("Vale", "#7fffd4", Character::Oso, 0).is_ok());
+    assert_eq!(r.join("Leo", "#7FFFD4", Character::Oso, 0).unwrap_err(), CoreError::ColorTaken);
+    assert_eq!(r.join("Leo", "#1A1A40", Character::Oso, 0).unwrap_err(), CoreError::BadColor);
+    assert_eq!(r.join("Leo", "rojo", Character::Oso, 0).unwrap_err(), CoreError::BadColor);
+}
+
+#[test]
+fn change_color_and_character_in_the_room() {
+    let (mut r, ana, diego, _) = room();
+    let p = r.set_look(&ana, "#5c8cff", Character::Zorro).unwrap();
+    assert_eq!((p.color.as_str(), p.character), ("#5C8CFF", Character::Zorro));
+    // El color de Diego está tomado; uno oscuro no vale.
+    assert_eq!(r.set_look(&ana, "#3FD8FF", Character::Oso).unwrap_err(), CoreError::ColorTaken);
+    assert_eq!(r.set_look(&ana, "#000000", Character::Oso).unwrap_err(), CoreError::BadColor);
+    // Mantener el mismo color mientras cambio de personaje.
+    assert!(r.set_look(&diego, "#3FD8FF", Character::Alpaca).is_ok());
+    assert_eq!(r.set_look("nadie", "#FFE45C", Character::Oso).unwrap_err(), CoreError::NotJoined);
+}
+
+#[test]
+fn kick_frees_the_place_and_drops_pending_songs() {
+    let (mut r, ana, diego, majo) = room();
+    r.add_item(Actor::Player(&majo), song("m1"), ItemStatus::Ready, None).unwrap();
+    r.add_item(Actor::Player(&diego), song("d1"), ItemStatus::Ready, None).unwrap();
+    let tok = r.tokens.iter().find(|(_, id)| **id == majo).map(|(t, _)| t.clone()).unwrap();
+    r.kick(&majo).unwrap();
+    // Majo no dejó rastro: su lugar se libera, su canción sale y su token ya no sirve.
+    assert!(r.player(&majo).is_none());
+    assert!(r.queue.iter().all(|i| i.song.id != "m1"));
+    assert!(r.rejoin(&tok).is_none());
+    // Sacar a la anfitriona deja la noche sin anfitrión.
+    r.kick(&ana).unwrap();
+    assert!(r.host_id.is_none());
+    assert_eq!(r.kick("nadie").unwrap_err(), CoreError::NotJoined);
+}

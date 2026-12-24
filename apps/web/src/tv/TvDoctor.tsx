@@ -1,6 +1,6 @@
 import type { Check, DoctorReport, FixOutcome } from "@taki/protocol";
 import { useEffect, useState } from "react";
-import { getJson, postJson } from "../lib/api";
+import { errorText, getJson, postJson } from "../lib/api";
 import { log } from "../lib/logger";
 import { Logo } from "../ui/common";
 
@@ -36,7 +36,7 @@ export function TvDoctor({ onOpen }: { onOpen: () => void }) {
       setOut(r.outcome);
       setReport(r.report);
     } catch (e) {
-      setErr(`El arreglo falló: ${String(e)}`);
+      setErr(`El arreglo falló: ${errorText(e)}`);
     } finally {
       setBusy(null);
     }
@@ -52,7 +52,7 @@ export function TvDoctor({ onOpen }: { onOpen: () => void }) {
         setReport(r.report);
         if (!r.report.ready) return;
       } catch (e) {
-        setErr(`El arreglo falló: ${String(e)}`);
+        setErr(`El arreglo falló: ${errorText(e)}`);
         return;
       } finally {
         setBusy(null);

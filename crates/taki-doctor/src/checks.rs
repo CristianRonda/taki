@@ -168,6 +168,10 @@ pub async fn port(ctx: &DoctorCtx) -> Check {
     }
     match std::net::TcpListener::bind(("0.0.0.0", ctx.port)) {
         Ok(_) => Check::new("port", title, Status::Ok, format!("El puerto {} está libre", ctx.port)),
+        // Ocupado… ¿por el mismo Taki? Entonces está bien: ya está abierto.
+        Err(_) if taki_answers(&ctx.http, ctx.port).await => {
+            Check::new("port", title, Status::Ok, format!("Taki ya está abierto en el puerto {}", ctx.port))
+        }
         Err(e) => Check::new(
             "port",
             title,
@@ -175,6 +179,17 @@ pub async fn port(ctx: &DoctorCtx) -> Check {
             format!("El puerto {} está ocupado ({e}). ¿Taki ya está abierto? Cierra la otra ventana o usa TAKI_PORT.", ctx.port),
         )
         .blocking(),
+    }
+}
+
+/// ¿Quien escucha en ese puerto es Taki? (su `/api/health` dice la versión).
+async fn taki_answers(http: &reqwest::Client, port: u16) -> bool {
+    let url = format!("http://127.0.0.1:{port}/api/health");
+    match http.get(url).timeout(Duration::from_secs(2)).send().await {
+        Ok(r) if r.status().is_success() => {
+            r.json::<serde_json::Value>().await.map(|v| v.get("version").is_some() && v.get("ok").is_some()).unwrap_or(false)
+        }
+        _ => false,
     }
 }
 
@@ -200,6 +215,14 @@ pub fn ai_lyrics(ctx: &DoctorCtx) -> Check {
     }
     if taki_media::transcribe::groq_key().is_some() {
         return Check::new("ai-lyrics", title, Status::Ok, "Groq configurado: si LRCLIB no tiene la letra, la saca la IA en segundos.");
+    }
+    if taki_media::transcribe::keyring_waiting() {
+        return Check::new(
+            "ai-lyrics",
+            title,
+            Status::Warn,
+            "No pude leer la key de Groq del llavero: si la compu muestra un aviso de Taki, toca «Permitir siempre» y vuelve a revisar.",
+        );
     }
     if taki_media::transcribe::LocalWhisper::find(&ctx.paths.bin()).is_some() {
         return Check::new("ai-lyrics", title, Status::Ok, "whisper.cpp en esta compu (tarda un par de minutos por canción).");

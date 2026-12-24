@@ -8,7 +8,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
-    "e2e": "playwright test --trace off"
+    "e2e": "playwright test --trace off",
+    "manual:capturas": "playwright test -c playwright.manual.config.ts"
   },
   "dependencies": {
     "@fontsource/inter": "^5.1.0",
@@ -25,6 +26,7 @@
     "@types/react-dom": "^19.0.0",
     "@types/three": "0.170.0",
     "@vitejs/plugin-react": "^5.0.0",
+    "sharp": "0.34.5",
     "typescript": "^5.7.0",
     "vite": "^7.0.0"
   }

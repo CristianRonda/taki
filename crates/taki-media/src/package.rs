@@ -7,12 +7,17 @@
 //! - `songs/<id>/<archivo>`: los archivos de cada canción. El audio va sin
 //!   volver a comprimir (ya es AAC; comprimirlo otra vez no achica nada).
 //!
+//! Cada canción lleva también su trivia (preguntas, datos curiosos, lo que
+//! escribió la IA) y la revisión de su letra; al importar se mezclan sin
+//! duplicar (ver [`crate::package_extras`]).
+//!
 //! Al importar no se crean duplicados: si la canción ya está (mismo video) se
 //! deja la tuya, salvo que la del paquete tenga la letra corregida (a mano o
 //! sacada del audio) y la tuya no; si ya tienes otra versión de la misma
 //! canción (mismo artista y título), no se agrega.
 
 use crate::library::{Library, StoredSong};
+use crate::package_extras::{ExtrasCount, SongExtras};
 use crate::{melody, separate};
 use serde::{Deserialize, Serialize};
 use std::fs::File;
@@ -49,6 +54,9 @@ struct PackedSong {
     parts: Vec<i8>,
     labels: Vec<String>,
     files: PackedFiles,
+    /// Trivia y revisión de la letra (los paquetes viejos no la traen).
+    #[serde(default)]
+    extras: SongExtras,
 }
 
 /// Nombres de los archivos dentro de `songs/<id>/`.
@@ -79,6 +87,8 @@ pub struct ImportResult {
     /// added · exists · lyricsUpdated · duplicate · failed
     pub state: &'static str,
     pub detail: Option<String>,
+    /// Lo que se sumó de trivia y revisión (sin contar lo repetido).
+    pub extras: ExtrasCount,
 }
 
 fn name_of(p: &Path) -> Option<String> {
@@ -175,6 +185,7 @@ pub fn export(lib: &Library, songs_dir: &Path, ids: &[String], out: &Path, progr
             lyrics_offset_ms: lib.lyrics_offset(id)?,
             parts: lib.parts(id)?,
             labels: lib.labels(id)?,
+            extras: lib.song_extras(id)?,
             song: s.song,
             files,
         });
@@ -237,24 +248,62 @@ pub fn import(lib: &Library, songs_dir: &Path, file: &Path, progress: Progress) 
         if !progress(k, total) {
             return Err(Cancelled.into());
         }
-        let r = |state, detail: Option<String>| ImportResult {
+        let r = |state, detail: Option<String>, extras| ImportResult {
             id: p.song.id.clone(),
             title: p.song.title.clone(),
             artist: p.song.artist.clone(),
             state,
             detail,
+            extras,
         };
         let res = import_one(lib, songs_dir, &mut zip, &p);
         out.push(match res {
-            Ok((state, detail)) => r(state, detail),
+            Ok((state, detail)) => {
+                // La trivia entra si la canción quedó (nueva o la que ya tenías).
+                let extras = match state {
+                    "added" | "lyricsUpdated" | "exists" => match lib.merge_song_extras(&p.song.id, &p.extras, state != "exists") {
+                        Ok(n) => n,
+                        Err(e) => {
+                            tracing::warn!(id = %p.song.id, error = %format!("{e:#}"), "importar: no se pudo sumar la trivia");
+                            ExtrasCount::default()
+                        }
+                    },
+                    _ => ExtrasCount::default(),
+                };
+                let detail = match (state, detail) {
+                    ("exists", None) if extras != ExtrasCount::default() => Some(extras_note(&extras)),
+                    (_, d) => d,
+                };
+                r(state, detail, extras)
+            }
             Err(e) => {
                 tracing::warn!(id = %p.song.id, error = %format!("{e:#}"), "importar: no se pudo agregar la canción");
-                r("failed", Some("El paquete trae esta canción incompleta".into()))
+                r("failed", Some("El paquete trae esta canción incompleta".into()), ExtrasCount::default())
             }
         });
     }
     progress(total, total);
     Ok(out)
+}
+
+/// «Ya la tenías: se sumaron 3 preguntas y 2 datos curiosos».
+fn extras_note(n: &ExtrasCount) -> String {
+    let mut parts = vec![];
+    if n.questions > 0 {
+        parts.push(format!("{} {}", n.questions, if n.questions == 1 { "pregunta" } else { "preguntas" }));
+    }
+    if n.facts > 0 {
+        parts.push(format!("{} {}", n.facts, if n.facts == 1 { "dato curioso" } else { "datos curiosos" }));
+    }
+    if n.ai > 0 || n.reviews > 0 {
+        parts.push("lo que ya había hecho la IA".into());
+    }
+    let list = match parts.len() {
+        0 => String::new(),
+        1 => parts[0].clone(),
+        _ => format!("{} y {}", parts[..parts.len() - 1].join(", "), parts[parts.len() - 1]),
+    };
+    format!("Ya la tenías: se sumaron {list}")
 }
 
 fn fixed_by_hand(by: Option<&str>) -> bool {
@@ -340,6 +389,7 @@ fn import_one(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rusqlite::params;
 
     fn song(id: &str, title: &str) -> Song {
         // Lo que no se dice queda con su valor por defecto (como al leer un paquete viejo).
@@ -423,6 +473,103 @@ mod tests {
         let r = import(&lib3, &songs3, &pkg, &mut |_, _| true).unwrap();
         assert_eq!(r[0].state, "duplicate", "{r:?}");
         assert!(lib3.song("jO5CV3IKAMk").unwrap().is_none());
+    }
+
+    /// Trivia de una canción: una pregunta de plantilla, una editada, un dato
+    /// curioso con su pregunta editada, un texto de la IA y la revisión de letra.
+    fn seed_trivia(lib: &Library, id: &str, fact: &str) -> i64 {
+        let c = lib.c();
+        let now = "2026-12-01T10:00:00-05:00";
+        c.execute(
+            "INSERT INTO trivia_questions (id,song_id,kind,body_json,created_at,asked,teams_total) VALUES (?1,?2,'intro','{\"id\":\"x\"}',?3,9,9)",
+            params![format!("intro:{id}"), id, now],
+        )
+        .unwrap();
+        c.execute(
+            "INSERT INTO trivia_questions (id,song_id,kind,body_json,edited,created_at) VALUES (?1,?2,'emoji','{\"txt\":\"🌙💔\"}',1,?3)",
+            params![format!("emoji:{id}"), id, now],
+        )
+        .unwrap();
+        c.execute(
+            "INSERT INTO trivia_facts (song_id,text,quote_pre,quote_hit,quote_post,page,url,status,created_at)
+             VALUES (?1,?2,'','','','Bronco','https://es.wikipedia.org/wiki/Bronco','ok',?3)",
+            params![id, fact, now],
+        )
+        .unwrap();
+        let n = c.last_insert_rowid();
+        c.execute(
+            "INSERT INTO trivia_questions (id,song_id,kind,body_json,edited,created_at) VALUES (?1,?2,'fact',?3,1,?4)",
+            params![format!("fact:{n}"), id, format!("{{\"id\":\"fact:{n}\",\"q\":\"¿Cuántos?\"}}"), now],
+        )
+        .unwrap();
+        c.execute("INSERT INTO trivia_ai (song_id,kind,text,at) VALUES (?1,'emoji','🌙💔',?2)", params![id, now]).unwrap();
+        c.execute("INSERT INTO lyrics_reviews (id,fp,verdict,matched,by,at) VALUES (?1,'fp1','ok',0.9,'user',?2)", params![id, now])
+            .unwrap();
+        n
+    }
+
+    fn count(lib: &Library, sql: &str) -> i64 {
+        lib.c().query_row(sql, [], |r| r.get(0)).unwrap()
+    }
+
+    #[test]
+    fn brings_the_trivia_without_duplicating() {
+        let a = tempfile::tempdir().unwrap();
+        let (lib, songs) = library_with(a.path(), "jO5CV3IKAMk", "Nunca Voy a Olvidarte", "audio");
+        seed_trivia(&lib, "jO5CV3IKAMk", "Bronco ganó tres Grammy Latinos.");
+        let pkg = a.path().join("t.taki");
+        export(&lib, &songs, &["jO5CV3IKAMk".into()], &pkg, &mut |_, _| true).unwrap();
+
+        // A una compu nueva: llega todo, sin las estadísticas de juego.
+        let b = tempfile::tempdir().unwrap();
+        let lib2 = Library::open(&b.path().join("taki.db")).unwrap();
+        let songs2 = b.path().join("songs");
+        // Esa compu ya tenía otros datos, así que los números cambian.
+        lib2.c()
+            .execute(
+                "INSERT INTO trivia_facts (song_id,text,quote_pre,quote_hit,quote_post,page,url,created_at) VALUES ('otra','x','','','','','','')",
+                [],
+            )
+            .unwrap();
+        let r = import(&lib2, &songs2, &pkg, &mut |_, _| true).unwrap();
+        assert_eq!(r[0].state, "added");
+        assert_eq!(r[0].extras, ExtrasCount { questions: 3, facts: 1, ai: 1, reviews: 1 }, "{r:?}");
+        assert_eq!(count(&lib2, "SELECT asked + teams_total FROM trivia_questions WHERE kind='intro'"), 0);
+        assert_eq!(count(&lib2, "SELECT edited FROM trivia_questions WHERE id='emoji:jO5CV3IKAMk'"), 1);
+        // La pregunta del dato apunta al número del dato en esta compu (y su id adentro también).
+        let fact: i64 = count(&lib2, "SELECT id FROM trivia_facts WHERE song_id='jO5CV3IKAMk'");
+        let body: String = lib2.c().query_row("SELECT body_json FROM trivia_questions WHERE kind='fact'", [], |r| r.get(0)).unwrap();
+        assert!(body.contains(&format!("\"fact:{fact}\"")), "{body}");
+        assert_eq!(count(&lib2, &format!("SELECT count(*) FROM trivia_questions WHERE id='fact:{fact}'")), 1);
+
+        // Importar otra vez: nada se repite.
+        let r = import(&lib2, &songs2, &pkg, &mut |_, _| true).unwrap();
+        assert_eq!((r[0].state, r[0].extras), ("exists", ExtrasCount::default()));
+        assert_eq!(count(&lib2, "SELECT count(*) FROM trivia_questions"), 3);
+        assert_eq!(count(&lib2, "SELECT count(*) FROM trivia_facts WHERE song_id='jO5CV3IKAMk'"), 1);
+
+        // Una compu que ya tenía la canción y el mismo dato (con otras tildes y
+        // mayúsculas): no se duplica el dato; lo editado a mano gana.
+        let c = tempfile::tempdir().unwrap();
+        let (lib3, songs3) = library_with(c.path(), "jO5CV3IKAMk", "Nunca Voy a Olvidarte", "audio");
+        lib3.c()
+            .execute(
+                "INSERT INTO trivia_facts (song_id,text,quote_pre,quote_hit,quote_post,page,url,status,created_at)
+                 VALUES ('jO5CV3IKAMk','bronco gano tres grammy latinos','','','','','','ok','')",
+                [],
+            )
+            .unwrap();
+        lib3.c()
+            .execute(
+                "INSERT INTO trivia_questions (id,song_id,kind,body_json,created_at) VALUES ('emoji:jO5CV3IKAMk','jO5CV3IKAMk','emoji','{}','')",
+                [],
+            )
+            .unwrap();
+        let r = import(&lib3, &songs3, &pkg, &mut |_, _| true).unwrap();
+        assert_eq!(r[0].state, "exists");
+        assert_eq!(count(&lib3, "SELECT count(*) FROM trivia_facts"), 1);
+        assert_eq!(count(&lib3, "SELECT edited FROM trivia_questions WHERE id='emoji:jO5CV3IKAMk'"), 1);
+        assert!(r[0].detail.as_deref().unwrap().starts_with("Ya la tenías: se sumaron"), "{r:?}");
     }
 
     #[test]

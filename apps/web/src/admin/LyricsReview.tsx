@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { LyricLine } from "@taki/protocol";
 import { getJson } from "../lib/api";
 import { Icon } from "../ui/bits";
+import { CLOCK, WAVE, PENCIL, LIST, MORE } from "./icons";
 import { openLyricsEditor } from "./editorHost";
 import { PickLyricsDialog } from "./LyricsTools";
 import { log } from "../lib/logger";
@@ -227,11 +228,6 @@ export function ReviewStatus({ onProgress }: { onProgress: () => void }) {
 }
 
 /** Una canción de la lista, con lo que encontró y cómo arreglarla. */
-const CLOCK = "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0";
-const WAVE = "M3 12h2M7 8v8M11 4v16M15 8v8M19 11v2";
-const PENCIL = "M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4";
-const LIST = "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01";
-const MORE = "M5 12h.01M12 12h.01M19 12h.01";
 const CHECK = "M5 12.5l4.5 4.5L19 7";
 const PLAY = "M8 5.5v13l10.5-6.5z";
 const STOP = "M7.5 7.5h9v9h-9z";

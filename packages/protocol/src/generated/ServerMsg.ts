@@ -27,4 +27,4 @@ position: number | null,
 /**
  * La que ya está lista en la biblioteca.
  */
-library: LibraryMatch | null, } | { "type": "myVotes", title: string, votes: Array<RevealedVote>, } | { "type": "voice", player: string, live: VoiceLive, } | { "type": "hostRequest", from: string, to: string, } | { "type": "hostDeclined", to: string, hostName: string, } | { "type": "restarted", itemId: string, } | { "type": "lyricsShifted", songId: string, offsetMs: number, } | { "type": "toast", level: string, message: string, } | { "type": "error", code: string, message: string, } | { "type": "pong" };
+library: LibraryMatch | null, } | { "type": "myVotes", title: string, votes: Array<RevealedVote>, } | { "type": "voice", player: string, live: VoiceLive, } | { "type": "hostRequest", from: string, to: string, } | { "type": "kicked" } | { "type": "hostDeclined", to: string, hostName: string, } | { "type": "restarted", itemId: string, } | { "type": "lyricsShifted", songId: string, offsetMs: number, } | { "type": "toast", level: string, message: string, } | { "type": "error", code: string, message: string, } | { "type": "pong" };

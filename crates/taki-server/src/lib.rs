@@ -12,14 +12,19 @@
 
 mod activity;
 mod admin;
+mod ai;
+mod ai_queue;
 mod api;
 mod census;
+mod guard;
 mod import;
 mod jobs;
+mod people;
 mod review;
 mod state;
 mod tls;
 mod trivia;
+mod wait;
 mod ws;
 mod youtube;
 
@@ -124,6 +129,7 @@ pub async fn start(cfg: Config) -> anyhow::Result<Running> {
     state.set_port(addr.port());
     let app = api::router(state.clone());
     state.spawn_ticker();
+    crate::ai_queue::spawn(&state);
     if cfg.port != 0 {
         start_https(&state, app.clone()).await;
     }

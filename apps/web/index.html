@@ -3,11 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#0B0A14" />
+    <!-- Igual al token bar-top: Chrome en Android pinta así la barra de estado. -->
+    <meta name="theme-color" content="#3A1A36" />
     <link rel="icon" href="/favicon.svg" />
     <title>Taki</title>
   </head>
   <body>
+    <!-- Bordes fijos con color sólido: Safari toma de aquí el tinte de sus barras. -->
+    <div class="bar-edge top" aria-hidden="true"></div>
+    <div class="bar-edge bottom" aria-hidden="true"></div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

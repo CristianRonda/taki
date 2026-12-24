@@ -46,6 +46,9 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/export/estimate", get(export_estimate))
         .route("/package", post(import_package).layer(axum::extract::DefaultBodyLimit::disable()))
         .route("/groups", get(groups))
+        .route("/people", get(crate::people::list))
+        .route("/people/{key}", axum::routing::delete(crate::people::forget))
+        .route("/room/players/{id}/kick", post(crate::people::kick))
         .route("/genres", get(genres).post(create_genre))
         .route("/genres/apply", post(apply_genres))
         .route("/genres/{id}", axum::routing::put(edit_genre).delete(delete_genre))
@@ -53,6 +56,24 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/trivia/questions/{id}", axum::routing::patch(crate::trivia::bank_edit))
         .route("/trivia/generate", post(crate::trivia::bank_generate))
         .route("/trivia/settings", get(crate::trivia::settings_get).put(crate::trivia::settings_put))
+        .route("/trivia/facts", get(crate::ai::facts))
+        .route("/trivia/facts/{id}", axum::routing::patch(crate::ai::fact_edit))
+        .route("/ai", get(crate::ai::status))
+        .route("/ai/settings", axum::routing::put(crate::ai::settings_put))
+        .route("/ai/models", get(crate::ai::models))
+        .route("/ai/models/refresh", post(crate::ai::models_refresh))
+        .route("/ai/test", post(crate::ai::test_model))
+        .route("/ai/key/test", post(crate::ai::key_test))
+        .route("/ai/generate", post(crate::ai::generate))
+        .route("/ai/requests", get(crate::ai::requests))
+        .route("/ai/requests/{id}", get(crate::ai::request))
+        .route("/ai/requests/{id}/retry", post(crate::ai::retry))
+        .route("/ai/queue", get(crate::ai_queue::status).post(crate::ai_queue::add))
+        .route("/ai/queue/drop", post(crate::ai_queue::drop_item))
+        .route("/ai/queue/pause", post(crate::ai_queue::pause))
+        .route("/ai/queue/resume", post(crate::ai_queue::resume))
+        .route("/trivia/song/{id}", get(crate::trivia::song_trivia))
+        .route("/trivia/artist", get(crate::trivia::artist_trivia))
         .layer(middleware::from_fn(local_only))
 }
 
@@ -126,21 +147,57 @@ fn queued(st: &AppState) -> Vec<String> {
     st.room().queue().iter().map(|i| i.song.id.clone()).collect()
 }
 
-async fn list(State(st): St, Query(q): Query<BrowseQuery>) -> Response {
+/// Filtro de la columna «Trivia»: `none` (sin nada), `nofacts` o `review`.
+#[derive(serde::Deserialize)]
+struct TriviaQ {
+    #[serde(default)]
+    trivia: String,
+}
+
+async fn list(State(st): St, Query(q): Query<BrowseQuery>, Query(t): Query<TriviaQ>) -> Response {
     let rows = match rows_with_issues(&st) {
         Ok(r) => r,
         Err(e) => return fail(e, "No se pudo leer la biblioteca"),
     };
+    let tri = st.library.trivia_per_song().unwrap_or_else(|e| {
+        tracing::error!(error = %format!("{e:#}"), "no pude leer qué trivia tiene cada canción");
+        Default::default()
+    });
+    let none_of = |id: &str| tri.get(id).is_none_or(|x| x.questions == 0 && x.facts == 0 && !x.emoji && !x.retold);
+    let facts_of = |id: &str| tri.get(id).map(|x| (x.facts, x.pending)).unwrap_or((0, 0));
     let all = rows.len();
     let serious = rows.iter().filter(|(_, i)| i.iter().any(browse::serious)).count();
     let lyrics = rows.iter().filter(|(_, i)| i.iter().any(browse::is_lyrics)).count();
     let data = rows.iter().filter(|(_, i)| i.iter().any(|x| !browse::is_lyrics(x))).count();
+    let t_none = rows.iter().filter(|(r, _)| none_of(&r.song.id)).count();
+    let t_nofacts = rows.iter().filter(|(r, _)| facts_of(&r.song.id).0 == 0).count();
+    let t_review = rows.iter().filter(|(r, _)| facts_of(&r.song.id).1 > 0).count();
+    let rows: Vec<_> = rows
+        .into_iter()
+        .filter(|(r, _)| match t.trivia.as_str() {
+            "none" => none_of(&r.song.id),
+            "nofacts" => facts_of(&r.song.id).0 == 0,
+            "review" => facts_of(&r.song.id).1 > 0,
+            _ => true,
+        })
+        .collect();
     let (page, info) = browse::browse(rows, &q);
     let qd = queued(&st);
+    let songs: Vec<Value> = page
+        .iter()
+        .map(|(r, _)| {
+            let mut v = row_json(r, &qd);
+            if let Value::Object(o) = &mut v {
+                o.insert("trivia".into(), json!(tri.get(&r.song.id).cloned().unwrap_or_default()));
+            }
+            v
+        })
+        .collect();
     Json(json!({
-        "songs": page.iter().map(|(r, _)| row_json(r, &qd)).collect::<Vec<_>>(),
+        "songs": songs,
         "page": info,
         "counts": { "all": all, "serious": serious, "lyrics": lyrics, "data": data },
+        "trivia": { "all": all, "none": t_none, "nofacts": t_nofacts, "review": t_review },
     }))
     .into_response()
 }
@@ -280,10 +337,12 @@ async fn one(State(st): St, Path(id): Path<String>) -> Response {
     }
 }
 
-/// La letra cambió: la sala la ve igual y, si Whisper ya había escuchado la
-/// canción, la revisión se pone al día al instante.
+/// La letra cambió: la sala la ve igual, la trivia se pone al día (las preguntas
+/// de la letra) y, si Whisper ya había escuchado la canción, la revisión se pone
+/// al día al instante.
 async fn lyrics_changed(st: &AppState, id: &str) {
     refresh_room(st, id);
+    crate::trivia::lyrics_changed(st, id);
     crate::review::quick(st, id).await;
 }
 
@@ -731,6 +790,11 @@ async fn pick_lyrics(State(st): St, Path(id): Path<String>, Json(b): Json<PickBo
 #[derive(serde::Deserialize)]
 struct LyricsBody {
     lines: Vec<taki_core::LyricLine>,
+    /// Desde el editor: las voces y quién canta cada línea (en el orden de `lines`).
+    #[serde(default)]
+    voices: Option<Vec<String>>,
+    #[serde(default)]
+    parts: Option<Vec<i8>>,
 }
 
 /// «Marcar tiempos tocando»: los tiempos que se marcaron a mano.
@@ -741,9 +805,25 @@ async fn put_lyrics(State(st): St, Path(id): Path<String>, Json(b): Json<LyricsB
     if b.lines.windows(2).any(|w| w[1].t_ms < w[0].t_ms) {
         return err(StatusCode::BAD_REQUEST, "Los tiempos tienen que ir en orden");
     }
+    let voices: Option<Vec<String>> = b.voices.as_ref().map(|v| v.iter().map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect());
+    if let Some(v) = &voices {
+        if v.len() > taki_media::voices::MAX_VOICES {
+            return err(StatusCode::BAD_REQUEST, "Hasta 4 voces por canción");
+        }
+        let parts = b.parts.as_deref().unwrap_or(&[]);
+        if parts.iter().any(|p| *p < -1 || *p >= v.len() as i8) || !parts.is_empty() && parts.len() != b.lines.len() {
+            return err(StatusCode::BAD_REQUEST, "Hay líneas con una voz que no existe");
+        }
+    }
     let src = st.library.lyrics_origin(&id).map(|o| o.0).unwrap_or(None);
     if let Err(e) = st.library.set_lyrics(&id, &b.lines, true, src, "manual", Some(0)) {
         return fail(e, "No se pudo guardar la letra");
+    }
+    if let Some(v) = &voices {
+        let parts = b.parts.as_deref().unwrap_or(&[]);
+        if let Err(e) = st.library.set_voices(&id, v, if v.len() >= 2 { parts } else { &[] }) {
+            return fail(e, "No se pudieron guardar las voces");
+        }
     }
     tracing::info!(id, lines = b.lines.len(), "letra editada a mano");
     lyrics_changed(&st, &id).await;

@@ -1,5 +1,7 @@
 // Modo Equipos en el celular (canvas «Phone-Equipo», «Phone-Proponer» y «Phone-Voto»),
 // más las pantallas de espera entre etapas y los controles del anfitrión.
+import { ShareResult } from "../../ui/ShareResult";
+import "../wait-bits.css";
 import type { RoomView, Song, TeamGame, TeamsSettings } from "@taki/protocol";
 import { useEffect, useState, type ReactNode } from "react";
 import { getJson } from "../../lib/api";
@@ -142,7 +144,7 @@ export function PhoneTeamPick({ t, room, game, meId, isHost, onSettings, calibra
             <button
               key={k}
               type="button"
-              className="g ptm-pick"
+              className={`g ptm-pick ${on ? "wb-breathe" : ""}`}
               disabled={full || (shuffle && !isHost)}
               onClick={() => !on && s({ type: "teamJoin", team: k })}
               data-testid={`team-${k}`}
@@ -864,6 +866,29 @@ export function PhoneWatch({ t, room, game, meId, isHost, onSettings }: P) {
         <p className="ptm-lead" style={{ margin: 0 }}>
           {lead}
         </p>
+        {game.stage === "final" && mine != null && (
+          <ShareResult
+            spec={{
+              mode: "Modo equipos",
+              headline: game.winners.includes(mine) ? (game.winners.length > 1 ? "¡Empatamos arriba!" : "¡Ganamos!") : "¡Qué noche!",
+              name: game.teams[mine].name,
+              color: teamColor(mine),
+              detail: `Equipo ${game.teams[mine].name} · ${listJoin(game.teams[mine].members.map((m) => playerName(room, m)))}`,
+              stats: [
+                { label: "Puesto", value: `${pos[mine]}.º` },
+                { label: "Puntos", value: thousands(totals[mine]) },
+              ],
+              wall: game.rounds.map((r) => r.song.cover),
+              // Al centro, la canción en que el equipo sacó más puntos.
+              cover: [...game.rounds].sort(
+                (x, y) => (y.scores.find((r) => r.team === mine)?.points ?? -1) - (x.scores.find((r) => r.team === mine)?.points ?? -1),
+              )[0]?.song.cover,
+              rows: game.teams
+                .map((tm, k) => ({ name: tm.name, value: thousands(totals[k]), color: teamColor(k), me: k === mine, t: totals[k] }))
+                .sort((a, b) => b.t - a.t),
+            }}
+          />
+        )}
       </div>
       <div className="ptm-foot">
         {isHost && go ? (

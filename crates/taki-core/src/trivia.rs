@@ -57,10 +57,17 @@ pub enum QuestionKind {
     Cover,
     /// Una frase sobre la canción: ¿verdadero o falso?
     TrueFalse,
+    /// El título en emojis (IA): ¿qué canción es?
+    Emoji,
+    /// Una línea de la letra contada con otras palabras (IA): ¿qué canción es?
+    Retold,
+    /// Un dato curioso de Wikipedia (resumido por IA): ¿verdadero o falso?
+    Fact,
 }
 
 impl QuestionKind {
-    pub const ALL: [QuestionKind; 6] = [Self::Intro, Self::Vocals, Self::Lyric, Self::Year, Self::Cover, Self::TrueFalse];
+    pub const ALL: [QuestionKind; 9] =
+        [Self::Intro, Self::Vocals, Self::Lyric, Self::Year, Self::Cover, Self::TrueFalse, Self::Emoji, Self::Retold, Self::Fact];
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Intro => "intro",
@@ -69,6 +76,9 @@ impl QuestionKind {
             Self::Year => "year",
             Self::Cover => "cover",
             Self::TrueFalse => "trueFalse",
+            Self::Emoji => "emoji",
+            Self::Retold => "retold",
+            Self::Fact => "fact",
         }
     }
     pub fn parse(s: &str) -> Option<Self> {
@@ -82,6 +92,9 @@ impl QuestionKind {
             Self::Year => "¿De qué año?",
             Self::Cover => "Portada borrosa",
             Self::TrueFalse => "Verdadero o falso",
+            Self::Emoji => "Emojis",
+            Self::Retold => "Letra contada raro",
+            Self::Fact => "Dato curioso",
         }
     }
 }
@@ -153,6 +166,21 @@ pub struct Question {
     pub song: Option<SongRef>,
     /// La que suena al revelar, si es otra (V o F: otra del mismo artista).
     pub playing: Option<SongRef>,
+    /// Un dato curioso de la canción para mostrar al revelar.
+    #[serde(default)]
+    pub fact: Option<FactNote>,
+}
+
+/// Un dato curioso para la TV al revelar.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FactNote {
+    pub text: String,
+    /// «Wikipedia».
+    pub source: String,
+    /// Revisado en el admin. Si no, sale con «según Wikipedia».
+    pub approved: bool,
 }
 
 impl Question {
@@ -166,9 +194,10 @@ impl Question {
     /// Sin la respuesta ni la canción (lo que ven los celulares mientras se responde).
     pub fn hidden(&self) -> Question {
         // La canción se ve si no es la respuesta (año, letra, verdadero o falso).
-        let song =
-            matches!(self.kind, QuestionKind::Year | QuestionKind::Lyric | QuestionKind::TrueFalse).then(|| self.song.clone()).flatten();
-        Question { answer: None, after: None, song, playing: None, ..self.clone() }
+        let song = matches!(self.kind, QuestionKind::Year | QuestionKind::Lyric | QuestionKind::TrueFalse | QuestionKind::Fact)
+            .then(|| self.song.clone())
+            .flatten();
+        Question { answer: None, after: None, song, playing: None, fact: None, ..self.clone() }
     }
 }
 
@@ -395,7 +424,7 @@ fn spread_kinds<T: Copy>(xs: &mut [T], kind: impl Fn(T) -> QuestionKind) {
 // ---------- plantillas ----------
 
 /// Lo que se sabe de una canción de la biblioteca para armar preguntas.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct SongFacts {
     pub id: String,
     pub title: String,
@@ -410,6 +439,38 @@ pub struct SongFacts {
     pub has_vocals: bool,
     /// Tiene la música sin voz (la del karaoke).
     pub has_instrumental: bool,
+    /// Lo que armó la IA para esta canción (puede no haber nada).
+    pub emojis: Option<String>,
+    /// Títulos que la IA eligió como parecidos a esos emojis (las opciones falsas).
+    pub emoji_lookalikes: Vec<String>,
+    pub retold: Option<Retold>,
+    pub facts: Vec<FactRef>,
+    /// Datos curiosos del artista (de su página), para cuando la canción no tiene.
+    pub artist_facts: Vec<FactRef>,
+}
+
+/// Una línea de la letra contada raro por la IA.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Retold {
+    /// La línea original (para que al revelar suene desde ahí).
+    pub line: String,
+    pub text: String,
+}
+
+/// Un dato curioso guardado (sin los descartados).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct FactRef {
+    pub id: i64,
+    pub text: String,
+    /// La misma frase con un detalle cambiado (para «falso»).
+    pub falso: String,
+    pub approved: bool,
+}
+
+impl FactRef {
+    pub fn note(&self) -> FactNote {
+        FactNote { text: self.text.clone(), source: "Wikipedia".into(), approved: self.approved }
+    }
 }
 
 impl SongFacts {
@@ -495,38 +556,93 @@ fn voice_then_music(song: &SongFacts, start: u64) -> (Clip, Option<Clip>) {
     (clip(song, Track::Vocals, start, Some(end)), Some(clip(song, Track::Instrumental, end, None)))
 }
 
-/// Lo que suena en «Completa la letra» con la línea `i`: (mientras se responde, al revelar).
-fn lyric_clips(song: &SongFacts, i: usize) -> Option<(Clip, Clip)> {
+/// Lo que suena en «Completa la letra» con la línea `i`: (la canción hasta antes
+/// de la respuesta, la música sin voz que sigue desde ahí mientras responden, al revelar).
+/// Sin pista sin voz no hay música de fondo: ahí entra el tic-tac.
+fn lyric_clips(song: &SongFacts, i: usize) -> Option<(Clip, Option<Clip>, Clip)> {
     let (line, next) = (song.lyrics.get(i)?, song.lyrics.get(i + 1)?);
     let cut = next.t_ms.saturating_sub(LYRIC_CUT_MS).max(line.t_ms + 500);
-    Some((clip(song, Track::Original, line.t_ms.saturating_sub(LYRIC_LEAD_MS), Some(cut)), clip(song, Track::Original, cut, None)))
+    let bed = song.has_instrumental.then(|| clip(song, Track::Instrumental, cut, None));
+    Some((clip(song, Track::Original, line.t_ms.saturating_sub(LYRIC_LEAD_MS), Some(cut)), bed, clip(song, Track::Original, cut, None)))
 }
 
-/// Vuelve a calcular el pedazo de «Completa la letra» con la letra de hoy (si se
-/// corrió la sincronización o la pregunta se armó con otra versión). Busca la
-/// línea de la pregunta en la letra; si ya no está, la deja como estaba.
-pub fn retime(q: &mut Question, song: &SongFacts) {
+/// El pedazo de una canción desde un poco antes del coro (lo que suena en «Año»,
+/// «Dato curioso», al revelar…).
+fn at_chorus(song: &SongFacts) -> Clip {
+    clip(song, Track::Original, chorus_ms(&song.lyrics).saturating_sub(2_000), None)
+}
+
+/// ¿Esa línea está en la letra? (sin fijarse en mayúsculas, tildes ni espacios).
+pub fn has_line(lyrics: &[LyricLine], line: &str) -> bool {
+    let key = crate::genre::fold(line.trim());
+    !key.is_empty() && lyrics.iter().any(|l| crate::genre::fold(l.text.trim()) == key)
+}
+
+/// Pone al día lo que suena en la pregunta con la letra de hoy (se corrió la
+/// sincronización, se editó a mano, se eligió otra versión…): el pedazo de
+/// «Completa la letra», el coro de «Solo voz», «Año», «Dato curioso», etc.
+/// `other` es la canción que suena al revelar en «Verdadero o falso» (`playing`).
+///
+/// Devuelve `false` si la pregunta depende de una línea que ya no está en la
+/// letra («Completa la letra» o «Letra contada raro»): ahí lo que suena se deja
+/// como estaba y hay que volver a armarla o descartarla.
+pub fn retime(q: &mut Question, song: &SongFacts, other: Option<&SongFacts>) -> bool {
     match q.kind {
-        // Las armadas antes de que la voz diera paso a la música.
+        QuestionKind::Intro => true,
         QuestionKind::Vocals => {
-            if let Some(start) = q.clip.as_ref().filter(|c| c.track == Track::Vocals).map(|c| c.start_ms) {
+            // La voz sola sale desde el coro, que pudo moverse.
+            if q.clip.as_ref().is_some_and(|c| c.track == Track::Vocals) {
+                let start = chorus_ms(&song.lyrics).saturating_sub(1_000);
                 let (voice, bed) = voice_then_music(song, start);
                 q.clip = Some(voice);
                 q.bed = bed;
+                q.after = Some(clip(song, Track::Original, start, None));
             }
-            return;
+            true
         }
-        // Las armadas cuando «verdadero o falso» era en silencio.
+        QuestionKind::Year | QuestionKind::Fact => {
+            let c = at_chorus(song);
+            q.clip = Some(c.clone());
+            q.after = Some(c);
+            true
+        }
+        QuestionKind::Cover | QuestionKind::Emoji => {
+            q.after = Some(at_chorus(song));
+            true
+        }
         QuestionKind::TrueFalse => {
-            if q.clip.is_none() {
-                q.clip = Some(clip(song, Track::Original, chorus_ms(&song.lyrics).saturating_sub(2_000), None));
+            // Mientras se responde suena su canción; al revelar, otra del artista (si hay).
+            q.clip = Some(at_chorus(song));
+            match (&q.playing, other) {
+                (None, _) => q.after = Some(at_chorus(song)),
+                (Some(p), Some(o)) if p.id == o.id => q.after = Some(at_chorus(o)),
+                _ => {}
             }
-            return;
+            true
         }
-        QuestionKind::Lyric => {}
-        _ => return,
+        QuestionKind::Retold => {
+            // Al revelar suena desde la línea original (si sigue en la letra).
+            let Some(r) = song.retold.as_ref() else { return true };
+            let key = crate::genre::fold(r.line.trim());
+            match song.lyrics.iter().find(|l| !key.is_empty() && crate::genre::fold(l.text.trim()) == key) {
+                Some(l) => {
+                    q.after = Some(clip(song, Track::Original, l.t_ms.saturating_sub(LYRIC_LEAD_MS), None));
+                    true
+                }
+                None => {
+                    q.after = Some(at_chorus(song));
+                    false
+                }
+            }
+        }
+        QuestionKind::Lyric => retime_lyric(q, song),
     }
-    let Some(line) = q.line.as_deref() else { return };
+}
+
+/// «Completa la letra»: busca la línea de la pregunta (seguida de su respuesta)
+/// en la letra de hoy y recalcula el pedazo. `false` si ya no está.
+fn retime_lyric(q: &mut Question, song: &SongFacts) -> bool {
+    let Some(line) = q.line.as_deref() else { return true };
     let fold = |t: &str| crate::genre::fold(t.trim());
     let key = fold(line);
     // La línea puede repetirse (el coro): vale la que va seguida de la respuesta y,
@@ -538,11 +654,53 @@ pub fn retime(q: &mut Question, song: &SongFacts) {
         .filter(|&i| fold(&lines[i].text) == key && answer.as_ref().is_none_or(|a| fold(&lines[i + 1].text) == *a))
         .min_by_key(|&i| lines[i + 1].t_ms.abs_diff(was))
     else {
-        return;
+        return false;
     };
-    if let Some((c, a)) = lyric_clips(song, i) {
-        q.clip = Some(c);
-        q.after = Some(a);
+    match lyric_clips(song, i) {
+        Some((c, bed, a)) => {
+            q.clip = Some(c);
+            q.bed = bed;
+            q.after = Some(a);
+            true
+        }
+        None => false,
+    }
+}
+
+/// La línea para «Letra contada raro»: cantada, de 5 a 14 palabras, sin el
+/// título y de las que más se repiten (las que la gente reconoce).
+pub fn retold_line(title: &str, lyrics: &[LyricLine]) -> Option<String> {
+    let title = crate::genre::fold(title.trim());
+    let mut count: HashMap<String, (usize, &str)> = HashMap::new();
+    for l in lyrics {
+        let t = l.text.trim();
+        let words = t.split_whitespace().count();
+        if !(5..=14).contains(&words) || t.contains('♪') || t.contains('(') || t.contains('[') || crate::genre::fold(t).contains(&title) {
+            continue;
+        }
+        count.entry(crate::genre::fold(t)).or_insert((0, t)).0 += 1;
+    }
+    let mut lines: Vec<(usize, &str)> = count.into_values().collect();
+    lines.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
+    lines.first().map(|(_, t)| t.to_string())
+}
+
+/// Cambió la letra: ¿hay que olvidar la «Letra contada raro» de la IA para que
+/// la vuelva a pedir? `line` es la línea que se le pasó a la IA (`None` si no
+/// había ninguna buena) y `told`, si la IA la contó.
+/// - Si la línea sigue en la letra, se conserva (no se gasta otra consulta).
+/// - Si ya no está, se olvida.
+/// - Si no había línea buena y ahora sí la hay, se olvida (para pedirla).
+/// - Contada sin la línea guardada (de antes de guardarla): no se sabe, se conserva.
+/// - Sin letra no se decide nada (puede estar cargando).
+pub fn retold_is_stale(line: Option<&str>, told: bool, title: &str, lyrics: &[LyricLine]) -> bool {
+    if lyrics.is_empty() {
+        return false;
+    }
+    match line.map(str::trim).filter(|l| !l.is_empty()) {
+        Some(l) => !has_line(lyrics, l),
+        None if told => false,
+        None => retold_line(title, lyrics).is_some(),
     }
 }
 
@@ -556,6 +714,19 @@ fn with_distractors(right: &str, pool: &[String], rng: &mut impl Rng) -> Option<
     }
     others.shuffle(rng);
     let mut opts: Vec<String> = others.into_iter().take(3).cloned().collect();
+    let at = rng.gen_range(0..=3usize);
+    opts.insert(at, right.to_string());
+    Some((opts, at as u16))
+}
+
+/// Como `with_distractors`, pero toma las opciones en el orden dado (las mejores primero).
+fn with_ordered_distractors(right: &str, pool: &[String], rng: &mut impl Rng) -> Option<(Vec<String>, u16)> {
+    let key = |s: &str| crate::genre::fold(s);
+    let mut seen: HashSet<String> = HashSet::from([key(right)]);
+    let mut opts: Vec<String> = pool.iter().filter(|p| seen.insert(key(p))).take(3).cloned().collect();
+    if opts.len() < 3 {
+        return None;
+    }
     let at = rng.gen_range(0..=3usize);
     opts.insert(at, right.to_string());
     Some((opts, at as u16))
@@ -603,7 +774,9 @@ pub fn template(kind: QuestionKind, song: &SongFacts, all: &[SongFacts], variant
         picture: None,
         song: Some(song.song_ref()),
         playing: None,
+        fact: None,
     };
+    let titles = || sim.iter().map(|s| s.title.clone()).collect::<Vec<String>>();
     match kind {
         QuestionKind::Intro => {
             let (options, at) = with_distractors(&song.artist, &artists, &mut rng)?;
@@ -673,7 +846,8 @@ pub fn template(kind: QuestionKind, song: &SongFacts, all: &[SongFacts], variant
                 options,
                 answer: Some(at),
                 clip: Some(clips.0),
-                after: Some(clips.1),
+                bed: clips.1,
+                after: Some(clips.2),
                 ..base
             })
         }
@@ -689,7 +863,67 @@ pub fn template(kind: QuestionKind, song: &SongFacts, all: &[SongFacts], variant
             Some(Question { prompt: "¿Qué canción es?".into(), options, answer: Some(at), picture: Some(cover), ..base })
         }
         QuestionKind::TrueFalse => true_false(song, all, &sim, &artists, &mut rng, base),
+        QuestionKind::Emoji => {
+            let e = song.emojis.clone()?;
+            // Primero las parecidas que eligió la IA (si siguen en la biblioteca):
+            // así la respuesta no salta a la vista.
+            let have: HashMap<String, &String> = all.iter().map(|s| (crate::genre::fold(&s.title), &s.title)).collect();
+            let mut near: Vec<String> =
+                song.emoji_lookalikes.iter().filter_map(|t| have.get(&crate::genre::fold(t)).map(|t| (*t).clone())).collect();
+            near.shuffle(&mut rng);
+            let mut rest = titles();
+            rest.shuffle(&mut rng);
+            near.extend(rest);
+            let (options, at) = with_ordered_distractors(&song.title, &near, &mut rng)?;
+            Some(Question { prompt: "¿Qué canción es?".into(), line: Some(e), options, answer: Some(at), ..base })
+        }
+        QuestionKind::Retold => {
+            let r = song.retold.as_ref()?;
+            let (options, at) = with_distractors(&song.title, &titles(), &mut rng)?;
+            // Al revelar suena desde la línea original.
+            let key = crate::genre::fold(r.line.trim());
+            let after = song
+                .lyrics
+                .iter()
+                .find(|l| crate::genre::fold(l.text.trim()) == key)
+                .map(|l| clip(song, Track::Original, l.t_ms.saturating_sub(LYRIC_LEAD_MS), None))
+                .or(base.after.clone());
+            Some(Question { prompt: "¿Qué canción es?".into(), line: Some(r.text.clone()), options, answer: Some(at), after, ..base })
+        }
+        // Uno por dato: `fact_question`.
+        QuestionKind::Fact => None,
     }
+}
+
+/// «Dato curioso»: la frase tal cual (verdadero) o con un detalle cambiado
+/// (falso). Mientras se responde suena la canción.
+pub fn fact_question(song: &SongFacts, fact: &FactRef, variant: u32) -> Option<Question> {
+    if fact.falso.trim().is_empty() || fact.text.trim().is_empty() {
+        return None;
+    }
+    let mut rng = rand::rngs::StdRng::seed_from_u64(seed_of(&format!("{}:{}", song.id, fact.id), QuestionKind::Fact, variant));
+    let truth = rng.gen_bool(0.5);
+    let c = clip(song, Track::Original, chorus_ms(&song.lyrics).saturating_sub(2_000), None);
+    Some(Question {
+        id: fact_id(fact.id),
+        kind: QuestionKind::Fact,
+        prompt: "¿Verdadero o falso?".into(),
+        line: Some(if truth { fact.text.clone() } else { fact.falso.clone() }),
+        options: vec!["Verdadero".into(), "Falso".into()],
+        answer: Some(if truth { 0 } else { 1 }),
+        clip: Some(c.clone()),
+        bed: None,
+        after: Some(c),
+        picture: None,
+        song: Some(song.song_ref()),
+        playing: None,
+        fact: Some(fact.note()),
+    })
+}
+
+/// Id en el banco de la pregunta de un dato.
+pub fn fact_id(fact: i64) -> String {
+    format!("fact:{fact}")
 }
 
 /// «Verdadero o falso»: del artista, de la década o del disco. Al revelar suena
@@ -778,7 +1012,11 @@ fn seed_of(id: &str, kind: QuestionKind, variant: u32) -> u64 {
 
 /// Todas las preguntas de plantilla que salen de una canción.
 pub fn templates_for(song: &SongFacts, all: &[SongFacts], variant: u32) -> Vec<Question> {
-    QuestionKind::ALL.into_iter().filter_map(|k| template(k, song, all, variant)).collect()
+    QuestionKind::ALL
+        .into_iter()
+        .filter_map(|k| template(k, song, all, variant))
+        .chain(song.facts.iter().filter_map(|f| fact_question(song, f, variant)))
+        .collect()
 }
 
 // ---------- la partida ----------
@@ -1073,6 +1311,13 @@ impl TriviaGame {
         // La animación dura según cuántas cartas caen.
         self.until = self.until.max(self.started_at + loading_ms(questions.len()));
         self.all = questions;
+    }
+
+    /// Las preguntas que todavía no salen en esta partida (para ponerlas al día
+    /// si cambia la letra de una canción). La que está en pantalla ya no se toca.
+    pub fn upcoming_mut(&mut self) -> &mut [Question] {
+        let from = self.questions.len().min(self.all.len());
+        &mut self.all[from..]
     }
 
     /// No se pudo armar: vuelve a «Arma la trivia» con el motivo.

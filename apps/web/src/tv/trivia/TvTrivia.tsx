@@ -5,15 +5,14 @@ import { useEffect, useMemo } from "react";
 import { listJoin, playerName, teamColor } from "../../lib/teams";
 import { asTeamGame } from "../../lib/trivia";
 import type { Taki } from "../../lib/useTaki";
-import { Board, Head } from "../teams/Board";
 import { TvFinal } from "../teams/TvFinal";
 import { TvForming } from "../teams/TvTeamsSetup";
-import { SOFT } from "../teams/anim";
 import { useTriviaAudio } from "./audio";
 import { TvBlame } from "./TvBlame";
 import { TvLoading } from "./TvLoading";
 import { TvAnswer, TvQuestion } from "./TvQuestion";
 import { TvStandings } from "./TvStandings";
+import { TriviaWaitArt } from "../wait/Waits";
 import "../teams/teams.css";
 import "./trivia.css";
 
@@ -46,7 +45,7 @@ export function TvTrivia({ t, room, game }: { t: Taki; room: RoomView; game: Tri
   }, [game.stage, game.pausedAt, t.client]);
   switch (game.stage) {
     case "setup":
-      return <TvSetup room={room} game={game} />;
+      return <TvSetup t={t} room={room} game={game} />;
     case "forming":
       return <TvForming t={t} room={room} game={game.roster} trivia />;
     case "loading":
@@ -70,51 +69,32 @@ function TriviaFinal({ t, room, game }: { t: Taki; room: RoomView; game: TriviaG
 }
 
 /** Mientras el anfitrión arma la trivia en su celular. */
-function TvSetup({ room, game }: { room: RoomView; game: TriviaGame }) {
+function TvSetup({ t, room, game }: { t: Taki; room: RoomView; game: TriviaGame }) {
   const host = playerName(room, room.hostId);
   const teams = game.roster.teams.filter((tm) => tm.members.length);
+  // La espera mientras el anfitrión arma: signos flotando o la ruleta, al azar.
   return (
-    <Board testId="tv-trivia-setup">
-      <Head label="Trivia musical" title={host ? `${host} está armando la trivia` : "Armando la trivia"} size={60} />
-      <div style={{ position: "absolute", left: 48, right: 48, top: 190, display: "flex", flexDirection: "column", gap: 22 }}>
-        <p style={{ margin: 0, fontSize: 24, lineHeight: "34px", color: SOFT, maxWidth: 900 }}>
-          Suena un pedacito, sale una pregunta y cada uno responde en su celular. Más rápido, más puntos. Con equipos, cada equipo va con lo
-          que vota la mayoría.
-        </p>
-        {game.problem && (
-          <div className="g" style={{ borderRadius: 20, padding: "16px 20px", fontSize: 20, color: "var(--gold)", maxWidth: 900 }}>
-            {game.problem}
-          </div>
-        )}
-        {teams.length > 0 && (
-          <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
-            {teams.map((tm, k) => (
-              <span
-                key={tm.name}
-                className="gs"
-                style={{
-                  height: 52,
-                  borderRadius: 999,
-                  padding: "0 20px",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 10,
-                  fontSize: 18,
-                  fontWeight: 700,
-                }}
-              >
-                <span style={{ width: 14, height: 14, borderRadius: "50%", background: teamColor(k) }} />
-                {tm.name} · {listJoin(tm.members.map((m) => playerName(room, m)))}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
-      <div className="g tm-bar">
-        <span>
-          Sala {room.code} · {room.players.length} en la sala · Escanea el código para entrar
-        </span>
-      </div>
-    </Board>
+    <TriviaWaitArt
+      t={t}
+      chips={
+        <>
+          {teams.map((tm, k) => (
+            <span key={tm.name} className="g wt-chip">
+              <i style={{ background: teamColor(k) }} />
+              {tm.name} · {listJoin(tm.members.map((m) => playerName(room, m)))}
+            </span>
+          ))}
+        </>
+      }
+    >
+      <span className="wt-kicker">Trivia musical</span>
+      <h1 className="disp">{host ? `${host} está armando la trivia` : "Armando la trivia"}</h1>
+      <p className="wt-lead">Suena un pedacito, sale una pregunta y cada uno responde en su celular. Más rápido, más puntos.</p>
+      {game.problem && (
+        <div className="g" style={{ borderRadius: 20, padding: "14px 18px", fontSize: 18, color: "var(--gold)" }}>
+          {game.problem}
+        </div>
+      )}
+    </TriviaWaitArt>
   );
 }

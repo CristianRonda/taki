@@ -52,10 +52,14 @@ test("una noche de karaoke de punta a punta", async ({ page: tv, browser, baseUR
   await shot(diego, "ph-02-add");
 
   // 3. Ana agrega una canción; Diego pega el mismo link y se une a dúo
+  await ana.getByTestId("dock-add").click();
   await ana.getByTestId("add-link").click();
   await ana.getByPlaceholder("https://youtu.be/…").fill("https://youtu.be/dQw4w9WgXcQ");
   await ana.getByRole("button", { name: "Agregar a la cola" }).click();
-  await expect(ana.getByTestId("phone-queue")).toBeVisible();
+  await expect(ana.getByTestId("queue-peek")).toContainText("Tú");
+  await ana.getByTestId("add-sheet").getByRole("button", { name: "Cerrar" }).click();
+  await expect(ana.getByTestId("add-sheet")).toHaveCount(0);
+  await diego.getByTestId("dock-add").click();
   await diego.getByTestId("add-link").click();
   await diego.getByPlaceholder("https://youtu.be/…").fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   await diego.getByRole("button", { name: "Agregar a la cola" }).click();
@@ -96,14 +100,23 @@ test("una noche de karaoke de punta a punta", async ({ page: tv, browser, baseUR
   const majo = await phone(browser, baseURL!);
   await join(majo, "/join", "Majo");
   // Majo pide una canción: la TV muestra quién canta después (y luego la quita)
+  await majo.getByTestId("dock-add").click();
   await majo.getByTestId("add-link").click();
   await majo.getByPlaceholder("https://youtu.be/…").fill("https://youtu.be/9bZkp7q19f0");
   await majo.getByRole("button", { name: "Agregar a la cola" }).click();
   await expect(tv.getByTestId("tv-up-next")).toContainText("Majo", { timeout: 10_000 });
+  await majo.getByTestId("add-sheet").getByRole("button", { name: "Cerrar" }).click();
+  await expect(majo.getByTestId("add-sheet")).toHaveCount(0);
   await tv.screenshot({ path: "test-results/tv-up-next.png" });
+  await majo.getByTestId("queue-toggle").click();
+  await majo
+    .locator(".q-item", { hasText: "Tú" })
+    .getByRole("button", { name: /Más opciones/ })
+    .click();
   await majo.getByRole("button", { name: "Quitar" }).click();
+  await majo.getByTestId("queue-toggle").click();
   await expect(tv.getByTestId("tv-up-next")).toHaveCount(0);
-  await majo.getByRole("button", { name: "Fuego" }).click();
+  await majo.getByRole("button", { name: "Fuego", exact: true }).click();
   await expect(tv.getByTestId("count-fire")).toHaveText("1");
   await expect(tv.getByTestId("fx-fire")).toBeVisible();
   await majo.waitForTimeout(1100);
@@ -153,7 +166,7 @@ test("una noche de karaoke de punta a punta", async ({ page: tv, browser, baseUR
   await expect(tv.getByTestId("reveal")).toHaveCount(0, { timeout: 5_000 });
 
   // 9. Los Premios: Ana los empieza, Majo vota y Ana los cierra
-  await ana.getByRole("tab", { name: "Anfitrión" }).click({ timeout: 15_000 });
+  await ana.getByTestId("dock-host").click({ timeout: 15_000 });
   await shot(ana, "ph-10-host-menu");
   await ana.getByTestId("start-awards").click();
   await expect(tv.getByTestId("awards")).toBeVisible();

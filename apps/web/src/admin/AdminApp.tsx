@@ -10,7 +10,10 @@ import { Icon } from "../ui/bits";
 import { GenresManager } from "./GenresManager";
 import { ImportPanel } from "./ImportPanel";
 import { SharePanel } from "./SharePanel";
+import { AiPanel } from "./AiPanel";
+import { FactsReview } from "./FactsReview";
 import { TriviaBank } from "./TriviaBank";
+import { PeoplePanel } from "./PeoplePanel";
 import { Cover } from "./Cover";
 import { ActivityBubble } from "../ui/ActivityBubble";
 import { ListSkeleton } from "../ui/Skeleton";
@@ -19,6 +22,11 @@ import { ReviewRow, ReviewStatus } from "./LyricsReview";
 import { LyricsTools } from "./LyricsTools";
 import { LyricsEditorHost } from "./editorHost";
 import { SongTable } from "./SongTable";
+import { SongTriviaModal } from "./SongTrivia";
+import { ArtistTriviaModal } from "./ArtistTrivia";
+import { send } from "./ui";
+import { TRIVIA_TABS, sumCost, useJobCost, NO_TRIVIA } from "../lib/aiQueue";
+import { usd } from "../lib/ai";
 import { VoicesEditor } from "./VoicesEditor";
 import {
   decades,
@@ -32,10 +40,11 @@ import {
   type PageInfo,
 } from "./library";
 import "./admin.css";
+import { placeToUrl, urlToPlace, type AdminPlace, type Step, type View } from "./adminUrl";
+import { Palette, type PaletteHit } from "./Palette";
+import { SEARCH } from "./icons";
 
 type Counts = { all: number; serious: number; lyrics: number; data: number };
-
-type View = "songs" | "issues" | "artist" | "album" | "decade" | "genre" | "genres" | "import" | "share" | "trivia";
 
 /** Íconos del menú (trazos de 24×24): con el menú angosto solo se ven ellos. */
 const VIEWS: { id: View; label: string; icon: string }[] = [
@@ -49,9 +58,24 @@ const VIEWS: { id: View; label: string; icon: string }[] = [
   { id: "import", label: "Agregar canciones", icon: "M12 5v14M5 12h14" },
   { id: "share", label: "Exportar e importar", icon: "M12 3v12M8 11l4 4 4-4M4 17v3h16v-3" },
   {
+    id: "people",
+    label: "Personas",
+    icon: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7M18 14a6 6 0 0 1 4 7",
+  },
+  {
+    id: "ai",
+    label: "Trivia e IA",
+    icon: "M12 3l1.8 4.6L18.5 9l-4.7 1.6L12 15l-1.8-4.4L5.5 9l4.7-1.4zM18 15l.9 2.1 2.1.9-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z",
+  },
+  {
     id: "trivia",
     label: "Banco de preguntas",
     icon: "M9 9a3 3 0 1 1 4 2.8c-.6.3-1 .9-1 1.6V15M12 19h.01M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z",
+  },
+  {
+    id: "facts",
+    label: "Datos curiosos",
+    icon: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z",
   },
 ];
 const TV_ICON = "M3 5h18v12H3zM8 21h8M12 17v4";
@@ -69,7 +93,7 @@ const SORTS: { id: Filters["sort"]; label: string }[] = [
 ];
 
 /** Pantallas de administrar (sin lista de canciones ni filtros). */
-const MANAGE: View[] = ["genres", "import", "share", "trivia"];
+const MANAGE: View[] = ["genres", "import", "share", "people", "ai", "trivia", "facts"];
 
 /** Qué filtro abre cada grupo al tocarlo. */
 const GROUP_FILTER: Partial<Record<View, keyof Filters>> = { artist: "artist", album: "album", decade: "decade", genre: "genre" };
@@ -78,23 +102,110 @@ const GROUP_FILTER: Partial<Record<View, keyof Filters>> = { artist: "artist", a
  * Un paso al entrar en un grupo: Artistas → un artista (sus discos) → un disco
  * (sus canciones). `set`: los filtros que puso, para sacarlos al volver.
  */
-type Step = { by: string; g: Group; set: Partial<Filters> };
 /** El grupo especial «Todas sus canciones» dentro de un artista. */
 const ALL_KEY = "\u0000all";
 
 export function AdminApp() {
-  const [view, setView] = useState<View>("songs");
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const [page, setPage] = useState(1);
+  // Dónde estabas: sale de la dirección (al recargar vuelves al mismo lugar).
+  const [start] = useState(() => urlToPlace(location.pathname, location.search));
+  const [view, setView] = useState<View>(start.view);
+  const [filters, setFilters] = useState<Filters>(start.filters);
+  const [page, setPage] = useState(start.page);
   const [songs, setSongs] = useState<AdminSong[] | null>(null);
   const [info, setInfo] = useState<PageInfo | null>(null);
   const [counts, setCounts] = useState<Counts>({ all: 0, serious: 0, lyrics: 0, data: 0 });
-  const [issueTab, setIssueTab] = useState<"lyrics" | "data">("lyrics");
+  /** Datos curiosos por revisar (el número del menú). */
+  const [factsPending, setFactsPending] = useState(0);
+  /** «Ver el dato curioso»: abre «Datos curiosos» con solo ese. */
+  const [factFocus, setFactFocus] = useState<number | null>(null);
+  const [issueTab, setIssueTab] = useState<"lyrics" | "data">(start.issueTab);
+  /** Las canciones elegidas (casillas), aunque estén en otra página. */
+  const [picked, setPicked] = useState<Map<string, AdminSong>>(new Map());
+  const [triviaCounts, setTriviaCounts] = useState<Record<string, number>>({});
+  /** «Preguntas» de una canción y «Trivia del artista»: las ventanas. */
+  const [triviaSong, setTriviaSong] = useState<string | null>(start.triviaSong);
+  const [triviaArtist, setTriviaArtist] = useState<string | null>(start.triviaArtist);
+  const [bulkMsg, setBulkMsg] = useState<{ text: string; err?: boolean; queue?: boolean } | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const jobCost = useJobCost();
   const [groups, setGroups] = useState<Group[] | null>(null);
-  const [drill, setDrill] = useState<Step[]>([]);
+  const [drill, setDrill] = useState<Step[]>(start.drill);
   const [genres, setGenres] = useState<LibraryGenre[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<AdminSong | null>(null);
+  /** La canción que dice la dirección, mientras se trae (para no borrarla de la dirección). */
+  const [wantSong, setWantSong] = useState<string | null>(start.song);
+  useEffect(() => {
+    if (!wantSong) return;
+    getJson<AdminSong>(`/api/admin/songs/${encodeURIComponent(wantSong)}`)
+      .then((s) => setOpen(s))
+      .catch(() => log("warn", "Admin: la canción de la dirección ya no está", { id: wantSong }))
+      .finally(() => setWantSong(null));
+  }, [wantSong]);
+
+  // La dirección sigue a lo que se ve. Cambiar de sección es un paso más del
+  // historial («Atrás» vuelve); filtros, página y paneles solo la reemplazan.
+  const place: AdminPlace = { view, filters, page, drill, issueTab, song: open?.id ?? wantSong, triviaSong, triviaArtist };
+  const url = placeToUrl(place);
+  const urlView = useRef(view);
+  useEffect(() => {
+    if (url === location.pathname + location.search) return;
+    if (urlView.current !== view) history.pushState(null, "", url);
+    else history.replaceState(null, "", url);
+    urlView.current = view;
+  }, [url]);
+  useEffect(() => {
+    const onPop = () => {
+      const p = urlToPlace(location.pathname, location.search);
+      urlView.current = p.view;
+      setView(p.view);
+      setFilters(p.filters);
+      setPage(p.page);
+      setDrill(p.drill);
+      setIssueTab(p.issueTab);
+      setTriviaSong(p.triviaSong);
+      setTriviaArtist(p.triviaArtist);
+      if (p.song !== (openRef.current?.id ?? null)) {
+        setOpen(null);
+        setWantSong(p.song);
+      }
+    };
+    addEventListener("popstate", onPop);
+    return () => removeEventListener("popstate", onPop);
+  }, []);
+  const openRef = useRef(open);
+  openRef.current = open;
+
+  // ⌘K / Ctrl+K: buscar en todo el admin (dentro del editor de letra busca en la letra).
+  const [palette, setPalette] = useState(false);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "k") return;
+      if (document.querySelector("[data-testid='lyrics-editor']")) return;
+      e.preventDefault();
+      setPalette((v) => !v);
+    };
+    addEventListener("keydown", k);
+    return () => removeEventListener("keydown", k);
+  }, []);
+  const pickHit = (h: PaletteHit) => {
+    setPalette(false);
+    if (h.kind === "view") return go(h.id);
+    if (h.kind === "song") return setOpen(h.song);
+    // Artista o género: su sección con el grupo ya abierto.
+    const by = h.kind === "artist" ? "artist" : "genre";
+    const g: Group =
+      h.kind === "artist"
+        ? h.g
+        : { key: h.genre.id, label: h.genre.name, sub: "", songs: h.genre.songs, cover: null, theme: h.genre.theme };
+    const set: Partial<Filters> = { [by]: g.key };
+    setView(by);
+    setBulkMsg(null);
+    setFactFocus(null);
+    setFilters({ ...NO_FILTERS, ...set });
+    setDrill([{ by, g, set }]);
+    setPage(1);
+  };
   /** El panel de la canción se va deslizando antes de desaparecer. */
   const [panelOut, setPanelOut] = useState(false);
   const closePanel = () => {
@@ -108,7 +219,7 @@ export function AdminApp() {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".sheet-bg, [role='menu']")) return;
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".sheet-bg, [role='menu'], .tv-preview-back")) return;
       closePanel();
     };
     addEventListener("keydown", onKey);
@@ -175,6 +286,9 @@ export function AdminApp() {
       getJson<{ counts: Counts }>(songsUrl(NO_FILTERS, 1))
         .then((r) => setCounts(r.counts))
         .catch(() => {});
+      getJson<{ counts: { pending: number } }>("/api/admin/trivia/facts?page=0")
+        .then((r) => setFactsPending(r.counts.pending))
+        .catch(() => {});
       return;
     }
     const key = listKey;
@@ -211,11 +325,19 @@ export function AdminApp() {
                   sort: filters.sort === "recent" ? ("issues" as const) : filters.sort,
                 }
               : filters;
-          getJson<{ songs: AdminSong[]; page: PageInfo; counts: Counts }>(songsUrl(f, page))
+          getJson<{ songs: AdminSong[]; page: PageInfo; counts: Counts; trivia?: Record<string, number> }>(songsUrl(f, page))
             .then((r) => {
               setSongs(r.songs);
               setInfo(r.page);
               setCounts(r.counts);
+              if (r.trivia) setTriviaCounts(r.trivia);
+              // Lo elegido se actualiza con lo que llegó (los chips cambian).
+              setPicked((m) => {
+                if (!m.size || !r.songs.some((x) => m.has(x.id))) return m;
+                const next = new Map(m);
+                for (const x of r.songs) if (next.has(x.id)) next.set(x.id, x);
+                return next;
+              });
               setError(null);
               arrived();
             })
@@ -236,8 +358,57 @@ export function AdminApp() {
     return () => clearInterval(id);
   }, []);
 
+  const openFact = (id: number) => {
+    setFactFocus(id);
+    setView("facts");
+  };
+  // Lo que falta en lo elegido: cuántas consultas y cuánto costaría.
+  const need = { facts: 0, emoji: 0, retold: 0 };
+  for (const x of picked.values()) {
+    const t = x.trivia ?? NO_TRIVIA;
+    need.facts += +(t.facts === 0);
+    need.emoji += +!t.emoji;
+    need.retold += +(!t.retold && x.lyricLines > 4);
+  }
+  const asks = need.facts + need.emoji + need.retold;
+  const select = (ids: string[], on: boolean) =>
+    setPicked((m) => {
+      const next = new Map(m);
+      for (const id of ids) {
+        const x = songs?.find((y) => y.id === id);
+        if (on && x) next.set(id, x);
+        else next.delete(id);
+      }
+      return next;
+    });
+  const runBulk = async (what: "ai" | "tpl") => {
+    setBulkBusy(true);
+    try {
+      if (what === "ai") {
+        const r = await send<{ added: number }>("/api/admin/ai/queue", "POST", { songs: [...picked.keys()] });
+        setBulkMsg({
+          text: r.added
+            ? `${picked.size} ${picked.size === 1 ? "canción va" : "canciones van"} primero en la cola de la IA (${r.added} ${r.added === 1 ? "consulta" : "consultas"}).`
+            : "Lo que les falta ya estaba en la cola.",
+          queue: true,
+        });
+      } else {
+        const r = await send<{ added?: number; renewed?: number }>("/api/admin/trivia/generate", "POST");
+        const n = (r.added ?? 0) + (r.renewed ?? 0);
+        setBulkMsg({ text: n ? `Listo: se armaron ${n} preguntas de plantilla.` : "Ya tenían todas las preguntas de plantilla." });
+      }
+      setPicked(new Map());
+      reload();
+    } catch (e) {
+      setBulkMsg({ text: (e as Error).message, err: true });
+    } finally {
+      setBulkBusy(false);
+    }
+  };
   const go = (v: View) => {
     setView(v);
+    setBulkMsg(null);
+    setFactFocus(null);
     setFilters((f) => ({ ...NO_FILTERS, q: f.q }));
     setDrill([]);
     setPage(1);
@@ -302,6 +473,7 @@ export function AdminApp() {
       <ActivityBubble place="admin" />
       {/* Fuera de la lista: recargarla (p. ej. al sincronizar) no cierra el editor. */}
       <LyricsEditorHost />
+      {palette && <Palette views={VIEWS} genres={genres} onPick={pickHit} onClose={() => setPalette(false)} />}
       <aside className="admin-nav">
         <div className="nav-top">
           <a href="/" aria-label="Inicio" className="nav-logo">
@@ -318,6 +490,18 @@ export function AdminApp() {
             <Icon d={COLLAPSE_ICON} size={18} />
           </button>
         </div>
+        <button
+          type="button"
+          className="nav-search"
+          onClick={() => setPalette(true)}
+          aria-label="Buscar (⌘K)"
+          data-tip={mini ? "Buscar (⌘K)" : undefined}
+          data-testid="admin-search"
+        >
+          <Icon d={SEARCH} size={18} />
+          <span className="nav-label grow">Buscar</span>
+          <kbd className="nav-label">⌘K</kbd>
+        </button>
         <span className="eyebrow">Biblioteca</span>
         {VIEWS.map((v) => (
           <button
@@ -333,6 +517,7 @@ export function AdminApp() {
             {v.id === "issues" && counts.serious > 0 && <span className="count">{counts.serious}</span>}
             {v.id === "songs" && <span className="count soft">{counts.all}</span>}
             {v.id === "genres" && <span className="count soft">{genres.length}</span>}
+            {v.id === "facts" && factsPending > 0 && <span className="count">{factsPending}</span>}
           </button>
         ))}
         <a className="btn btn-ghost btn-sm nav-tv" href="/tv" aria-label="Volver a la TV" data-tip={mini ? "Volver a la TV" : undefined}>
@@ -358,6 +543,11 @@ export function AdminApp() {
             )}
             {title}
           </h1>
+          {view === "artist" && drill.length > 0 && (
+            <button type="button" className="btn btn-sm" onClick={() => setTriviaArtist(drill[0].g.label)} data-testid="artist-trivia-open">
+              Trivia de {drill[0].g.label}
+            </button>
+          )}
           {!MANAGE.includes(view) && (
             <input
               className="field"
@@ -433,6 +623,16 @@ export function AdminApp() {
                 </select>
               </label>
             )}
+            <div className="trivia-filter">
+              <span>Trivia</span>
+              <div className="tv-preview-tabs" role="group" aria-label="Trivia" data-testid="trivia-filter">
+                {TRIVIA_TABS.map((t) => (
+                  <button key={t.id} type="button" aria-pressed={filters.trivia === t.id} onClick={() => setFilter("trivia", t.id)}>
+                    {t.label} <span style={{ opacity: 0.7 }}>{(triviaCounts[t.id || "all"] ?? 0).toLocaleString("es-EC")}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
             {(Object.keys(NO_FILTERS) as (keyof Filters)[]).some((k) => k !== "q" && filters[k] !== NO_FILTERS[k] && !drillKeys.has(k)) && (
               <button
                 type="button"
@@ -494,7 +694,10 @@ export function AdminApp() {
             {view === "genres" && <GenresManager genres={genres} onChange={reload} />}
             {view === "import" && <ImportPanel onChange={reload} />}
             {view === "share" && <SharePanel genres={genres} onChange={reload} />}
-            {view === "trivia" && <TriviaBank />}
+            {view === "people" && <PeoplePanel />}
+            {view === "ai" && <AiPanel onOpenFact={openFact} />}
+            {view === "trivia" && <TriviaBank onOpenFact={openFact} />}
+            {view === "facts" && <FactsReview focus={factFocus} onFocusDone={() => setFactFocus(null)} onCount={setFactsPending} />}
           </div>
         )}
 
@@ -534,6 +737,45 @@ export function AdminApp() {
                         </ul>
                       )}
 
+                      {!sg && !(sv === "issues" && st === "lyrics") && songs && picked.size > 0 && (
+                        <div className="bulk-bar" role="region" aria-label="Canciones elegidas" data-testid="bulk-bar">
+                          <b style={{ fontSize: 15 }}>
+                            {picked.size} {picked.size === 1 ? "elegida" : "elegidas"}
+                          </b>
+                          <span className="note">
+                            {asks
+                              ? `Con IA: lo que les falta (datos curiosos, emojis, letra contada) · ${asks} ${asks === 1 ? "consulta" : "consultas"} · ~${usd(sumCost(jobCost, need))} · van primero en la cola.`
+                              : "Ya tienen todo lo de la IA."}{" "}
+                            Las plantillas son gratis y no usan IA.
+                          </span>
+                          <button type="button" className="btn btn-sm" onClick={() => setPicked(new Map())}>
+                            Quitar selección
+                          </button>
+                          <button type="button" className="btn btn-sm" disabled={bulkBusy} onClick={() => runBulk("tpl")}>
+                            Armar preguntas de plantilla
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-primary btn-sm"
+                            disabled={bulkBusy || !asks}
+                            onClick={() => runBulk("ai")}
+                            data-testid="bulk-ai"
+                          >
+                            Generar con IA ({picked.size})
+                          </button>
+                        </div>
+                      )}
+                      {!sg && bulkMsg && (
+                        <div className={bulkMsg.err ? "card err-card" : "card"} role="status" style={{ padding: "10px 14px" }}>
+                          {bulkMsg.text}{" "}
+                          {bulkMsg.queue && (
+                            <button type="button" className="link-btn" onClick={() => go("ai")}>
+                              Ver la cola
+                            </button>
+                          )}
+                        </div>
+                      )}
+
                       {!sg && !(sv === "issues" && st === "lyrics") && songs && (
                         <div className={album ? "album-split" : undefined}>
                           {album && <AlbumSide g={album} songs={info?.total ?? songs.length} />}
@@ -544,6 +786,7 @@ export function AdminApp() {
                             showAlbum={!album}
                             onOpen={setOpen}
                             onChanged={reload}
+                            trivia={{ selected: new Set(picked.keys()), onSelect: select, onOpen: (x) => setTriviaSong(x.id) }}
                             empty={
                               counts.all === 0
                                 ? "Todavía no hay canciones. Agrega una desde el celular y aparece aquí."
@@ -612,6 +855,17 @@ export function AdminApp() {
         {!MANAGE.includes(view) && info && info.pages > 1 && <Pager info={info} onPage={setPage} />}
       </main>
 
+      {triviaArtist && (
+        <ArtistTriviaModal name={triviaArtist} onClose={() => setTriviaArtist(null)} onSong={setTriviaSong} onChanged={reload} />
+      )}
+      {triviaSong && (
+        <SongTriviaModal
+          id={triviaSong}
+          onClose={() => setTriviaSong(null)}
+          onArtist={triviaArtist ? undefined : (a) => setTriviaArtist(a)}
+          onChanged={reload}
+        />
+      )}
       {open && (
         <SongPanel
           key={open.id}

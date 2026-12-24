@@ -1,7 +1,9 @@
 // La música de la trivia en la TV. Mientras se responde suena el pedazo de la
 // pregunta. Si tiene fin:
-// - con «bed» (Solo voz): se quita la voz y sigue la música sola hasta revelar;
-// - sin «bed» (Completa la letra): se calla y entra el tic-tac.
+// - con «bed» (Solo voz, y Completa la letra si hay pista sin voz): se quita la
+//   voz y sigue la música sola hasta revelar;
+// - sin «bed»: se calla y entra el tic-tac.
+// En Completa la letra, al revelar vuelve al corte para que se oiga lo que seguía.
 // Sin pedazo (Portada borrosa) suena el tic-tac todo el rato.
 // Al revelar sigue sonando la misma canción desde donde iba, o empieza otra (la de
 // V o F), y sigue durante la culpa y «Así van». Se calla en la pregunta
@@ -170,7 +172,7 @@ export function useTriviaAudio(g: TriviaGame, offset = 0) {
       if (now?.key === key) return;
       const after = q.after;
       const b = bedEl.current;
-      if (bed.current?.on && b && bed.current.clip.songId === after.songId) {
+      if (bed.current?.on && b && bed.current.clip.songId === after.songId && q.kind !== "lyric") {
         // De la música sola a la canción entera: mismo punto.
         start(after, key, b.currentTime * 1000);
         quietBed(500);

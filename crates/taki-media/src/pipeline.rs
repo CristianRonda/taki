@@ -9,7 +9,7 @@ use crate::{
     melody,
     separate::{self, Separator},
     tools::{self, Tool},
-    transcribe::{self, LocalWhisper},
+    transcribe::LocalWhisper,
     ytdlp::YtDlp,
     Library, Paths,
 };
@@ -127,6 +127,8 @@ pub trait MediaSource: Send + Sync {
 }
 
 pub struct YoutubeSource {
+    /// Para sacar la letra con Groq (si el administrador lo eligió) y anotar su costo.
+    pub ai: Option<Arc<crate::ai::Ai>>,
     pub paths: Paths,
     pub lrclib: LrcLib,
     pub http: reqwest::Client,
@@ -135,7 +137,12 @@ pub struct YoutubeSource {
 
 impl YoutubeSource {
     pub fn new(paths: Paths, http: reqwest::Client) -> Self {
-        Self { paths, lrclib: LrcLib::new(http.clone()), catalog: Catalog::new(http.clone()), http }
+        Self { ai: None, paths, lrclib: LrcLib::new(http.clone()), catalog: Catalog::new(http.clone()), http }
+    }
+
+    pub fn with_ai(mut self, ai: Arc<crate::ai::Ai>) -> Self {
+        self.ai = Some(ai);
+        self
     }
     fn ytdlp(&self) -> anyhow::Result<YtDlp> {
         let exe = tools::find(Tool::YtDlp, &self.paths.bin())
@@ -146,11 +153,12 @@ impl YoutubeSource {
         tools::find(Tool::Ffmpeg, &self.paths.bin())
     }
 
-    /// Plan B de la letra: Groq si hay key, si no whisper.cpp local.
+    /// Plan B de la letra: en esta compu (whisper.cpp, gratis) salvo que el
+    /// administrador haya elegido Groq; si Groq falla, sigue en esta compu.
     async fn lyrics_with_ai(&self, meta: &Meta, audio: &Path) -> anyhow::Result<Option<Lyrics>> {
-        if let Some(key) = transcribe::groq_key() {
+        if let Some(ai) = self.ai.as_ref().filter(|ai| ai.settings().lyrics_at == "groq") {
             let t = Instant::now();
-            match transcribe::groq(&self.http, &key, audio).await {
+            match ai.transcribe((&meta.id, &meta.title), audio, meta.duration_s as f64).await {
                 Ok(l) => {
                     tracing::info!(id = %meta.id, ms = t.elapsed().as_millis() as u64, found = l.is_some(), "letra sacada con Groq");
                     if l.is_some() {

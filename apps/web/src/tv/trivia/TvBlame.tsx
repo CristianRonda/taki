@@ -4,7 +4,7 @@
 import type { RoomView, TriviaGame } from "@taki/protocol";
 import { useMemo } from "react";
 import { initial, playerName, thousands } from "../../lib/teams";
-import { BLAME_LEAD, BLAME_SEG, blameLines, blameTeams, current, said, secs, shapeOf, sideColor, TAG } from "../../lib/trivia";
+import { BLAME_LEAD, BLAME_SEG, blameLines, blameTeams, current, said, secs, shapeOf, sideColor, TAG, isTF } from "../../lib/trivia";
 import { ca, easing, INK, MUTED, ON, SOFT, sx, useTimeline, wa } from "../teams/anim";
 import { Board } from "../teams/Board";
 
@@ -291,12 +291,7 @@ export function TvBlame({ room, g, onSkipHint }: { room: RoomView; g: TriviaGame
                     >
                       {!year && (
                         <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" style={{ flex: "none" }}>
-                          <path
-                            d={shapeOf(q, v.choice).path}
-                            fill={q.kind === "trueFalse" ? "none" : ON}
-                            stroke={ON}
-                            strokeWidth={q.kind === "trueFalse" ? 3 : 0}
-                          />
+                          <path d={shapeOf(q, v.choice).path} fill={isTF(q) ? "none" : ON} stroke={ON} strokeWidth={isTF(q) ? 3 : 0} />
                         </svg>
                       )}
                       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{said(q, v.choice)}</span>

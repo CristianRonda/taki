@@ -49,6 +49,8 @@ type Result = {
   artist: string;
   state: "added" | "exists" | "lyricsUpdated" | "duplicate" | "failed";
   detail: string | null;
+  /** Lo que se sumó de trivia y revisión de letra (sin lo repetido). */
+  extras?: { questions: number; facts: number; ai: number; reviews: number };
 };
 
 const SCOPES: { id: Scope; label: string }[] = [
@@ -173,8 +175,8 @@ function ExportCard({ genres }: { genres: LibraryGenre[] }) {
       <span className="eyebrow">Exportar</span>
       <h2>Llévate tus canciones</h2>
       <p className="muted">
-        Un archivo <b>.taki</b> con todo lo de cada canción: audio, pista sin voz, voz, letra corregida, voces y portada. En la otra compu
-        se importa y queda lista para cantar, sin internet.
+        Un archivo <b>.taki</b> con todo lo de cada canción: audio, pista sin voz, voz, letra corregida, voces, portada y su trivia
+        (preguntas, datos curiosos y lo que ya hizo la IA). En la otra compu se importa y queda lista para cantar y jugar, sin internet.
       </p>
       <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
         <label className="col" style={{ gap: 4 }}>
@@ -313,6 +315,7 @@ function ImportCard({ onChange }: { onChange: () => void }) {
   };
 
   const count = (s: Result["state"]) => results?.filter((r) => r.state === s).length ?? 0;
+  const sum = (k: "questions" | "facts") => results?.reduce((n, r) => n + (r.extras?.[k] ?? 0), 0) ?? 0;
 
   return (
     <section className="share-card">
@@ -320,7 +323,7 @@ function ImportCard({ onChange }: { onChange: () => void }) {
       <h2>Trae canciones de otro Taki</h2>
       <p className="muted">
         Elige un archivo <b>.taki</b>. Las que ya tienes no se repiten; si el paquete trae la letra corregida y la tuya no, se usa la del
-        paquete.
+        paquete. La trivia se suma sin repetir preguntas ni datos curiosos.
       </p>
       <input
         ref={input}
@@ -365,6 +368,12 @@ function ImportCard({ onChange }: { onChange: () => void }) {
             {count("duplicate") ? ` · ${count("duplicate")} otra versión` : ""}
             {count("failed") ? ` · ${count("failed")} con problemas` : ""}
           </b>
+          {(sum("questions") > 0 || sum("facts") > 0) && (
+            <span className="muted" data-testid="import-trivia">
+              Trivia: {sum("questions")} {sum("questions") === 1 ? "pregunta nueva" : "preguntas nuevas"} · {sum("facts")}{" "}
+              {sum("facts") === 1 ? "dato curioso nuevo" : "datos curiosos nuevos"}
+            </span>
+          )}
           <ol className="import-list">
             {results.map((r) => (
               <li key={r.id} className={r.state}>

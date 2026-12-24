@@ -125,6 +125,10 @@ test("una noche por equipos: armar, proponer, sortear, cantar, votar y ganar", a
     await tv.waitForTimeout(12_000);
     await shot(tv, "tv-07-final");
     await expect(ana.getByTestId("phone-watch")).toContainText("Ganó");
+    // La imagen para redes con el resultado del equipo.
+    await ana.getByTestId("share-result").click();
+    await expect(ana.getByTestId("share-img")).toBeVisible();
+    await ana.getByTestId("share-img").screenshot({ path: "test-results/gallery/teams-share.png" });
   }
   expect(errors).toEqual([]);
 });

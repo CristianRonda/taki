@@ -209,7 +209,7 @@ function finalPlan(game: TeamGame, room: RoomView) {
   };
   const slotOf = (rank: number) => LAYOUT[N].indexOf(rank + 1);
   // Cada ronda: entra su carátula (S), se cuentan los puntos (T) y cae el «plac» (L).
-  const step = R <= 4 ? 1.75 : 1.25;
+  const step = R <= 4 ? 1.75 : R <= 6 ? 1.25 : 0.9;
   const S = songs.map((_, r) => 3.5 + r * step),
     T = S.slice(0, R - 1).map((s) => s + 0.95),
     L = T.map((x) => x + 0.6);
@@ -442,7 +442,10 @@ function finalFrame(P: FPlan, t: number) {
     if (r < 0) return 0;
     return prevCum(r, i) + (cum[r][i] - prevCum(r, i)) * Math.min(sp(T[r]), 1.12);
   };
-  const MINI = Math.min(56, Math.floor((W - 40 - (R - 1) * 10) / R));
+  // Con muchas (la trivia pone una por pregunta), en dos filas.
+  const COLS = R > 5 ? Math.ceil(R / 2) : R;
+  const MINI = Math.min(56, Math.floor((W - 40 - (COLS - 1) * 10) / COLS));
+  const miniPad = Math.max(0, (W - (COLS * MINI + (COLS - 1) * 10)) / 2);
   const cards = teams.map((tm, i) => {
     const hs = hist[i];
     let c = 0;
@@ -574,6 +577,7 @@ function finalFrame(P: FPlan, t: number) {
       plus,
       plusText,
       minis,
+      miniPad,
       avs,
       best: bestOn ? "Su mejor ronda: " + songs[best][0] : "",
       bestStyle: `position:absolute;left:0;right:0;bottom:14px;text-align:center;font-size:13px;font-weight:700;color:${tm.color};opacity:${pr(F + 0.9, F + 1.2).toFixed(2)}`,
@@ -730,7 +734,19 @@ export function TvFinal({ room, game }: { t: Taki; room: RoomView; game: TeamGam
             <span className="disp" style={sx(c.plus)}>
               {c.plusText}
             </span>
-            <div style={{ position: "absolute", left: 0, right: 0, bottom: 40, display: "flex", justifyContent: "center", gap: 10 }}>
+            <div
+              style={{
+                position: "absolute",
+                left: c.miniPad,
+                right: c.miniPad,
+                bottom: 40,
+                display: "flex",
+                flexWrap: "wrap",
+                justifyContent: "center",
+                columnGap: 10,
+                rowGap: 4,
+              }}
+            >
               {c.minis.map((m) => (
                 <div key={m.key} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
                   <span className="tm-mini" style={sx(m.box)}>

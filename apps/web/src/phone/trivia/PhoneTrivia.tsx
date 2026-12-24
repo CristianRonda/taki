@@ -1,6 +1,8 @@
 // Modo Trivia en el celular: «Arma la trivia» del anfitrión, responder (fichas
 // tipo Kahoot o la regla del año), el resultado de tu equipo y los controles del
 // anfitrión. Canvas «Taki · Modo Trivia (flujo)».
+import { ShareResult } from "../../ui/ShareResult";
+import { FloatingQs } from "../WaitBits";
 import type { FilterBy, Question, RoomView, TriviaFilter, TriviaGame, TriviaSettings } from "@taki/protocol";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { getJson } from "../../lib/api";
@@ -18,6 +20,7 @@ import {
   teamStory,
   totalsUntil,
   truth,
+  isTF,
 } from "../../lib/trivia";
 import { useNow, type Taki } from "../../lib/useTaki";
 import type { Send } from "../PhoneApp";
@@ -126,10 +129,11 @@ function Waiting(p: P & { title: string; text: string; pulse?: boolean }) {
           textAlign: "center",
         }}
       >
-        <span
-          className={p.pulse ? "ptv-pulse" : undefined}
-          style={{ width: 18, height: 18, borderRadius: "50%", background: "var(--brand)" }}
-        />
+        {p.pulse ? (
+          <span className="ptv-pulse" style={{ width: 18, height: 18, borderRadius: "50%", background: "var(--brand)" }} />
+        ) : (
+          <FloatingQs />
+        )}
         <h1 className="disp">{p.title}</h1>
         <p className="ptm-lead" style={{ maxWidth: 300 }}>
           {p.text}
@@ -410,7 +414,7 @@ function useLeft(t: Taki, g: TriviaGame) {
 
 function ShapeIcon({ q, i, size }: { q: Question; i: number; size: number }) {
   const s = shapeOf(q, i);
-  const tf = q.kind === "trueFalse";
+  const tf = isTF(q);
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ flex: "none" }}>
       <path d={s.path} fill={tf ? "none" : ON} stroke={ON} strokeWidth={tf ? 3 : 0} strokeLinecap="round" strokeLinejoin="round" />
@@ -437,7 +441,7 @@ function PhoneAnswer(p: P) {
     send(t)({ type: "triviaAnswer", choice });
     navigator.vibrate?.(30);
   };
-  const tf = q.kind === "trueFalse";
+  const tf = isTF(q);
   const header = (
     <>
       <Top {...p} onSettings={isHost ? p.onSettings : undefined} />
@@ -838,6 +842,25 @@ function PhoneFinal(p: P) {
         <h1 className="disp" style={{ fontSize: 36, lineHeight: "40px" }}>
           {won ? (g.settings.versus ? "¡Ganaste!" : "¡Ganó tu equipo!") : `Ganó ${names}`}
         </h1>
+        {k != null && (
+          <ShareResult
+            spec={{
+              mode: "Trivia musical",
+              headline: won ? (g.settings.versus ? "¡Gané la trivia!" : "¡Ganamos la trivia!") : "¡Jugué la trivia!",
+              name: g.teams[k]?.name ?? "Yo",
+              color: sideColor(g, k),
+              detail: `${g.results.length} preguntas · ${g.settings.versus ? "cada uno por su lado" : `equipo ${g.teams[k]?.name ?? ""}`}`,
+              stats: [
+                { label: "Puesto", value: `${order.indexOf(k) + 1}.º` },
+                { label: "Puntos", value: thousands(totals[k] ?? 0) },
+              ],
+              wall: g.lineup.map((c) => c.cover),
+              rows: order
+                .slice(0, 4)
+                .map((i) => ({ name: g.teams[i]?.name ?? "", value: thousands(totals[i] ?? 0), color: sideColor(g, i), me: i === k })),
+            }}
+          />
+        )}
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {order.slice(0, 8).map((i, n) => (

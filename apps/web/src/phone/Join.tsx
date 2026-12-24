@@ -1,10 +1,10 @@
-import { playerColors } from "@taki/design-tokens";
 import type { Character, RoomView } from "@taki/protocol";
 import { useEffect, useState } from "react";
 import { getJson } from "../lib/api";
 import { fmtPoints } from "../lib/night";
 import { Avatar } from "../ui/bits";
-import { CHARACTERS, CharacterArt } from "../ui/characters";
+import { CHARACTERS } from "../ui/characters";
+import { CharacterPicker, ColorPicker, freeColor } from "../ui/LookPicker";
 import { Logo } from "../ui/common";
 
 type Known = { name: string; color: string; character: Character; times: number; songs: number; bestVoice: number | null };
@@ -20,7 +20,7 @@ export function Join({
   error: string | null;
 }) {
   const taken = new Set(room?.players.filter((p) => p.connected).map((p) => p.color.toUpperCase()));
-  const firstFree = playerColors.find((c) => !taken.has(c)) ?? playerColors[0];
+  const firstFree = freeColor(taken);
   const [name, setName] = useState(localStorage.getItem("taki.lastName") ?? "");
   const [color, setColor] = useState<string>(localStorage.getItem("taki.lastColor") ?? firstFree);
   const saved = localStorage.getItem("taki.lastCharacter") as Character | null;
@@ -115,44 +115,11 @@ export function Join({
       )}
       <div className="col" style={{ gap: 8 }}>
         <span className="soft">Tu color (pinta tu letra, tus notas y tu personaje)</span>
-        <div className="colors" role="radiogroup" aria-label="Color">
-          {playerColors.map((c) => (
-            <button
-              type="button"
-              key={c}
-              role="radio"
-              aria-checked={color === c}
-              aria-label={c}
-              className="color"
-              disabled={taken.has(c)}
-              style={{ background: c, color: c }}
-              onClick={() => setColor(c)}
-            />
-          ))}
-        </div>
+        <ColorPicker value={color} onChange={setColor} taken={taken} />
       </div>
       <div className="col" style={{ gap: 8 }}>
         <span className="soft">Tu personaje en el escenario</span>
-        <div className="chars" role="radiogroup" aria-label="Personaje">
-          {CHARACTERS.map((c) => (
-            <button
-              type="button"
-              key={c.id}
-              role="radio"
-              aria-checked={character === c.id}
-              className="char"
-              style={{ "--c": color } as React.CSSProperties}
-              onClick={() => setCharacter(c.id)}
-              data-testid={`char-${c.id}`}
-            >
-              <CharacterArt kind={c.id} color={color} size={120} bust />
-              <b>{c.name}</b>
-            </button>
-          ))}
-        </div>
-        <span className="muted" style={{ fontSize: 13 }}>
-          {CHARACTERS.find((c) => c.id === character)?.trait}
-        </span>
+        <CharacterPicker value={character} onChange={setCharacter} color={color} />
       </div>
       {error && (
         <p role="alert" style={{ color: "var(--danger)", margin: 0 }}>

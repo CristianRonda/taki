@@ -1,5 +1,6 @@
 // Pantallas de la TV después de cantar: resultados, revelación de votos,
 // Los Premios de la noche y Los premios de la tribuna.
+import { BattleVoteWait } from "./wait/Waits";
 import { Segmented } from "../ui/Segmented";
 import type { Phase, RevealView, RoomView } from "@taki/protocol";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
@@ -11,6 +12,25 @@ import { Avatar, GenreBackdrop, Icon, Stars } from "../ui/bits";
 import { ReactionIcon } from "../ui/reactions";
 
 type Tab = "general" | "voice" | "public";
+
+/** Un número que sube contando desde 0 (respeta «reducir movimiento»). */
+function CountUp({ to, fmt, ms = 1200, delay = 0 }: { to: number; fmt: (n: number) => string; ms?: number; delay?: number }) {
+  const still = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const [v, setV] = useState(still ? to : 0);
+  useEffect(() => {
+    if (still) return setV(to);
+    let raf = 0;
+    const t0 = performance.now() + delay;
+    const step = (t: number) => {
+      const k = Math.max(0, Math.min(1, (t - t0) / ms));
+      setV(to * (1 - Math.pow(1 - k, 3)));
+      if (k < 1) raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [to, ms, delay, still]);
+  return <>{fmt(v)}</>;
+}
 
 export function TvResults({
   room,
@@ -38,6 +58,9 @@ export function TvResults({
   const before = useMemo(() => ranking(room, idx), [room, idx]);
   const after = useMemo(() => ranking(room), [room]);
   if (!h) return null;
+  // Batalla: mientras se vota, los reflectores.
+  if (h.battle && h.singers.length === 2 && voting && room.settings.scoring !== "voice")
+    return <BattleVoteWait room={room} h={h} votesClose={votesClose} offset={offset} />;
   const next = room.queue[0];
   const voters = room.players.filter((p) => p.connected && !h.singers.includes(p.id));
   const sortBy = (r: RankRow) => (tab === "voice" ? (r.voice ?? -1) : tab === "public" ? (r.pub ?? -1) : r.points);
@@ -125,10 +148,16 @@ export function TvResults({
           )}
           {!voting && (
             <div className="score-cards">
-              {h.scores.map((s) => {
+              {h.scores.map((s, i) => {
                 const p = playerOf(room, s.player);
+                const total = (x: (typeof h.scores)[number]) => (x.voice?.points ?? 0) + (x.public ?? 0) * 1000;
+                const win = h.scores.length > 1 && h.scores.every((o) => o === s || total(s) > total(o));
                 return (
-                  <article key={s.player} className="score-card" style={{ "--pc": p?.color } as CSSProperties}>
+                  <article
+                    key={s.player}
+                    className={`score-card card-in ${win ? "win" : ""}`}
+                    style={{ "--pc": p?.color, animationDelay: `${i * 0.18}s` } as CSSProperties}
+                  >
                     <div className="row">
                       <Avatar name={p?.name ?? "?"} color={p?.color} character={p?.character} size={56} glow />
                       <div className="col" style={{ gap: 0 }}>
@@ -141,18 +170,24 @@ export function TvResults({
                         <div className="col" style={{ gap: 0 }}>
                           <span className="eyebrow muted">Voz</span>
                           <span className="big-num" style={{ color: p?.color }}>
-                            {s.voice ? fmtPoints(s.voice.points) : "—"}
+                            {s.voice ? <CountUp to={s.voice.points} fmt={fmtPoints} delay={300 + i * 180} /> : "—"}
                           </span>
                         </div>
                       )}
                       {scoring !== "voice" && (
                         <div className="col" style={{ gap: 0 }}>
                           <span className="eyebrow muted">Público</span>
-                          <span className="big-num">{s.public != null ? `${fmtStars(s.public)}★` : "—"}</span>
+                          <span className="big-num">
+                            {s.public != null ? <CountUp to={s.public} fmt={(v) => `${fmtStars(v)}★`} delay={500 + i * 180} /> : "—"}
+                          </span>
                         </div>
                       )}
                     </div>
-                    {scoring !== "voice" && <Stars n={s.public ?? 0} size={26} />}
+                    {scoring !== "voice" && (
+                      <span className="stars-pop" style={{ "--d0": `${0.6 + i * 0.18}s` } as CSSProperties}>
+                        <Stars n={s.public ?? 0} size={26} />
+                      </span>
+                    )}
                     {s.voice && (
                       <dl className="stats">
                         <dt>Notas</dt>
@@ -310,23 +345,34 @@ export function TvReveal({ room, reveal, nextAt, offset }: { room: RoomView; rev
   const voter = cur ? playerOf(room, cur.voter) : null;
   const award = cur && cur.stars === 0;
   const total = reveal.shown.length + reveal.remaining;
+  // Lo que dura el anillo hasta el siguiente voto: se fija una vez por voto.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const ringS = useMemo(() => Math.max(0.2, (nextAt - now) / 1000), [nextAt]);
   return (
     <main className="tv reveal" data-testid="reveal">
       <GenreBackdrop genre="neon" />
       <div className="reveal-grid">
-        <section className="col reveal-now" style={{ alignItems: "center", textAlign: "center", gap: 20 }}>
+        <section key={cur?.voter ?? "none"} className="col reveal-now" style={{ alignItems: "center", textAlign: "center", gap: 20 }}>
           <span className="eyebrow" style={{ color: "var(--gold)" }}>
             {owner?.name} decidió revelar los votos
           </span>
           {voter ? (
             <>
-              <Avatar name={voter.name} color={voter.color} character={voter.character} size={120} glow />
-              <p className="tv-title" style={{ margin: 0 }}>
+              <div className="reveal-av" style={{ "--vc": voter.color } as CSSProperties}>
+                <span className="reveal-burst" aria-hidden="true" />
+                <span className="reveal-burst late" aria-hidden="true" />
+                <Avatar name={voter.name} color={voter.color} character={voter.character} size={120} glow />
+              </div>
+              <p className="tv-title reveal-line" style={{ margin: 0 }}>
                 {voter.name}… {award ? `votó por ${owner?.name}` : `le dio a ${owner?.name}…`}
               </p>
-              {!award && <Stars n={cur.stars} size={64} />}
               {!award && (
-                <p className="soft" style={{ fontSize: 26, margin: 0 }}>
+                <span className="stars-pop slow" style={{ "--d0": "0.7s" } as CSSProperties}>
+                  <Stars n={cur.stars} size={64} />
+                </span>
+              )}
+              {!award && (
+                <p className="soft reveal-line late" style={{ fontSize: 26, margin: 0 }}>
                   {REVEAL_LINES[Math.max(0, cur.stars - 1)][1]}
                 </p>
               )}
@@ -347,7 +393,7 @@ export function TvReveal({ room, reveal, nextAt, offset }: { room: RoomView; rev
             {reveal.shown.map((v, i) => {
               const p = playerOf(room, v.voter);
               return (
-                <li key={v.voter} className={i === reveal.shown.length - 1 ? "now" : ""}>
+                <li key={v.voter} className={i === reveal.shown.length - 1 ? "now vote-in" : ""}>
                   <Avatar name={p?.name ?? "?"} color={p?.color} character={p?.character} size={36} />
                   <b className="grow">{p?.name}</b>
                   {v.stars > 0 ? <Stars n={v.stars} size={22} /> : <span className="muted">votó</span>}
@@ -355,7 +401,7 @@ export function TvReveal({ room, reveal, nextAt, offset }: { room: RoomView; rev
               );
             })}
             {Array.from({ length: reveal.remaining }, (_, i) => (
-              <li key={`h${i}`}>
+              <li key={`h${i}`} className="hid-row" style={{ animationDelay: `${i * 0.25}s` }}>
                 <span className="avatar hid" style={{ width: 36, height: 36 }}>
                   ?
                 </span>
@@ -370,7 +416,14 @@ export function TvReveal({ room, reveal, nextAt, offset }: { room: RoomView; rev
                 ? `Quedan ${reveal.remaining} ${reveal.remaining === 1 ? "voto" : "votos"} por revelar`
                 : `Listo: ${total} ${total === 1 ? "voto" : "votos"}`}
             </span>
-            {reveal.remaining > 0 && <span>Siguiente voto en {Math.max(0, Math.ceil((nextAt - now) / 1000))}…</span>}
+            {reveal.remaining > 0 && (
+              <span className="row" style={{ gap: 8 }}>
+                <svg key={nextAt} className="next-ring" width="22" height="22" viewBox="0 0 22 22" aria-hidden="true">
+                  <circle cx="11" cy="11" r="9" style={{ animationDuration: `${ringS}s` }} />
+                </svg>
+                Siguiente voto en {Math.max(0, Math.ceil((nextAt - now) / 1000))}…
+              </span>
+            )}
           </div>
         </section>
       </div>

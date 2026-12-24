@@ -1,6 +1,7 @@
 // Datos de la pantalla de la biblioteca (/admin). El filtrado, el orden, los
 // grupos y la paginación los hace el servidor (taki-media/src/browse.rs).
 import type { GenreDef, Song } from "@taki/protocol";
+import type { SongTrivia, TriviaTab } from "../lib/aiQueue";
 
 export type Issue =
   | "noLyrics"
@@ -48,6 +49,8 @@ export type AdminSong = Song & {
   /** La revisión de la letra de hoy (null: no se revisó o la letra cambió). */
   review: LyricsReview | null;
   reviewPending: boolean;
+  /** Lo que tiene para la trivia (preguntas, datos, emojis, letra contada). */
+  trivia?: SongTrivia;
 };
 
 export type PageInfo = { page: number; size: number; total: number; pages: number };
@@ -107,9 +110,21 @@ export type Filters = {
   artist: string;
   album: string;
   issues: "" | "any" | "serious" | "lyrics" | "data";
+  /** Lo que tiene para la trivia: sin nada, sin datos curiosos o con datos por revisar. */
+  trivia: TriviaTab;
 };
 
-export const NO_FILTERS: Filters = { q: "", sort: "recent", genre: "", decade: "", year: "", artist: "", album: "", issues: "" };
+export const NO_FILTERS: Filters = {
+  q: "",
+  sort: "recent",
+  genre: "",
+  decade: "",
+  year: "",
+  artist: "",
+  album: "",
+  issues: "",
+  trivia: "",
+};
 
 /** La dirección para pedir una página con esos filtros (sin los vacíos). */
 export function songsUrl(f: Filters, page: number, size = 24) {

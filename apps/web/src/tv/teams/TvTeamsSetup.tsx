@@ -1,5 +1,6 @@
 // Modo Equipos en la TV antes de cantar: arma los equipos, las canciones de
 // cada equipo y las rondas. Copia del canvas (pantallas 1, 3 y 6).
+import { TeamsWaitMusic } from "../wait/Waits";
 import type { RoomView, Round, TeamGame, TeamsSettings } from "@taki/protocol";
 import { useState, type CSSProperties, type DragEvent } from "react";
 import type { Taki } from "../../lib/useTaki";
@@ -48,6 +49,7 @@ export function TvForming({ t, room, game, trivia = false }: Props & { trivia?: 
   };
   return (
     <Board testId="tv-teams-forming">
+      <TeamsWaitMusic />
       <Head
         label={trivia ? "Trivia musical" : "Modo equipos"}
         title="Arma los equipos"
@@ -175,7 +177,7 @@ export function TvForming({ t, room, game, trivia = false }: Props & { trivia?: 
         {teams.map((tm) => (
           <div
             key={tm.k}
-            className="g rise"
+            className="g rise wt-breathe"
             data-testid={`team-card-${tm.k}`}
             onDragOver={(e) => {
               e.preventDefault();
@@ -191,7 +193,7 @@ export function TvForming({ t, room, game, trivia = false }: Props & { trivia?: 
               gap: 14,
               minWidth: 0,
               overflow: "hidden",
-              animationDelay: `${tm.k * 0.08}s`,
+              animationDelay: `${tm.k * 0.08}s, ${tm.k * 1.2}s`,
               boxShadow: `inset 0 1px 0 var(--glass-hi),inset 0 0 0 ${over === tm.k ? 2 : 1}px ${over === tm.k ? tm.color : tint(tm.color, 33)},0 24px 60px var(--shade-soft)`,
             }}
           >

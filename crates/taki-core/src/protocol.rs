@@ -35,6 +35,11 @@ pub enum ClientMsg {
     ClaimHost {
         host_token: String,
     },
+    /// Cambiar mi color y mi personaje sin salir de la sala.
+    SetLook {
+        color: String,
+        character: Character,
+    },
     AddSong {
         url: String,
         /// Cantarla a dúo con esta persona desde el principio.
@@ -301,6 +306,8 @@ pub enum ServerMsg {
         from: Id,
         to: Id,
     },
+    /// Te sacaron de la sala desde el admin: el celular olvida su token.
+    Kicked,
     /// El anfitrión no pasó el control: solo lo muestra el celular `to`.
     HostDeclined {
         to: Id,

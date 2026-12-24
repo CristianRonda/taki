@@ -100,11 +100,6 @@
   color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--line);
 }
-.tabs-seg {
-  position: sticky;
-  top: 8px;
-  z-index: 3;
-}
 .finder {
   --sk-min: 140px;
 }
@@ -267,7 +262,10 @@
 /* ---------- pantallas nuevas del celular ---------- */
 .ph {
   position: relative;
-  background: radial-gradient(120% 50% at 50% 0%, color-mix(in srgb, var(--g-1, var(--brand)) 14%, transparent), transparent 70%);
+  /* Arriba, el color de la barra del navegador (ver glass.css). */
+  background:
+    linear-gradient(180deg, var(--bar-top), transparent calc(env(safe-area-inset-top) + 72px)),
+    radial-gradient(120% 50% at 50% 0%, color-mix(in srgb, var(--g-1, var(--brand)) 14%, transparent), transparent 70%);
 }
 .btn.big {
   min-height: 56px;
@@ -549,9 +547,13 @@
   text-transform: uppercase;
   color: var(--ink-soft);
 }
-/* Con el botón flotante en pantalla, los avisos salen encima de él. */
-body:has(.fab) .toast {
-  bottom: calc(92px + env(safe-area-inset-bottom));
+/* Con la barra de abajo y la cola asomando, los avisos salen encima de ellas. */
+body:has(.dock) .toast {
+  bottom: calc(var(--peek-h) + 12px + env(safe-area-inset-bottom));
+}
+/* Con una hoja abierta encima, el aviso va abajo del todo (no tapa la lista). */
+body:has(.fsheet) .toast {
+  bottom: calc(20px + env(safe-area-inset-bottom));
 }
 .seg.seg-sm button {
   min-height: 34px;
@@ -613,31 +615,6 @@ body:has(.fab) .toast {
   font-size: 13px;
 }
 /* La portada (o el degradado del ritmo) es el botón de escuchar 15 s. */
-/* Botón flotante: pegar un link de YouTube (abre la hoja de siempre). */
-.fab {
-  position: fixed;
-  right: max(16px, calc(50vw - 260px + 16px));
-  bottom: calc(20px + env(safe-area-inset-bottom));
-  z-index: 35;
-  height: 56px;
-  padding: 0 20px 0 16px;
-  border: 0;
-  border-radius: var(--radius-pill);
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font: 700 16px var(--font-sans);
-  color: var(--on-brand);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--brand) 82%, var(--ink)), var(--brand) 55%);
-  box-shadow:
-    var(--glow-brand),
-    0 12px 30px color-mix(in srgb, var(--surface-0) 60%, transparent),
-    inset 0 1px 0 var(--glass-hi);
-  cursor: pointer;
-}
-.fab:active {
-  transform: scale(0.97);
-}
 .g-dot {
   width: 10px;
   height: 10px;
@@ -768,7 +745,7 @@ body:has(.fab) .toast {
 /* micrófono (diseño v2 «Micrófono»): todo en una pantalla, sin scroll, con los
    controles siempre abajo. */
 .ph.ph-mic {
-  min-height: 100dvh;
+  min-height: 100svh;
   padding-bottom: calc(16px + env(safe-area-inset-bottom));
 }
 .mic {
@@ -1112,5 +1089,822 @@ body:has(.fab) .toast {
 @keyframes turn-bob {
   50% {
     transform: translateY(-6px);
+  }
+}
+
+/* Tocar tu avatar para cambiarlo */
+.me-avatar {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 50%;
+  cursor: pointer;
+  flex: none;
+}
+.me-avatar-edit {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  color: var(--ink);
+  border: 2px solid var(--surface-0);
+}
+.look-sheet {
+  max-height: 92svh;
+  overflow-y: auto;
+}
+
+/* ---------- pantalla principal (opción D del canvas, medidas del diseño) ---------- */
+:root {
+  /* Alto de la hoja de la cola asomando (con la barra flotante encima). */
+  --peek-h: 290px;
+}
+.ph .disp {
+  font-family: var(--font-display);
+}
+.ph.ph-home {
+  padding-bottom: calc(var(--peek-h) + 16px + env(safe-area-inset-bottom));
+}
+.ph-home .ph-head .turn-chip,
+.qd-turn {
+  flex: none;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--coral) 16%, transparent);
+  color: var(--coral);
+  font-size: 13px;
+  font-weight: 700;
+}
+.home-stage {
+  gap: var(--space-4);
+}
+.art {
+  flex: none;
+  display: block;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  background: linear-gradient(135deg, var(--t1, var(--brand)), var(--t2, var(--brand-2)));
+}
+
+/* El escenario: lo que suena, grande y al centro. */
+.stage {
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+.stage-art {
+  border-radius: 28px;
+  box-shadow: 0 20px 60px color-mix(in srgb, var(--t1, var(--brand)) 40%, transparent);
+  animation: stage-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@keyframes stage-in {
+  from {
+    transform: scale(0.85);
+    opacity: 0;
+  }
+}
+.stage-meta {
+  gap: 0;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+}
+.stage-who {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--brand);
+}
+.stage-title {
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 700;
+  max-width: 100%;
+}
+.stage-sub {
+  font-size: 13px;
+}
+.stage-bar {
+  width: 250px;
+  max-width: 80%;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.stage-bar i {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--brand);
+}
+.eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+.eq i {
+  display: block;
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--brand);
+  transform-origin: bottom;
+  animation: eq 0.9s ease-in-out infinite;
+}
+.eq i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.eq i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+@keyframes eq {
+  50% {
+    transform: scaleY(0.3);
+  }
+}
+.stage-ctl {
+  gap: 12px;
+  justify-content: center;
+  align-items: center;
+}
+.ctl-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: 600 13px var(--font-sans);
+  cursor: pointer;
+}
+.ctl-main {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--ink);
+  color: var(--surface-0);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.ctl-pill:active,
+.ctl-main:active,
+.react-dot:active {
+  transform: scale(0.94);
+}
+.stage-react {
+  gap: 12px;
+  justify-content: center;
+}
+.react-dot {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--rc);
+  border: 1px solid color-mix(in srgb, var(--rc) 50%, transparent);
+  background: color-mix(in srgb, var(--rc) 16%, transparent);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+.react-dot:disabled {
+  opacity: 0.6;
+}
+.react-n {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--rc);
+  color: var(--surface-0);
+  font-size: 11px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+}
+.stage-note {
+  font-size: 13px;
+  min-height: 18px;
+}
+.stage .vote-card,
+.stage > .card {
+  width: 100%;
+  text-align: left;
+}
+.start-card {
+  text-align: center;
+  align-items: center;
+}
+.start-mode {
+  font-size: 28px;
+  line-height: 34px;
+}
+.wait-up {
+  gap: 12px;
+  align-items: center;
+}
+
+/* La cola: asoma desde abajo, detrás de la barra flotante, y se sube entera. */
+.qdock {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(100%, 520px);
+  bottom: 0;
+  /* 2 filas: 290 px como el diseño; con 1 fila, 58 px menos. */
+  height: calc(174px + var(--rows, 2) * 58px + env(safe-area-inset-bottom));
+  z-index: 33;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 16px 0;
+  border-radius: 30px 30px 0 0;
+  background: var(--dock-sheet);
+  border-top: 1px solid var(--dock-line);
+  /* Lo de atrás (la tarjeta de voto, el escenario) pasa por debajo: desenfocado no se lee. */
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  transition: height 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.qdock.open {
+  height: calc(100dvh - env(safe-area-inset-top) - 60px);
+}
+.qd-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 32;
+  background: color-mix(in srgb, var(--surface-0) 45%, transparent);
+  animation: fade-in 0.2s ease;
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.qd-head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: none;
+}
+.qd-grip,
+.fsheet-grip {
+  align-self: center;
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ink) 25%, transparent);
+}
+.qd-row {
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.qd-title {
+  font-size: 18px;
+  font-weight: 700;
+}
+.qd-title.open {
+  font-size: 20px;
+}
+.qd-hint {
+  flex: none;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.qd-peek {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.qd-item {
+  width: 100%;
+  height: 50px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  border-radius: 16px;
+  border: 1px solid var(--dock-row-line);
+  background: var(--dock-row);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.qd-item.mine,
+.q-item.mine {
+  background: color-mix(in srgb, var(--me) 14%, transparent);
+  border-color: color-mix(in srgb, var(--me) 50%, transparent);
+}
+.qd-item .n {
+  width: 14px;
+  flex: none;
+  text-align: center;
+  color: var(--ink-muted);
+  font-weight: 700;
+  font-size: 13px;
+}
+.qd-item .art {
+  border-radius: 8px;
+}
+.qd-t {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.qd-t b {
+  font-weight: 600;
+  font-size: 15px;
+}
+.qd-t span {
+  font-size: 13px;
+  font-weight: 600;
+}
+.qd-empty {
+  padding: 8px 4px;
+  font-size: 14px;
+}
+.qd-body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 -16px;
+  padding: 0 16px calc(116px + env(safe-area-inset-bottom));
+}
+.q-list {
+  gap: 6px;
+}
+.q-hint {
+  margin-top: -4px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.q-list .q-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  border-radius: 16px;
+  border: 1px solid var(--dock-row-line);
+  background: var(--dock-row);
+}
+.q-list .q-item.now {
+  background: var(--surface-2);
+}
+.q-list .q-item.dragging {
+  border-color: var(--me);
+}
+.q-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 58px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-width: 0;
+}
+.q-main:disabled {
+  cursor: default;
+}
+.q-grip {
+  flex: none;
+  color: var(--ink-faint);
+}
+.q-item.now .q-grip {
+  color: var(--brand);
+}
+.q-main .art {
+  border-radius: 9px;
+}
+.q-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.q-t {
+  font-weight: 600;
+  font-size: 15px;
+}
+.q-who {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.q-st {
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+.q-st.ok {
+  color: var(--success);
+}
+.q-st.duo {
+  color: var(--brand-3);
+}
+.q-st.now {
+  color: var(--brand);
+}
+.q-st.failed {
+  color: var(--danger);
+}
+.q-list .q-actions {
+  margin: 0;
+  padding: 0 12px 12px 42px;
+  align-items: center;
+  justify-content: flex-start;
+}
+.q-remove {
+  margin-left: auto;
+}
+
+/* La barra flotante de abajo: Mi noche · + · Anfitrión. */
+.dock {
+  position: fixed;
+  left: max(14px, calc(50% - 260px + 14px));
+  right: max(14px, calc(50% - 260px + 14px));
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  height: 78px;
+  padding: 0 10px;
+  z-index: 36;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-radius: 30px;
+  background: var(--dock);
+  border: 1px solid var(--line);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+.dock-btn {
+  position: relative;
+  width: 96px;
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font: 600 12px var(--font-sans);
+  cursor: pointer;
+}
+.dock-btn.on {
+  color: var(--ink);
+}
+.dock-minis {
+  display: flex;
+}
+.dock-minis > * {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 2px solid var(--dock-edge);
+  object-fit: cover;
+  box-sizing: border-box;
+}
+.dock-minis > * + * {
+  margin-left: -9px;
+}
+.dock-minis .m0 {
+  background: linear-gradient(135deg, var(--brand), var(--brand-2));
+}
+.dock-minis .m1 {
+  background: linear-gradient(135deg, var(--brand-3), var(--brand));
+}
+.dock-minis .m2 {
+  background: linear-gradient(135deg, var(--coral), var(--gold));
+}
+.dock-badge {
+  position: absolute;
+  top: 4px;
+  right: 16px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--lime);
+  color: var(--surface-0);
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+.dock-add {
+  width: 68px;
+  height: 68px;
+  margin-top: -34px;
+  flex: none;
+  border-radius: 50%;
+  border: 4px solid var(--surface-0);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--surface-0);
+  background: var(--brand);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--brand) 55%, transparent);
+  cursor: pointer;
+  animation: dock-pulse 2.4s ease-in-out infinite;
+}
+@keyframes dock-pulse {
+  50% {
+    box-shadow: 0 0 0 10px color-mix(in srgb, var(--brand) 0%, transparent);
+  }
+}
+.dock-add:active {
+  transform: scale(0.95);
+}
+
+/* Hojas casi a pantalla completa: agregar y anfitrión. */
+.fsheet-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 39;
+  display: grid;
+  /* minmax(0): la tira de artistas (scroll lateral) no estira la hoja. */
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+}
+/* El oscurecido va aparte: si se desvaneciera el contenedor, la hoja también
+   arrancaría transparente y se vería lo de atrás (el parpadeo al abrir). */
+.fsheet-bg::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: color-mix(in srgb, var(--surface-0) 60%, transparent);
+  animation: fade-in 0.2s ease;
+}
+.fsheet-bg > .fsheet {
+  position: relative;
+}
+.fsheet {
+  width: 100%;
+  min-width: 0;
+  max-width: 520px;
+  margin: 0 auto;
+  height: calc(100dvh - env(safe-area-inset-top) - 24px);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  background: var(--glass-sheen), var(--surface-solid);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  /* Sube entera desde abajo (sin opacidad ni blur: así no parpadea lo de atrás). */
+  will-change: transform;
+  animation: sheet-up 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+.fsheet-bg.leaving::before {
+  animation: fade-out 0.2s ease forwards;
+}
+.fsheet-bg.leaving .fsheet {
+  animation: sheet-down 0.2s ease-in forwards;
+}
+@keyframes sheet-down {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+.add-round.done {
+  background: color-mix(in srgb, var(--success) 22%, var(--surface-1));
+  color: var(--success);
+  box-shadow: none;
+}
+.fsheet-grip {
+  flex: none;
+  margin-top: 10px;
+}
+.fsheet-head {
+  flex: none;
+  align-items: center;
+  padding: 6px 16px 8px 20px;
+  font-size: 20px;
+  touch-action: none;
+  cursor: grab;
+}
+.fsheet-x {
+  width: 40px;
+  padding: 0;
+}
+.fsheet-body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 16px calc(24px + env(safe-area-inset-bottom));
+  gap: var(--space-4);
+}
+.host-guest {
+  gap: var(--space-4);
+}
+.search-row {
+  gap: 8px;
+  align-items: center;
+}
+.link-btn {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface-1);
+  color: var(--ink-soft);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.link-hit {
+  gap: 10px;
+}
+
+/* Mi noche: un destello desde la barra y las carátulas caen a la pared. */
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 41;
+  overflow: hidden;
+  background: var(--surface-0);
+  animation: fade-in 0.2s ease;
+}
+.splash-bloom {
+  position: absolute;
+  left: -60vmax;
+  bottom: -60vmax;
+  width: 150vmax;
+  height: 150vmax;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--gold) 45%, transparent),
+    color-mix(in srgb, var(--atmo-wine) 95%, transparent) 40%,
+    var(--surface-0) 70%
+  );
+  transform-origin: 25% 75%;
+  animation: bloom 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes bloom {
+  from {
+    transform: scale(0.04);
+    opacity: 0;
+  }
+}
+.splash-body {
+  position: relative;
+  height: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  overflow-y: auto;
+  padding: calc(20px + env(safe-area-inset-top)) var(--space-4) calc(24px + env(safe-area-inset-bottom));
+  gap: var(--space-4);
+}
+.splash-eb {
+  color: var(--gold);
+}
+.splash-h {
+  font-size: 28px;
+  line-height: 34px;
+}
+.splash-x {
+  width: 44px;
+  padding: 0;
+}
+.splash-up {
+  animation: rise 0.6s ease-out both;
+}
+.splash-up.late {
+  animation-delay: 0.45s;
+}
+.splash-up.later {
+  animation-delay: 0.6s;
+}
+@keyframes rise {
+  from {
+    transform: translateY(30px);
+    opacity: 0;
+  }
+}
+.splash-wall {
+  align-self: center;
+  width: min(100%, 320px);
+  aspect-ratio: 1;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+  grid-auto-flow: dense;
+  gap: 6px;
+  padding: 10px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(180deg, var(--atmo-wine), var(--surface-0));
+  border: 1px solid var(--line);
+  box-shadow: var(--glass-shadow);
+  animation: pop 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2) 0.1s both;
+}
+.splash-wall > span {
+  border-radius: 10px;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--brand), var(--brand-2));
+  animation: fall 0.8s cubic-bezier(0.2, 0.9, 0.25, 1.1) var(--d, 0s) both;
+}
+.splash-wall > span:nth-child(3n) {
+  background: linear-gradient(135deg, var(--gold), var(--coral));
+}
+.splash-wall > span:nth-child(3n + 1) {
+  background: linear-gradient(135deg, var(--brand-3), var(--lime));
+}
+.splash-wall img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.sw-best {
+  grid-column: 2 / 4;
+  grid-row: 2 / 4;
+  border-radius: 16px !important;
+  box-shadow:
+    0 0 0 3px var(--gold),
+    0 10px 30px color-mix(in srgb, var(--gold) 40%, transparent);
+  z-index: 1;
+}
+@keyframes fall {
+  from {
+    transform: translateY(-120%) scale(0.4) rotate(14deg);
+    opacity: 0;
+  }
+}
+@keyframes pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.04);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .splash-bloom,
+  .splash-wall,
+  .splash-wall > span,
+  .splash-up,
+  .stage-art,
+  .eq i,
+  .fsheet,
+  .dock-add,
+  .qdock {
+    animation: none;
+    transition: none;
   }
 }

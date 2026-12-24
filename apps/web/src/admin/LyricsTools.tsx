@@ -1,5 +1,7 @@
 // Herramientas de la letra en la Biblioteca: sincronizarla con el audio (IA),
 // sacarla de lo que se canta, elegir otra versión de LRCLIB o editarla a mano.
+import { Icon } from "../ui/bits";
+import { LIST, MIC, PENCIL, WAVE } from "./icons";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { getJson } from "../lib/api";
@@ -81,7 +83,9 @@ export function LyricsTools({
       <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
         <button
           type="button"
-          className="btn btn-sm btn-primary"
+          className="tool-btn primary"
+          data-tip={hasLyrics ? "Editar letra" : "Escribir la letra"}
+          aria-label={hasLyrics ? "Editar letra" : "Escribir la letra"}
           onClick={() =>
             openLyricsEditor({
               songId,
@@ -95,18 +99,41 @@ export function LyricsTools({
           }
           data-testid="edit-lyrics"
         >
-          {hasLyrics ? "Editar letra" : "Escribir la letra"}
+          <Icon d={PENCIL} size={18} />
         </button>
         {hasLyrics && (
-          <button type="button" className="btn btn-sm" onClick={resync} disabled={busy} data-testid="resync-lyrics">
-            Sincronizar con el audio
+          <button
+            type="button"
+            className="tool-btn"
+            data-tip="Sincronizar con el audio"
+            aria-label="Sincronizar con el audio"
+            onClick={resync}
+            disabled={busy}
+            data-testid="resync-lyrics"
+          >
+            <Icon d={WAVE} size={18} />
           </button>
         )}
-        <button type="button" className="btn btn-sm" onClick={fromAudio} disabled={busy} data-testid="lyrics-from-audio">
-          Sacar la letra del audio
+        <button
+          type="button"
+          className="tool-btn"
+          data-tip="Sacar la letra del audio"
+          aria-label="Sacar la letra del audio"
+          onClick={fromAudio}
+          disabled={busy}
+          data-testid="lyrics-from-audio"
+        >
+          {busy ? <span className="spin" /> : <Icon d={MIC} size={18} />}
         </button>
-        <button type="button" className="btn btn-sm" onClick={() => setMode("pick")} aria-haspopup="dialog">
-          {hasLyrics ? "Elegir otra letra" : "Buscar la letra"}
+        <button
+          type="button"
+          className="tool-btn"
+          data-tip={hasLyrics ? "Elegir otra letra" : "Buscar la letra"}
+          aria-label={hasLyrics ? "Elegir otra letra" : "Buscar la letra"}
+          onClick={() => setMode("pick")}
+          aria-haspopup="dialog"
+        >
+          <Icon d={LIST} size={18} />
         </button>
       </div>
       {msg && <span className={msg.err ? "err-text" : "ok-text"}>{msg.text}</span>}

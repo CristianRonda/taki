@@ -153,6 +153,33 @@ impl Library {
         Ok(out)
     }
 
+    /// Las preguntas guardadas de un tipo, con lo que se sabe de cada una.
+    pub fn trivia_of_kind(&self, kind: QuestionKind) -> anyhow::Result<Vec<(String, BankMeta, Question)>> {
+        let c = self.c();
+        let mut st =
+            c.prepare("SELECT id,song_id,variant,asked,disabled,edited,body_json FROM trivia_questions WHERE kind=?1 ORDER BY id")?;
+        let rows = st.query_map([kind.as_str()], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                BankMeta { song_id: r.get(1)?, kind, variant: r.get(2)?, asked: r.get(3)?, disabled: r.get(4)?, edited: r.get(5)? },
+                r.get::<_, String>(6)?,
+            ))
+        })?;
+        let mut out = vec![];
+        for row in rows {
+            let (id, meta, body) = row?;
+            if let Ok(q) = serde_json::from_str::<Question>(&body) {
+                out.push((id, meta, q));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Borra una pregunta que ya no se puede armar (las editadas a mano se quedan).
+    pub fn trivia_drop(&self, id: &str) -> anyhow::Result<bool> {
+        Ok(self.c().execute("DELETE FROM trivia_questions WHERE id=?1 AND edited=0", [id])? > 0)
+    }
+
     /// Guarda preguntas nuevas (las que ya están no se tocan).
     pub fn trivia_add(&self, qs: &[(String, Question)]) -> anyhow::Result<usize> {
         let mut c = self.c();
@@ -348,6 +375,7 @@ mod tests {
             picture: None,
             song: None,
             playing: None,
+            fact: None,
         }
     }
 

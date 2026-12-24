@@ -20,6 +20,20 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
+  /* En el celular la pantalla no se mueve sola: sin zoom por doble toque, sin
+     rebote al jalar y sin agrandar letras al girar. */
+  touch-action: manipulation;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+/* El iPhone hace zoom al tocar un campo con letra de menos de 16 px. */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
 }
 h1,
 h2,
@@ -262,4 +276,98 @@ select option {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Compartir el resultado como imagen para redes. */
+.share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.share-sheet a.btn {
+  text-decoration: none;
+}
+.share-sheet {
+  max-height: 96svh;
+  overflow: auto;
+}
+.share-img {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 56svh;
+  aspect-ratio: 1080 / 1350;
+  margin: 0 auto;
+  border-radius: 18px;
+  box-shadow: 0 18px 40px var(--shade);
+}
+.share-wait {
+  height: 56svh;
+  background: linear-gradient(110deg, var(--surface-1) 30%, var(--surface-2) 50%, var(--surface-1) 70%);
+  background-size: 250% 100%;
+  animation: share-wait 1.2s linear infinite;
+}
+@keyframes share-wait {
+  from {
+    background-position: 150% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+.share-btn.icon {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  flex: none;
+}
+.my-songs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.my-songs li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.my-cover {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 10px;
+  object-fit: cover;
+  background: var(--surface-2);
+}
+/* «Otro color»: un arcoíris que abre el selector de tono */
+.color.color-own:not([aria-checked="true"]) {
+  background: var(--spectrum-conic);
+}
+.hue-range {
+  appearance: none;
+  width: 100%;
+  height: 14px;
+  border-radius: 99px;
+  background: var(--spectrum-line);
+}
+.hue-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 3px solid var(--surface-0);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.5);
+}
+.hue-range::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--ink);
+  border: 3px solid var(--surface-0);
 }

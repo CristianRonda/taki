@@ -5,8 +5,10 @@
 // ⋯ o el clic derecho abren el menú con lo demás.
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { triviaChips } from "../lib/aiQueue";
 import { log } from "../lib/logger";
 import { Icon } from "../ui/bits";
+import { PENCIL, MORE } from "./icons";
 import { Cover } from "./Cover";
 import { openLyricsEditor } from "./editorHost";
 import type { AdminSong } from "./library";
@@ -16,8 +18,14 @@ import { songLight } from "./songStatus";
 
 const PLAY = "M8 5.5v13l10.5-6.5z";
 const STOP = "M7.5 7.5h9v9h-9z";
-const PENCIL = "M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4";
-const MORE = "M5 12h.01M12 12h.01M19 12h.01";
+const QUESTION = "M9 9a3 3 0 1 1 4 2.8c-.6.3-1 .9-1 1.6V15M12 19h.01M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z";
+
+/** La columna «Trivia», las casillas para elegir varias y el botón «Preguntas». */
+export type TriviaCols = {
+  selected: Set<string>;
+  onSelect: (ids: string[], on: boolean) => void;
+  onOpen: (s: AdminSong) => void;
+};
 
 export function SongTable({
   songs,
@@ -27,6 +35,7 @@ export function SongTable({
   onOpen,
   onChanged,
   empty,
+  trivia,
 }: {
   songs: AdminSong[];
   /** El número de la primera fila (en la página 2 sigue donde quedó la 1). */
@@ -38,16 +47,34 @@ export function SongTable({
   /** La letra o los datos cambiaron (se vuelve a pedir la lista). */
   onChanged: () => void;
   empty?: React.ReactNode;
+  trivia?: TriviaCols;
 }) {
+  const allOn = !!trivia && songs.length > 0 && songs.every((s) => trivia.selected.has(s.id));
   return (
-    <ul className={`song-table${showAlbum ? "" : " no-album"}`} data-testid="admin-songs">
+    <ul className={`song-table${showAlbum ? "" : " no-album"}${trivia ? " with-trivia" : ""}`} data-testid="admin-songs">
       {songs.length > 0 && (
-        <li className="st-head" aria-hidden="true">
-          <span>#</span>
+        <li className="st-head">
+          {trivia && (
+            <input
+              type="checkbox"
+              className="st-sel"
+              checked={allOn}
+              onChange={() =>
+                trivia.onSelect(
+                  songs.map((s) => s.id),
+                  !allOn,
+                )
+              }
+              aria-label="Elegir todas las de esta página"
+              data-testid="songs-select-all"
+            />
+          )}
+          <span aria-hidden="true">#</span>
           <span />
           <span>Canción</span>
           {showAlbum && <span>Disco</span>}
           <span>Estado</span>
+          {trivia && <span className="st-trivia-head">Trivia</span>}
           <span className="right">Dura</span>
           <span />
         </li>
@@ -61,6 +88,7 @@ export function SongTable({
           showAlbum={showAlbum}
           onOpen={() => onOpen(s)}
           onChanged={onChanged}
+          trivia={trivia}
         />
       ))}
       {songs.length === 0 && <li className="muted st-empty">{empty}</li>}
@@ -77,6 +105,7 @@ function SongRow({
   showAlbum,
   onOpen,
   onChanged,
+  trivia,
 }: {
   s: AdminSong;
   n: number;
@@ -84,6 +113,7 @@ function SongRow({
   showAlbum: boolean;
   onOpen: () => void;
   onChanged: () => void;
+  trivia?: TriviaCols;
 }) {
   const player = useListen(s);
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -115,7 +145,7 @@ function SongRow({
 
   return (
     <li
-      className={`st-row${canPlay ? " can-play" : ""}${player.on ? " playing" : ""}${menu ? " menu-open" : ""}`}
+      className={`st-row${canPlay ? " can-play" : ""}${player.on ? " playing" : ""}${menu ? " menu-open" : ""}${trivia?.selected.has(s.id) ? " selected" : ""}`}
       data-song={s.id}
       onClick={(e) => !interactive(e.target) && onOpen()}
       onDoubleClick={(e) => !interactive(e.target) && s.lyricLines > 0 && edit()}
@@ -125,6 +155,15 @@ function SongRow({
         setMenu({ x: e.clientX, y: e.clientY });
       }}
     >
+      {trivia && (
+        <input
+          type="checkbox"
+          className="st-sel"
+          checked={trivia.selected.has(s.id)}
+          onChange={(e) => trivia.onSelect([s.id], e.target.checked)}
+          aria-label={`Elegir ${s.title}`}
+        />
+      )}
       <span className="review-n st-n" aria-hidden="true">
         {n}
       </span>
@@ -164,8 +203,36 @@ function SongRow({
         <i />
         <span className="ellipsis">{busy ? "Guardando…" : st.label}</span>
       </button>
+      {trivia && (
+        <span className="st-trivia" data-testid="song-trivia-chips">
+          {triviaChips(s.trivia).map((c) => (
+            <span
+              key={c.label}
+              className="st-chip"
+              title={c.tip}
+              style={{ color: c.color, background: `color-mix(in srgb, ${c.color} 13%, transparent)` }}
+            >
+              <Icon d={c.icon} size={13} />
+              {c.label}
+            </span>
+          ))}
+        </span>
+      )}
       <span className="st-time faint">{fmtTime(s.durationS)}</span>
       <div className="st-actions">
+        {trivia && (
+          <button
+            type="button"
+            className="st-pill"
+            onClick={() => trivia.onOpen(s)}
+            aria-label={`Preguntas y datos de ${s.title}`}
+            data-tip="Preguntas, datos curiosos y lo de la IA"
+            data-testid="song-trivia-open"
+          >
+            <Icon d={QUESTION} size={14} />
+            Preguntas
+          </button>
+        )}
         <button
           type="button"
           className="st-btn"
@@ -207,6 +274,7 @@ function SongRow({
                   { label: "Editar letra", hint: "Doble clic", run: edit, disabled: s.lyricLines === 0 },
                   { label: player.on ? "Parar" : "Escuchar con la letra", run: player.toggle, disabled: !canPlay },
                   { label: "Elegir otra letra", run: () => setPicking(true) },
+                  ...(trivia ? [{ label: "Preguntas y datos curiosos", run: () => trivia.onOpen(s) }] : []),
                   ...statusItems,
                   { label: "Copiar «título – artista»", run: () => void navigator.clipboard?.writeText(`${s.title} – ${s.artist}`) },
                 ]

@@ -1,5 +1,8 @@
 // Celular durante la noche: votar, ver tus calificaciones, cantar con el
 // micrófono y votar en Los Premios.
+import { ShareResult } from "../ui/ShareResult";
+import { songSpec } from "./MyNight";
+import { VoteStars } from "./WaitBits";
 import type { LyricLine, Phase, QueueItem, RefTrack, RoomView } from "@taki/protocol";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { getJson } from "../lib/api";
@@ -147,6 +150,7 @@ export function MyResults({
       <h1 style={{ margin: 0 }}>{voting ? "Esperando los votos…" : "Tus dos calificaciones"}</h1>
       {voting ? (
         <div className="card col" style={{ alignItems: "center" }}>
+          <VoteStars voted={room.voted.length} total={room.players.filter((p) => p.connected && !h.singers.includes(p.id)).length} />
           <b style={{ fontSize: 48 }}>{Math.ceil((votesClose - now) / 1000)}</b>
           <span className="soft">El público está votando en secreto</span>
         </div>
@@ -169,6 +173,7 @@ export function MyResults({
         </div>
       )}
       {mine?.bestMoment && <span className="chip">Mejor momento: {mine.bestMoment}</span>}
+      {!voting && songSpec(room, h, meId) && <ShareResult spec={songSpec(room, h, meId)!} />}
       {myVotes && (
         <section className="card col">
           <b>Quién votó por ti</b>

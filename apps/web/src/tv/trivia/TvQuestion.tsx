@@ -1,14 +1,14 @@
 // La pregunta (canvas «TV-Pregunta») y la respuesta (canvas «TV-Respuesta») en la TV.
 import type { Question, RoomView, TriviaGame } from "@taki/protocol";
 import { playerName, thousands } from "../../lib/teams";
-import { current, KIND, lastResults, roundOf, said, shapeOf, sideColor, teamWhy, truth } from "../../lib/trivia";
+import { current, KIND, lastResults, roundOf, said, shapeOf, sideColor, teamWhy, truth, isTF } from "../../lib/trivia";
 import { useNow, type Taki } from "../../lib/useTaki";
 import { ca, INK, MUTED, ON, PINK, SOFT, wa } from "../teams/anim";
 import { Board } from "../teams/Board";
 
 function Shape({ q, i, size }: { q: Question; i: number; size: number }) {
   const s = shapeOf(q, i);
-  const tf = q.kind === "trueFalse";
+  const tf = isTF(q);
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
       <path d={s.path} fill={tf ? "none" : ON} stroke={ON} strokeWidth={tf ? 3 : 0} strokeLinecap="round" strokeLinejoin="round" />
@@ -184,6 +184,24 @@ function Center({ q, color }: { q: Question; color: string }) {
         </div>
       </div>
     );
+  if (q.kind === "emoji")
+    return (
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 18, textAlign: "center" }}>
+        <div className="tv-pop" style={{ fontSize: 132, lineHeight: "150px", letterSpacing: ".08em" }} data-testid="tv-trivia-emojis">
+          {q.line}
+        </div>
+        <div style={{ fontSize: 18, color: SOFT }}>El título, contado con emojis</div>
+      </div>
+    );
+  if (q.kind === "retold")
+    return (
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 18, textAlign: "center" }}>
+        <div style={{ fontSize: 16, color: SOFT }}>Una línea de la letra, contada con otras palabras</div>
+        <div className="disp" style={{ fontSize: 46, lineHeight: "58px", fontWeight: 700, letterSpacing: "-.03em", maxWidth: 1060 }}>
+          «{q.line}»
+        </div>
+      </div>
+    );
   if (q.kind === "cover")
     return (
       <div style={{ display: "flex", alignItems: "center", gap: 40 }}>
@@ -226,7 +244,7 @@ function header(g: TriviaGame) {
 export function TvQuestion({ t, g }: { t: Taki; room: RoomView; g: TriviaGame }) {
   const q = current(g)!;
   const k = KIND[q.kind];
-  const tf = q.kind === "trueFalse";
+  const tf = isTF(q);
   const answered = new Set(g.answered);
   const sides = g.teams.map((tm, i) => ({
     name: tm.name,
@@ -500,7 +518,7 @@ export function TvAnswer({ room, g }: { room: RoomView; g: TriviaGame }) {
   const playing = q.playing ?? song;
   const next =
     g.settings.blame && !g.settings.versus && res.some((r) => r.votes.length) ? "luego, ¿quién tuvo la culpa?" : "luego, así van";
-  const title = q.kind === "trueFalse" ? `Era ${truth(q)}` : q.kind === "lyric" ? "Seguía así" : `Era ${truth(q)}`;
+  const title = isTF(q) ? `Era ${truth(q)}` : q.kind === "lyric" ? "Seguía así" : `Era ${truth(q)}`;
   return (
     <Board orbs={false} testId="tv-trivia-answer">
       {cover && <img className="tv-blur-bg" alt="" aria-hidden="true" src={cover} />}
@@ -556,7 +574,10 @@ export function TvAnswer({ room, g }: { room: RoomView; g: TriviaGame }) {
             «{q.line}» → <b style={{ color: INK }}>«{truth(q)}»</b>
           </div>
         )}
-        {q.kind === "trueFalse" && <div style={{ fontSize: 20, lineHeight: "28px", color: SOFT }}>{q.line}</div>}
+        {(isTF(q) || q.kind === "retold") && (
+          <div style={{ fontSize: 20, lineHeight: "28px", color: SOFT }}>{q.kind === "retold" ? `«${q.line}»` : q.line}</div>
+        )}
+        {q.kind === "emoji" && <div style={{ fontSize: 44, lineHeight: "52px" }}>{q.line}</div>}
         {year ? (
           <Ruler q={q} g={g} />
         ) : (
@@ -672,7 +693,7 @@ export function TvAnswer({ room, g }: { room: RoomView; g: TriviaGame }) {
             </span>
             {res
               .filter((r) => r.votes.length)
-              .slice(0, 4)
+              .slice(0, q.fact ? 2 : 4)
               .map((r) => (
                 <div key={r.team} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                   <span style={{ width: 10, height: 10, borderRadius: "50%", background: sideColor(g, r.team) }} />
@@ -701,6 +722,23 @@ export function TvAnswer({ room, g }: { room: RoomView; g: TriviaGame }) {
                 </div>
               ))}
             {res.every((r) => !r.votes.length) && <span style={{ fontSize: 18, color: SOFT }}>Nadie respondió a tiempo.</span>}
+          </div>
+        )}
+        {q.fact && (
+          <div
+            className="g tv-pop"
+            style={{ borderRadius: 26, padding: "20px 24px", display: "flex", flexDirection: "column", gap: 10, animationDelay: ".4s" }}
+            data-testid="tv-trivia-fact"
+          >
+            <span className="lbl" style={{ color: "var(--brand-3)" }}>
+              Dato curioso
+            </span>
+            <p style={{ margin: 0, fontSize: 21, lineHeight: "30px", fontWeight: 600 }}>{q.fact.text}</p>
+            <span style={{ fontSize: 13, color: MUTED }}>
+              {q.fact.approved
+                ? `Fuente: ${q.fact.source} · resumido por la IA, revisado en el admin`
+                : `Según ${q.fact.source} · resumido por la IA, sin revisar`}
+            </span>
           </div>
         )}
       </div>

@@ -14,6 +14,8 @@ use tokio::sync::{broadcast, RwLock};
 pub enum Audience {
     All,
     Tv,
+    /// Solo el celular de esa persona, que además queda fuera de la sala.
+    Kick(taki_core::Id),
 }
 
 #[derive(Debug, Clone)]
@@ -53,6 +55,8 @@ pub struct AppState {
     pub trivia_building: AtomicBool,
     /// Partida de trivia en el banco y cuántas preguntas ya se guardaron.
     pub trivia_rec: Mutex<Option<(i64, usize)>>,
+    /// La IA (Groq): consultas, costo, tope y modelos.
+    pub ai: Arc<taki_media::ai::Ai>,
 }
 
 pub fn now_ms() -> u64 {
@@ -72,11 +76,12 @@ impl AppState {
                 tracing::info!(added, "demo: biblioteca de prueba");
             }
         }
+        let ai = Arc::new(taki_media::ai::Ai::new(library.clone(), http.clone()));
         let source: Arc<dyn taki_media::MediaSource> = if cfg.demo {
             let delay = std::env::var("TAKI_DEMO_DELAY_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(1500);
             Arc::new(DemoSource { delay_ms: delay })
         } else {
-            Arc::new(YoutubeSource::new(cfg.paths.clone(), http.clone()))
+            Arc::new(YoutubeSource::new(cfg.paths.clone(), http.clone()).with_ai(ai.clone()))
         };
         let pipeline = Arc::new(Pipeline { library: library.clone(), source, songs_dir: cfg.songs_dir() });
         // Lo que quedó bajado por adelantado de una carga anterior se vuelve a bajar.
@@ -99,6 +104,7 @@ impl AppState {
             activity: Default::default(),
             youtube: Default::default(),
             jobs: Default::default(),
+            ai,
             cfg,
             room: Mutex::new(room),
             tx,

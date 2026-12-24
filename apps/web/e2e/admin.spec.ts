@@ -22,11 +22,13 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await phone.getByPlaceholder("Ej. Ana").fill("Vale");
   await phone.getByRole("button", { name: "Entrar" }).click();
   await phone.getByTestId("open-for-all").click();
-  await phone.getByRole("tab", { name: "Agregar" }).click();
+  await phone.getByTestId("dock-add").click();
   await phone.getByTestId("add-link").click();
   await phone.getByPlaceholder("https://youtu.be/…").fill("https://youtu.be/AdminSong01");
   await phone.getByRole("button", { name: "Agregar a la cola" }).click();
   await expect(page.getByTestId("queue")).toContainText("Lista", { timeout: 15_000 });
+  await phone.getByTestId("add-sheet").getByRole("button", { name: "Cerrar" }).click();
+  await expect(phone.getByTestId("add-sheet")).toHaveCount(0);
 
   // La biblioteca la muestra; mientras está en la cola no se puede borrar
   await page.goto("/admin");
@@ -35,7 +37,8 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   // Las demo no tienen portada: va el degradado de su ritmo, no un cuadro gris.
   await expect(card.locator(".cover.blank")).toHaveCSS("background-image", /gradient/);
   await page.screenshot({ path: "test-results/shots/library.png" });
-  await card.click();
+  // El título (el centro de la fila ahora cae en el estado o la trivia).
+  await card.locator(".st-what").click();
   const panel = page.getByTestId("song-panel");
   await expect(panel.getByTestId("delete-song")).toBeDisabled();
 
@@ -195,7 +198,8 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   expect(saved.voices).toEqual(["Romeo", "Don Omar"]);
   expect(saved.parts[0]).toBe(1);
   // El celular de Vale (que canta) ya puede elegir con qué voz cantar
-  await phone.getByRole("tab", { name: /Cola/ }).click();
+  await phone.getByTestId("queue-toggle").click();
+  await phone.getByRole("button", { name: /Más opciones/ }).click();
   await expect(phone.getByRole("combobox", { name: /Tu voz/ })).toBeVisible();
 
   // Con problemas: la letra va en su pestaña y lo que falta (portada…) en «Datos».
@@ -212,7 +216,7 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
 
   // El panel de la canción es un cajón: Esc lo cierra. El menú de la izquierda
   // se achica a solo íconos (con su nombre en un tooltip) y vuelve.
-  await page.locator("[data-song='AdminSong01']").click();
+  await page.locator("[data-song='AdminSong01'] .st-what").click();
   await expect(page.getByTestId("song-panel")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("song-panel")).toHaveCount(0);
@@ -280,7 +284,7 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await expect(page.getByTestId("home-admin")).toContainText("1 canción lista");
   await page.screenshot({ path: "test-results/home.png" });
   await page.goto("/admin");
-  await page.locator("[data-song='AdminSong01']").click();
+  await page.locator("[data-song='AdminSong01'] .st-what").click();
 
   // Un género nuevo: la canción lo toma al elegirlo, y aparece en «Por género»
   await page.getByRole("button", { name: "Editar géneros" }).click();
@@ -291,7 +295,7 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await page.getByRole("button", { name: "Crear género" }).click();
   await expect(page.getByTestId("genres-admin")).toContainText("Rock andino");
   await page.getByRole("button", { name: /^Canciones/ }).click();
-  await page.locator("[data-song='AdminSong01']").click();
+  await page.locator("[data-song='AdminSong01'] .st-what").click();
   await page
     .getByTestId("song-panel")
     .getByRole("combobox", { name: /Género/ })
@@ -302,10 +306,9 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await expect(page.getByRole("button", { name: /Rock andino/ })).toBeVisible();
 
   // Sale de la cola y ya se puede borrar
-  await phone.getByRole("tab", { name: /Cola/ }).click();
   await phone.getByRole("button", { name: "Quitar" }).click();
   await page.goto("/admin");
-  await page.locator("[data-song='AdminSong01']").click();
+  await page.locator("[data-song='AdminSong01'] .st-what").click();
   await page.getByTestId("delete-song").click();
   await expect(page.locator("[data-song='AdminSong01']")).toHaveCount(0);
   expect(errors).toEqual([]);

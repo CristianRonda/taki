@@ -22,7 +22,7 @@ export function build(json: any) {
   const css = `/* Generado desde tokens.json — no editar a mano (bun run tokens). */\n:root {\n${vars.join("\n")}\n}\n`;
   const players = all.filter((t) => t.name.startsWith("player-")).map((t) => resolve(t.value));
   const color = Object.fromEntries(json.color.tokens.map((t: Tok) => [t.name, resolve(t.value)]));
-  const ts = `// Generado desde tokens.json — no editar a mano (bun run tokens).\nexport const color = ${JSON.stringify(color, null, 2)} as const;\n\n/** Colores de jugador, en orden (player-1 … player-6). */\nexport const playerColors = ${JSON.stringify(players)} as const;\n\nexport const fonts = ${JSON.stringify(json.type.families, null, 2)} as const;\n`;
+  const ts = `// Generado desde tokens.json — no editar a mano (bun run tokens).\nexport const color = ${JSON.stringify(color, null, 2)} as const;\n\n/** Colores de jugador, en orden (player-1 … player-12). */\nexport const playerColors = ${JSON.stringify(players)} as const;\n\nexport const fonts = ${JSON.stringify(json.type.families, null, 2)} as const;\n`;
   return { css, ts };
 }
 

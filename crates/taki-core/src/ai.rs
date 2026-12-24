@@ -1,0 +1,651 @@
+//! Lo que Taki le pide a la IA (Groq) para la trivia, sin red: los textos que
+//! se mandan, cómo se revisa lo que vuelve, la tabla de precios y el costo.
+//!
+//! La IA nunca inventa una respuesta: transforma algo cuya respuesta ya sabemos
+//! (el título en emojis, una línea contada raro) o resume un texto de la fuente
+//! con la frase exacta que lo respalda, y Taki revisa que esa frase esté.
+
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+/// Para qué se le pidió algo a la IA.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum AiTask {
+    /// Preguntas (emojis, letra contada raro).
+    Trivia,
+    /// Resumir datos curiosos de Wikipedia.
+    Facts,
+    /// Sacar la letra del audio.
+    Lyrics,
+}
+
+impl AiTask {
+    pub const ALL: [AiTask; 3] = [Self::Trivia, Self::Facts, Self::Lyrics];
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Trivia => "trivia",
+            Self::Facts => "facts",
+            Self::Lyrics => "lyrics",
+        }
+    }
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|k| k.as_str() == s)
+    }
+}
+
+/// Modelos por defecto (los recomendados).
+pub const DEFAULT_TEXT_MODEL: &str = "openai/gpt-oss-20b";
+pub const DEFAULT_AUDIO_MODEL: &str = "whisper-large-v3-turbo";
+/// Tope de gasto al mes si nadie lo cambió (US$).
+pub const DEFAULT_CAP_USD: f64 = 2.0;
+
+// ---------- costo y tope ----------
+
+/// Costo de una consulta de texto (precios en US$ por millón de tokens).
+pub fn text_cost(price_in: f64, price_out: f64, tokens_in: u64, tokens_out: u64) -> f64 {
+    (tokens_in as f64 * price_in + tokens_out as f64 * price_out) / 1e6
+}
+
+/// Groq cobra el audio por hora, con un mínimo de 10 s por consulta.
+pub fn audio_cost(per_hour: f64, secs: f64) -> f64 {
+    secs.max(10.0) / 3600.0 * per_hour
+}
+
+/// ¿Se puede gastar otra consulta? Con tope 0 (o menos) la IA está apagada.
+pub fn can_spend(spent: f64, cap: f64) -> bool {
+    cap > 0.0 && spent < cap
+}
+
+// ---------- modelos y precios ----------
+
+/// Qué hace un modelo. Groq no lo dice: se sabe por el nombre.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum ModelKind {
+    Text,
+    Audio,
+    /// Voz (orpheus) o moderación (prompt-guard, safeguard): no sirven para la trivia.
+    Other,
+}
+
+pub fn kind_of(id: &str) -> ModelKind {
+    let id = id.to_lowercase();
+    if id.contains("whisper") {
+        ModelKind::Audio
+    } else if ["orpheus", "guard", "safeguard", "tts", "playai"].iter().any(|k| id.contains(k)) {
+        ModelKind::Other
+    } else {
+        ModelKind::Text
+    }
+}
+
+/// Nota de calidad de Taki (1–5), por el tamaño del modelo. No es de Groq.
+pub fn quality_of(id: &str) -> u8 {
+    let id = id.to_lowercase();
+    if kind_of(&id) == ModelKind::Audio {
+        return if id.contains("turbo") { 3 } else { 4 };
+    }
+    // El tamaño en miles de millones (el número antes de la «b»: 20b, 120b, 27b).
+    let size = id
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '.')
+        .filter_map(|p| p.strip_suffix('b').and_then(|n| n.parse::<f64>().ok()))
+        .fold(0.0f64, f64::max);
+    match size {
+        s if s >= 100.0 => 4,
+        s if s >= 60.0 => 4,
+        s if s >= 25.0 => 4,
+        s if s >= 15.0 => 3,
+        s if s > 0.0 => 2,
+        // Sin tamaño en el nombre (modelos nuevos grandes): 4.
+        _ => 4,
+    }
+}
+
+/// Una fila de la tabla de modelos de Groq (`console.groq.com/docs/models.md`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PriceRow {
+    pub id: String,
+    pub name: String,
+    /// Tokens por segundo, si lo dice.
+    pub tps: Option<u32>,
+    /// US$ por millón de tokens.
+    pub price_in: Option<f64>,
+    pub price_out: Option<f64>,
+    /// US$ por hora de audio.
+    pub per_hour: Option<f64>,
+    /// En la tabla de «vista previa».
+    pub preview: bool,
+}
+
+fn money_after(s: &str, at: usize) -> Option<f64> {
+    let rest = &s[at..];
+    let end = rest.find(|c: char| !(c.is_ascii_digit() || c == '.' || c == ',')).unwrap_or(rest.len());
+    rest[..end].replace(',', "").parse().ok()
+}
+
+/// Lee las tablas de modelos de Groq. Tolera cambios chicos: busca las filas con
+/// un link a `/docs/model/<id>` y saca de la celda de precio lo que haya.
+pub fn parse_price_table(md: &str) -> Vec<PriceRow> {
+    let mut out: Vec<PriceRow> = vec![];
+    let mut preview = false;
+    for line in md.lines() {
+        let low = line.to_lowercase();
+        if line.trim_start().starts_with('#') {
+            if low.contains("preview") {
+                preview = true;
+            } else if low.contains("production") {
+                preview = false;
+            } else if low.contains("deprecat") {
+                // Lo que sigue ya no se usa.
+                preview = false;
+            }
+            continue;
+        }
+        if !line.trim_start().starts_with('|') {
+            continue;
+        }
+        let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+        // Celda 1: el modelo.
+        let Some(model) = cells.get(1) else { continue };
+        let Some(at) = model.find("/docs/model/") else { continue };
+        let tail = &model[at + "/docs/model/".len()..];
+        let link_id = tail.split(')').next().unwrap_or("").trim();
+        if link_id.is_empty() {
+            continue;
+        }
+        // El id va pegado al final de la celda (después del link y una etiqueta
+        // como «Enterprise»). Si el link no trae el dueño («openai/»), se toma de ahí.
+        let after = tail.split_once(')').map(|(_, r)| r.trim()).unwrap_or("");
+        let id = match after.strip_suffix(link_id).and_then(|h| h.strip_suffix('/')) {
+            Some(head) => {
+                let owner: String =
+                    head.chars().rev().take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-_.".contains(*c)).collect();
+                let owner: String = owner.chars().rev().collect();
+                if owner.is_empty() {
+                    link_id.to_string()
+                } else {
+                    format!("{owner}/{link_id}")
+                }
+            }
+            None => link_id.to_string(),
+        };
+        // «[![Dueño](imagen)Nombre](/docs/model/…)»: el nombre va entre «)» y «](».
+        let name =
+            model[..model.find("](/docs/model/").unwrap_or(0)].rsplit(')').next().unwrap_or("").trim_start_matches('[').trim().to_string();
+        let tps = cells.get(2).and_then(|c| c.replace(',', "").trim().parse::<u32>().ok());
+        let price = cells.get(3).copied().unwrap_or("");
+        let pl = price.to_lowercase();
+        let mut row = PriceRow { id, name, tps, price_in: None, price_out: None, per_hour: None, preview };
+        if pl.contains("per hour") {
+            row.per_hour = price.find('$').and_then(|i| money_after(price, i + 1));
+        } else if pl.contains("input") {
+            let dollars: Vec<usize> = price.match_indices('$').map(|(i, _)| i + 1).collect();
+            row.price_in = dollars.first().and_then(|&i| money_after(price, i));
+            row.price_out = dollars.get(1).and_then(|&i| money_after(price, i));
+        }
+        if !out.iter().any(|r| r.id == row.id) {
+            out.push(row);
+        }
+    }
+    out
+}
+
+// ---------- lo que se le pide ----------
+
+pub const SYSTEM: &str =
+    "Eres el ayudante de Taki, un karaoke en casa. Respondes SOLO con un objeto JSON válido, sin texto antes ni después.";
+
+pub fn emoji_prompt(title: &str, artist: &str) -> String {
+    format!(
+        "Convierte el título de la canción «{title}» ({artist}) en 2 a 5 emojis que lo cuenten, para adivinarlo en una trivia. \
+         No uses letras, números ni banderas que deletreen palabras. Responde solo JSON: {{\"emojis\": \"...\"}}"
+    )
+}
+
+/// Cuántas canciones van en una tanda de emojis o letra contada. Groq cuenta
+/// consultas por día: una tanda de 20 gasta una, no veinte.
+pub const BATCH: usize = 20;
+
+/// Lo que dice que un pedido es una tanda (para reservar más salida).
+pub const BATCH_MARK: &str = "\"items\"";
+
+/// Cuántas opciones falsas se piden para cada pregunta de emojis.
+pub const LOOKALIKES: usize = 3;
+
+/// Una canción de una tanda: lo que le falta (emojis, una línea contada o las dos).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BatchSong<'a> {
+    pub title: &'a str,
+    pub artist: &'a str,
+    pub emojis: bool,
+    /// La línea de la letra que hay que contar raro, si le falta.
+    pub line: Option<&'a str>,
+}
+
+/// Emojis y letra contada de varias canciones en una sola consulta. Para que la
+/// pregunta de emojis no sea obvia, el modelo también elige de `pool` (títulos
+/// de la biblioteca) los que alguien podría confundir: esas son las opciones falsas.
+pub fn trivia_batch_prompt(songs: &[BatchSong], pool: &[&str]) -> String {
+    let list: String = songs
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            let mut l = format!("{}. «{}» ({})", i + 1, s.title, s.artist);
+            if s.emojis {
+                l.push_str(" · Pide: emojis");
+            }
+            if let Some(line) = s.line {
+                l.push_str(&format!(" · Línea: «{line}»"));
+            }
+            l + "\n"
+        })
+        .collect();
+    let any_emoji = songs.iter().any(|s| s.emojis);
+    let any_line = songs.iter().any(|s| s.line.is_some());
+    let mut rules = String::new();
+    if any_emoji {
+        rules.push_str(&format!(
+            "- Si dice «Pide: emojis»: convierte su título en 2 a 5 emojis que lo cuenten, para adivinarlo en una trivia \
+             (en «emojis»). No uses letras, números ni banderas que deletreen palabras. Además, elige de «Opciones» \
+             {LOOKALIKES} títulos que alguien podría confundir con esos mismos emojis (que también encajen un poco), para que \
+             la respuesta no sea obvia (en «parecidas»). Cópialos tal cual y nunca pongas el título de la misma canción.\n"
+        ));
+    }
+    if any_line {
+        rules.push_str(
+            "- Si trae «Línea»: cuéntala con otras palabras, en español, de forma literal y graciosa (como si la explicara \
+             alguien muy serio), en máximo 18 palabras (en «contada»). No uses ninguna palabra del título de su canción ni \
+             palabras de la línea original de más de 3 letras.\n",
+        );
+    }
+    let opts: String =
+        if any_emoji { format!("\nOpciones:\n{}", pool.iter().map(|t| format!("- {t}\n")).collect::<String>()) } else { String::new() };
+    let mut shape = vec!["\"n\": 1".to_string()];
+    if any_emoji {
+        shape.push("\"emojis\": \"...\", \"parecidas\": [\"...\", \"...\", \"...\"]".into());
+    }
+    if any_line {
+        shape.push("\"contada\": \"...\"".into());
+    }
+    format!(
+        "Para cada canción de la lista haz solo lo que pide:\n{rules}\nLista:\n{list}{opts}\n\
+         Responde solo JSON, un elemento por canción con su número: {{{BATCH_MARK}: [{{{}}}]}}",
+        shape.join(", ")
+    )
+}
+
+/// Cuántas canciones van en una tanda de datos curiosos: cada una lleva su texto.
+pub const FACTS_BATCH: usize = 3;
+
+/// Datos curiosos de varias canciones en una consulta: (título, artista, texto).
+/// Los textos ya vienen recortados a lo curioso (`extract::pick_sentences`).
+pub fn facts_batch_prompt(items: &[(&str, &str, &str)]) -> String {
+    let texts: String = items.iter().enumerate().map(|(i, (t, a, src))| format!("### {}. «{t}» de {a}\n{src}\n\n", i + 1)).collect();
+    format!(
+        "Estos son trozos de Wikipedia, uno por canción. Para cada canción saca de 1 a 3 datos curiosos sobre ella (o su \
+         disco), en español, de una oración cada uno, que sirvan para una trivia. Usa SOLO lo que dice SU texto: si no lo \
+         dice, no lo pongas. Para cada dato copia en «cita» la frase EXACTA de su texto que lo respalda (tal cual, de 5 a 30 \
+         palabras) y escribe en «falso» la misma oración con un solo detalle cambiado para que sea falsa (otro año, otro \
+         disco, otro artista). Si su texto no habla de la canción ni de su disco, pon \"datos\": [].\n\n{texts}\
+         Responde solo JSON, un elemento por canción con su número: \
+         {{{BATCH_MARK}: [{{\"n\": 1, \"datos\": [{{\"dato\": \"...\", \"cita\": \"...\", \"falso\": \"...\"}}]}}]}}"
+    )
+}
+
+/// Los datos de cada canción de la tanda, en orden (vacío si no vinieron).
+pub fn parse_facts_batch(content: &str, n: usize) -> Option<Vec<Vec<RawFact>>> {
+    let v = extract_json(content)?;
+    let items = v.get("items")?.as_array()?;
+    let mut out: Vec<Option<Vec<RawFact>>> = vec![None; n];
+    for (pos, it) in items.iter().enumerate() {
+        let i = it.get("n").and_then(|x| x.as_u64()).map(|x| x as usize).filter(|x| (1..=n).contains(x)).map(|x| x - 1).unwrap_or(pos);
+        if i >= n || out[i].is_some() {
+            continue;
+        }
+        let Some(list) = it.get("datos").and_then(|d| serde_json::from_value::<Vec<RawFact>>(d.clone()).ok()) else { continue };
+        out[i] = Some(list.into_iter().filter(|f| !f.dato.trim().is_empty() && !f.cita.trim().is_empty()).take(3).collect());
+    }
+    Some(out.into_iter().map(Option::unwrap_or_default).collect())
+}
+
+pub fn retold_prompt(line: &str, title: &str) -> String {
+    format!(
+        "Esta es una línea de una canción: «{line}». Cuéntala con otras palabras, en español, de forma literal y graciosa \
+         (como si la explicara alguien muy serio), en máximo 18 palabras. No uses ninguna palabra del título «{title}» ni \
+         palabras de la línea original de más de 3 letras. Responde solo JSON: {{\"contada\": \"...\"}}"
+    )
+}
+
+pub fn facts_prompt(title: &str, artist: &str, source: &str) -> String {
+    format!(
+        "Este es un texto de Wikipedia. Saca de 1 a 3 datos curiosos sobre la canción «{title}» de {artist} (o su disco), \
+         en español, de una oración cada uno, que sirvan para una trivia. Usa SOLO lo que dice el texto: si no lo dice, no lo \
+         pongas. Para cada dato copia en «cita» la frase EXACTA del texto que lo respalda (tal cual, de 5 a 30 palabras) y \
+         escribe en «falso» la misma oración con un solo detalle cambiado para que sea falsa (otro año, otro disco, otro \
+         artista). Si el texto no habla de la canción ni de su disco, responde {{\"datos\": []}}. \
+         Responde solo JSON: {{\"datos\": [{{\"dato\": \"...\", \"cita\": \"...\", \"falso\": \"...\"}}]}}\n\nTexto:\n{source}"
+    )
+}
+
+/// Datos curiosos del artista (no de una canción), desde su página.
+pub fn artist_facts_prompt(artist: &str, source: &str) -> String {
+    format!(
+        "Este es un texto de Wikipedia sobre {artist}. Saca de 1 a 3 datos curiosos sobre {artist} (su vida, su carrera, \
+         sus récords), en español, de una oración cada uno, que sirvan para una trivia en una fiesta. Usa SOLO lo que dice el \
+         texto. Para cada dato copia en «cita» la frase EXACTA del texto que lo respalda (tal cual, de 5 a 30 palabras) y \
+         escribe en «falso» la misma oración con un solo detalle cambiado para que sea falsa (otro año, otra ciudad, otro \
+         número). Si el texto no habla de {artist} como músico, responde {{\"datos\": []}}. \
+         Responde solo JSON: {{\"datos\": [{{\"dato\": \"...\", \"cita\": \"...\", \"falso\": \"...\"}}]}}\n\nTexto:\n{source}"
+    )
+}
+
+// ---------- límites de Groq ----------
+
+/// Lo que Groq dice en cada respuesta (`x-ratelimit-*`): las consultas son por
+/// día y los tokens por minuto.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RateInfo {
+    pub req_limit: Option<u64>,
+    pub req_left: Option<u64>,
+    /// Segundos hasta que se renuevan las consultas del día.
+    pub req_reset_s: Option<f64>,
+    pub tok_limit: Option<u64>,
+    pub tok_left: Option<u64>,
+    /// Segundos hasta que se renuevan los tokens del minuto.
+    pub tok_reset_s: Option<f64>,
+}
+
+/// «2m59.56s», «7.66s», «1h2m», «320ms» → segundos.
+pub fn parse_reset(s: &str) -> Option<f64> {
+    let s = s.trim();
+    if let Ok(v) = s.parse::<f64>() {
+        return Some(v);
+    }
+    let (mut total, mut num, mut any) = (0.0, String::new(), false);
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c.is_ascii_digit() || c == '.' {
+            num.push(c);
+            continue;
+        }
+        let v: f64 = num.parse().ok()?;
+        num.clear();
+        let unit = match c {
+            'h' => 3600.0,
+            'm' if chars.peek() == Some(&'s') => {
+                chars.next();
+                0.001
+            }
+            'm' => 60.0,
+            's' => 1.0,
+            _ => return None,
+        };
+        total += v * unit;
+        any = true;
+    }
+    (any && num.is_empty()).then_some(total)
+}
+
+/// ¿Cuánto esperar antes de mandar una consulta de `need` tokens? Nada si
+/// alcanza o si Groq no dijo cuánto queda.
+pub fn wait_for_tokens(info: &RateInfo, need: u64) -> Option<f64> {
+    let left = info.tok_left?;
+    (left < need).then(|| info.tok_reset_s.unwrap_or(60.0).max(1.0))
+}
+
+/// Parte de las consultas del día que se guarda para lo que pide el administrador.
+pub const RESERVE: f64 = 0.2;
+
+/// Por qué lo de segundo plano espera antes de la próxima consulta.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Pace {
+    /// Queda menos de la mitad del día: va al ritmo en que Groq las renueva.
+    Drip(f64),
+    /// Solo queda la reserva: lo de segundo plano para hasta que se renueven.
+    Reserve(f64),
+}
+
+/// Antes de una consulta de segundo plano: `None` si puede ir ya. Con más de la
+/// mitad del día va sin freno; con menos, gotea (una cada `86400 / límite` s,
+/// lo que Groq tarda en devolver una), y la reserva queda para el administrador.
+/// `since_last_s`: segundos desde la última consulta de segundo plano.
+pub fn background_pace(info: &RateInfo, since_last_s: f64) -> Option<Pace> {
+    let (limit, left) = (info.req_limit?, info.req_left?);
+    if limit == 0 {
+        return None;
+    }
+    let every = 86_400.0 / limit as f64;
+    let reserve = ((limit as f64 * RESERVE).ceil() as u64).max(1);
+    if left <= reserve {
+        return Some(Pace::Reserve(every.max(60.0)));
+    }
+    if left * 2 < limit && since_last_s < every {
+        return Some(Pace::Drip(every - since_last_s));
+    }
+    None
+}
+
+/// ¿Esa espera es por el límite del día (y no del minuto)?
+pub fn is_daily(info: &RateInfo, retry_after_s: f64) -> bool {
+    info.req_left == Some(0) || retry_after_s > 120.0
+}
+
+// ---------- lo que vuelve ----------
+
+/// El JSON de una respuesta (sin bloques de código ni texto alrededor).
+pub fn extract_json(content: &str) -> Option<serde_json::Value> {
+    let s = content.trim();
+    if let Ok(v) = serde_json::from_str::<serde_json::Value>(s) {
+        return Some(v);
+    }
+    let (a, b) = (s.find('{')?, s.rfind('}')?);
+    serde_json::from_str(s.get(a..=b)?).ok()
+}
+
+/// Emojis válidos: sin letras ni números, y no muchos.
+pub fn parse_emojis(content: &str) -> Option<String> {
+    check_emojis(extract_json(content)?.get("emojis")?.as_str()?)
+}
+
+fn check_emojis(e: &str) -> Option<String> {
+    let e = e.trim().to_string();
+    let n = e.chars().filter(|c| !c.is_whitespace() && *c != '\u{fe0f}' && *c != '\u{200d}').count();
+    if e.is_empty() || n > 16 || e.chars().any(|c| c.is_alphanumeric()) {
+        return None;
+    }
+    Some(e)
+}
+
+fn words(s: &str) -> Vec<String> {
+    crate::genre::fold(s).split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() > 3).map(String::from).collect()
+}
+
+/// La línea contada raro: que no regale el título ni copie la línea.
+pub fn parse_retold(content: &str, title: &str, line: &str) -> Option<String> {
+    check_retold(extract_json(content)?.get("contada")?.as_str()?, title, line)
+}
+
+/// Las respuestas de una tanda, en el orden de la lista: `None` en la que no
+/// vino o no sirvió. `None` del todo si la respuesta no era la lista pedida.
+fn batch_items<'a>(
+    content: &str,
+    n: usize,
+    field: &str,
+    check: impl Fn(usize, &str) -> Option<String> + 'a,
+) -> Option<Vec<Option<String>>> {
+    let v = extract_json(content)?;
+    let items = v.get("items")?.as_array()?;
+    let mut out = vec![None; n];
+    for (pos, it) in items.iter().enumerate() {
+        // Por su número; si no lo trae, por su lugar en la lista.
+        let i = it.get("n").and_then(|x| x.as_u64()).map(|x| x as usize).filter(|x| (1..=n).contains(x)).map(|x| x - 1).unwrap_or(pos);
+        if i >= n || out[i].is_some() {
+            continue;
+        }
+        if let Some(text) = it.get(field).and_then(|x| x.as_str()) {
+            out[i] = check(i, text);
+        }
+    }
+    Some(out)
+}
+
+/// Emojis de una canción y las opciones falsas que eligió el modelo.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EmojiPick {
+    pub emojis: String,
+    /// Títulos de `pool`, tal como están en la biblioteca (pueden ser menos de 3).
+    pub lookalikes: Vec<String>,
+}
+
+/// `titles`: los de la tanda, en orden; `pool`: los que podía elegir como parecidos.
+pub fn parse_emoji_batch(content: &str, titles: &[&str], pool: &[&str]) -> Option<Vec<Option<EmojiPick>>> {
+    let v = extract_json(content)?;
+    let emojis = batch_items(content, titles.len(), "emojis", |_, t| check_emojis(t))?;
+    let items = v.get("items")?.as_array()?;
+    let key = crate::genre::fold;
+    Some(
+        emojis
+            .into_iter()
+            .enumerate()
+            .map(|(i, e)| {
+                let emojis = e?;
+                // Sus parecidos: los del elemento con su número (o en su lugar).
+                let it = items
+                    .iter()
+                    .find(|it| it.get("n").and_then(|x| x.as_u64()) == Some(i as u64 + 1))
+                    .or_else(|| items.get(i).filter(|it| it.get("n").is_none()));
+                let mut lookalikes: Vec<String> = vec![];
+                for t in it.and_then(|it| it.get("parecidas")).and_then(|x| x.as_array()).into_iter().flatten() {
+                    let Some(t) = t.as_str() else { continue };
+                    // Solo títulos que de verdad están en la lista, y nunca el suyo.
+                    let Some(real) = pool.iter().find(|p| key(p) == key(t)) else { continue };
+                    if key(real) != key(titles[i]) && !lookalikes.iter().any(|l| key(l) == key(real)) && lookalikes.len() < LOOKALIKES {
+                        lookalikes.push(real.to_string());
+                    }
+                }
+                Some(EmojiPick { emojis, lookalikes })
+            })
+            .collect(),
+    )
+}
+
+/// `items`: (línea, título) en el orden en que se pidieron.
+pub fn parse_retold_batch(content: &str, items: &[(&str, &str)]) -> Option<Vec<Option<String>>> {
+    batch_items(content, items.len(), "contada", |i, t| check_retold(t, items[i].1, items[i].0))
+}
+
+fn check_retold(t: &str, title: &str, line: &str) -> Option<String> {
+    let t = t.trim().trim_matches(['«', '»', '"']).trim().to_string();
+    if t.is_empty() || t.split_whitespace().count() > 30 {
+        return None;
+    }
+    let got = words(&t);
+    let banned: Vec<String> = words(title).into_iter().chain(words(line)).collect();
+    if got.iter().any(|w| banned.contains(w)) {
+        return None;
+    }
+    Some(t)
+}
+
+/// Un dato curioso tal como lo devolvió la IA.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct RawFact {
+    pub dato: String,
+    pub cita: String,
+    #[serde(default)]
+    pub falso: String,
+}
+
+pub fn parse_facts(content: &str) -> Option<Vec<RawFact>> {
+    let v = extract_json(content)?;
+    let list: Vec<RawFact> = serde_json::from_value(v.get("datos")?.clone()).ok()?;
+    Some(list.into_iter().filter(|f| !f.dato.trim().is_empty() && !f.cita.trim().is_empty()).take(3).collect())
+}
+
+/// Normaliza para comparar citas: minúsculas, sin tildes, comillas iguales y un
+/// solo espacio. Devuelve el texto y, por cada carácter, dónde estaba (bytes).
+fn norm_map(s: &str) -> (Vec<char>, Vec<usize>) {
+    let mut out = vec![];
+    let mut at = vec![];
+    let mut space = true;
+    for (i, c) in s.char_indices() {
+        let c = match c {
+            '«' | '»' | '“' | '”' | '„' | '"' | '\'' | '‘' | '’' => continue,
+            c if c.is_whitespace() => ' ',
+            c => c,
+        };
+        if c == ' ' {
+            if space {
+                continue;
+            }
+            space = true;
+        } else {
+            space = false;
+        }
+        for f in crate::genre::fold(&c.to_string()).chars() {
+            out.push(f);
+            at.push(i);
+        }
+    }
+    while out.last() == Some(&' ') {
+        out.pop();
+        at.pop();
+    }
+    (out, at)
+}
+
+/// Dónde está la cita en el texto (rango en bytes), sin importar mayúsculas,
+/// tildes, comillas ni espacios. `None` si la IA no la copió de verdad.
+pub fn find_quote(source: &str, quote: &str) -> Option<(usize, usize)> {
+    let (q, _) = norm_map(quote.trim().trim_end_matches(['.', '…']));
+    if q.len() < 12 {
+        return None;
+    }
+    let (s, at) = norm_map(source);
+    let pos = s.windows(q.len()).position(|w| w == q.as_slice())?;
+    let start = at[pos];
+    let last = at[pos + q.len() - 1];
+    let end = last + source[last..].chars().next().map(char::len_utf8).unwrap_or(1);
+    Some((start, end))
+}
+
+/// La cita en su contexto: (antes, la cita, después), con unas palabras de cada lado.
+pub fn quote_context(source: &str, range: (usize, usize)) -> (String, String, String) {
+    let (a, b) = range;
+    let before = &source[..a];
+    let after = &source[b..];
+    // Unas palabras antes (hasta ~100 bytes, sin cruzar un salto de línea).
+    let mut from = before.len().saturating_sub(100);
+    while !before.is_char_boundary(from) {
+        from += 1;
+    }
+    if from > 0 {
+        from = before[from..].find(' ').map(|i| from + i + 1).unwrap_or(from);
+    }
+    if let Some(nl) = before[from..].rfind('\n') {
+        from += nl + 1;
+    }
+    let to = after.find(['.', '\n']).map(|i| i + 1).unwrap_or(after.len()).min(160);
+    let to = (0..=to).rev().find(|&i| after.is_char_boundary(i)).unwrap_or(0);
+    let pre = &before[from..];
+    let cut = from > 0 && !before[..from].ends_with('\n');
+    let pre = if cut && !pre.is_empty() { format!("…{pre}") } else { pre.to_string() };
+    (pre, source[a..b].to_string(), after[..to].trim_end().to_string())
+}
+
+/// La sección de Wikipedia donde está `at` (por los títulos «== Ventas ==»).
+pub fn section_at(source: &str, at: usize) -> Option<String> {
+    source[..at]
+        .lines()
+        .rev()
+        .find(|l| l.trim_start().starts_with("==") && l.trim_end().ends_with("=="))
+        .map(|l| l.trim().trim_matches('=').trim().to_string())
+}
+
+#[cfg(test)]
+#[path = "ai_tests.rs"]
+mod tests;

@@ -3,6 +3,7 @@
 // de ejemplo.
 import type { Question, RoomView, TeamResult, TriviaGame } from "@taki/protocol";
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { DEFAULT_SECS, YEAR_EXTRA } from "../lib/trivia";
 import type { Taki } from "../lib/useTaki";
 import { BoardFrame } from "../tv/teams/Board";
@@ -24,8 +25,8 @@ const T = { clockOffset: 0 } as unknown as Taki;
 
 /** Lo que se ve mientras se responde (sin la respuesta), como lo manda el servidor. */
 function hidden(q: Question): Question {
-  const song = q.kind === "year" || q.kind === "lyric" || q.kind === "trueFalse" ? q.song : null;
-  return { ...q, answer: null, after: null, playing: null, song };
+  const song = q.kind === "year" || q.kind === "lyric" || q.kind === "trueFalse" || q.kind === "fact" ? q.song : null;
+  return { ...q, answer: null, after: null, playing: null, fact: null, song };
 }
 
 /** Dos equipos de ejemplo: Rojo acierta rápido, Azul se equivoca (o se aleja en el año). */
@@ -97,7 +98,8 @@ export function TriviaPreview({ q, secs, onClose }: { q: Question; secs?: number
     setStage(s);
     setStart(Date.now());
   };
-  return (
+  // Con portal: también se abre desde ventanas de vidrio (el editor de la canción).
+  return createPortal(
     <div className="tv-preview-back" onClick={onClose}>
       <section
         className="tv-preview"
@@ -142,6 +144,7 @@ export function TriviaPreview({ q, secs, onClose }: { q: Question; secs?: number
           Con dos equipos de ejemplo. {q.clip || q.after ? "Suena el mismo pedazo que en la partida." : ""}
         </span>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }

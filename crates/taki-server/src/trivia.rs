@@ -1,5 +1,6 @@
-//! Modo Trivia en el servidor: arma las preguntas con la biblioteca (plantillas,
-//! sin IA), lleva el banco de preguntas y las rutas del celular y del administrador.
+//! Modo Trivia en el servidor: arma las preguntas con la biblioteca (plantillas
+//! y lo que ya armó la IA: emojis, letra contada raro y datos curiosos), lleva el
+//! banco de preguntas y las rutas del celular y del administrador.
 
 use crate::state::{now_ms, AppState};
 use axum::extract::{Path, Query, State};
@@ -13,6 +14,7 @@ use std::sync::Arc;
 use taki_core::trivia::{self, Candidate, FilterBy, Question, QuestionKind, SongFacts, Track, TriviaSettings};
 use taki_media::library::fold;
 use taki_media::separate;
+use taki_media::trivia_ai::artist_key;
 use taki_media::trivia_bank::{BankQuery, FactRow};
 
 type St = State<Arc<AppState>>;
@@ -28,7 +30,12 @@ fn file_name(p: &std::path::Path) -> String {
     p.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-fn facts_of(rows: &[FactRow]) -> Vec<SongFacts> {
+/// Las canciones para armar preguntas, con lo que la IA ya armó para cada una.
+fn facts_of(st: &AppState, rows: &[FactRow]) -> Vec<SongFacts> {
+    let ai = st.library.trivia_ai().unwrap_or_else(|e| {
+        tracing::error!(error = %format!("{e:#}"), "no pude leer lo que armó la IA para la trivia");
+        Default::default()
+    });
     rows.iter()
         .map(|r| SongFacts {
             id: r.song.id.clone(),
@@ -42,6 +49,11 @@ fn facts_of(rows: &[FactRow]) -> Vec<SongFacts> {
             lyrics: r.lyrics.clone(),
             has_vocals: separate::vocals_path(&r.audio).is_file(),
             has_instrumental: separate::instrumental_path(&r.audio).is_file(),
+            emojis: ai.get(&r.song.id).and_then(|a| a.emojis.clone()),
+            emoji_lookalikes: ai.get(&r.song.id).map(|a| a.emoji_lookalikes.clone()).unwrap_or_default(),
+            retold: ai.get(&r.song.id).and_then(|a| a.retold.clone()),
+            facts: ai.get(&r.song.id).map(|a| a.facts.clone()).unwrap_or_default(),
+            artist_facts: ai.get(&artist_key(&r.song.artist)).map(|a| a.facts.clone()).unwrap_or_default(),
         })
         .collect()
 }
@@ -67,11 +79,72 @@ fn matches(f: &trivia::TriviaFilter, r: &FactRow) -> bool {
     }
 }
 
-/// Las canciones nuevas traen sus preguntas: arma las que falten en el banco.
-fn ensure_bank(st: &AppState, facts: &[SongFacts]) -> anyhow::Result<usize> {
+/// Lo que depende de la letra se pone al día con la letra de hoy. Se corre antes
+/// de armar (la letra pudo cambiar sin pasar por el editor: «Arreglar todas», una
+/// importación…) y apenas se cambia en el administrador.
+/// - «Completa la letra» que ya no encuentra su línea (o la línea ya no sigue
+///   con la respuesta) se vuelve a armar con la letra nueva; si la letra ya no
+///   da para una, se borra del banco.
+/// - «Letra contada raro» cuya línea ya no está se olvida, y la cola de la IA la
+///   vuelve a pedir; si la línea sigue, se conserva.
+/// - Las editadas a mano y las descartadas no se tocan.
+/// - Los tiempos (el pedazo, el coro) se recalculan al jugarse: `trivia::retime`.
+fn follow_lyrics(st: &AppState, facts: &mut [SongFacts]) -> anyhow::Result<()> {
+    let told = st.library.trivia_ai_retold_lines()?;
+    for s in facts.iter_mut() {
+        let Some((line, done)) = told.get(&s.id) else { continue };
+        if trivia::retold_is_stale(line.as_deref(), *done, &s.title, &s.lyrics) {
+            st.library.trivia_ai_forget(&s.id, "retold")?;
+            s.retold = None;
+            tracing::info!(id = %s.id, linea = ?line, "trivia: la letra cambió; la letra contada raro se vuelve a pedir a la IA");
+        }
+    }
+    let by_id: HashMap<&str, &SongFacts> = facts.iter().map(|f| (f.id.as_str(), f)).collect();
+    let (mut rearmed, mut dropped) = (0, 0);
+    for (id, m, mut q) in st.library.trivia_of_kind(QuestionKind::Lyric)? {
+        if m.edited || m.disabled {
+            continue;
+        }
+        let Some(song) = by_id.get(m.song_id.as_str()) else { continue };
+        if trivia::retime(&mut q, song, None) {
+            continue;
+        }
+        match trivia::template(QuestionKind::Lyric, song, facts, m.variant) {
+            Some(fresh) => {
+                st.library.trivia_renew(&fresh, m.variant)?;
+                rearmed += 1;
+            }
+            None => {
+                st.library.trivia_drop(&id)?;
+                dropped += 1;
+            }
+        }
+    }
+    if rearmed + dropped > 0 {
+        tracing::info!(rearmadas = rearmed, borradas = dropped, "trivia: «Completa la letra» puesta al día con la letra nueva");
+    }
+    Ok(())
+}
+
+/// Las canciones nuevas traen sus preguntas: arma las que falten en el banco
+/// (después de poner al día lo que depende de la letra).
+fn ensure_bank(st: &AppState, facts: &mut [SongFacts]) -> anyhow::Result<usize> {
+    follow_lyrics(st, facts)?;
+    let facts: &[SongFacts] = facts;
     let meta = st.library.trivia_meta()?;
     let mut add = vec![];
+    // Las preguntas de los datos del artista van con una sola de sus canciones.
+    let mut artists_done: HashSet<String> = HashSet::new();
     for s in facts {
+        if artists_done.insert(fold(&s.artist)) {
+            for f in &s.artist_facts {
+                if !meta.contains_key(&trivia::fact_id(f.id)) {
+                    if let Some(q) = trivia::fact_question(s, f, 0) {
+                        add.push((s.id.clone(), q));
+                    }
+                }
+            }
+        }
         for k in QuestionKind::ALL {
             let id = format!("{}:{}", k.as_str(), s.id);
             if meta.contains_key(&id) {
@@ -81,12 +154,74 @@ fn ensure_bank(st: &AppState, facts: &[SongFacts]) -> anyhow::Result<usize> {
                 add.push((s.id.clone(), q));
             }
         }
+        // Una por dato curioso (con su versión falsa).
+        for f in &s.facts {
+            if meta.contains_key(&trivia::fact_id(f.id)) {
+                continue;
+            }
+            if let Some(q) = trivia::fact_question(s, f, 0) {
+                add.push((s.id.clone(), q));
+            }
+        }
     }
     let n = st.library.trivia_add(&add)?;
     if n > 0 {
         tracing::info!(nuevas = n, "trivia: preguntas nuevas en el banco");
     }
     Ok(n)
+}
+
+/// Mete al banco lo nuevo (por ejemplo, lo que acaba de armar la IA).
+pub fn refresh_bank(st: &AppState) -> anyhow::Result<usize> {
+    let rows = st.library.trivia_facts()?;
+    ensure_bank(st, &mut facts_of(st, &rows))
+}
+
+/// La letra de una canción cambió (editada, sincronizada, sacada del audio, otra
+/// versión o corrida): el banco se pone al día y también las preguntas de esa
+/// canción que todavía no salen en la partida en curso. La que está en pantalla
+/// no se toca.
+pub fn lyrics_changed(st: &AppState, id: &str) {
+    if let Err(e) = follow_song(st, id) {
+        tracing::error!(error = %format!("{e:#}"), id, "trivia: no se pudo poner al día con la letra nueva");
+    }
+}
+
+fn follow_song(st: &AppState, id: &str) -> anyhow::Result<()> {
+    let rows = st.library.trivia_facts()?;
+    let mut facts = facts_of(st, &rows);
+    ensure_bank(st, &mut facts)?;
+    let mine = |q: &Question| q.song.as_ref().is_some_and(|s| s.id == id) || q.playing.as_ref().is_some_and(|s| s.id == id);
+    let ids: Vec<String> = st.room().trivia_upcoming_mut().iter().filter(|q| mine(q)).map(|q| q.id.clone()).collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let audio = audio_of(&rows);
+    let by_id: HashMap<&str, &SongFacts> = facts.iter().map(|f| (f.id.as_str(), f)).collect();
+    // Lo que quedó en el banco (rearmada si su línea ya no estaba), con sus links.
+    let mut fresh: HashMap<String, Question> = HashMap::new();
+    for qid in &ids {
+        if let Some(mut q) = st.library.trivia_question(qid)? {
+            if fill_urls(&mut q, &audio, &by_id) {
+                fresh.insert(qid.clone(), q);
+            }
+        }
+    }
+    let mut room = st.room();
+    let mut n = 0;
+    for q in room.trivia_upcoming_mut().iter_mut().filter(|q| mine(q)) {
+        match fresh.remove(&q.id) {
+            Some(f) => *q = f,
+            // Ya no está en el banco (o se editó a mano): al menos los tiempos.
+            None => {
+                fill_urls(q, &audio, &by_id);
+            }
+        }
+        n += 1;
+    }
+    drop(room);
+    tracing::info!(id, preguntas = n, "trivia: la partida en curso tomó la letra nueva");
+    Ok(())
 }
 
 /// Vuelve a armar (otras opciones, otra línea) las que más salieron, hasta `n`.
@@ -132,11 +267,23 @@ fn audio_of(rows: &[FactRow]) -> HashMap<&str, &std::path::Path> {
     rows.iter().map(|r| (r.song.id.as_str(), r.audio.as_path())).collect()
 }
 
-/// Deja lista lo que suena en la pregunta: el pedazo de la letra calculado con la
-/// letra de hoy y los links (`/media/…`).
-fn fill_urls(q: &mut Question, audio: &HashMap<&str, &std::path::Path>, songs: &HashMap<&str, &SongFacts>) {
+/// Deja lista lo que suena en la pregunta: los pedazos calculados con la letra de
+/// hoy y los links (`/media/…`). `false` si depende de una línea que ya no está
+/// en la letra (ver `trivia::retime`).
+fn fill_urls(q: &mut Question, audio: &HashMap<&str, &std::path::Path>, songs: &HashMap<&str, &SongFacts>) -> bool {
+    let mut fits = true;
     if let Some(song) = q.song.as_ref().and_then(|s| songs.get(s.id.as_str())) {
-        trivia::retime(q, song);
+        let other = q.playing.as_ref().and_then(|p| songs.get(p.id.as_str())).copied();
+        fits = trivia::retime(q, song, other);
+        // El dato curioso de la canción, para la TV al revelar (el aprobado primero).
+        // Si la canción no tiene, uno del artista.
+        let all = || song.facts.iter().chain(song.artist_facts.iter());
+        q.fact = if q.kind == QuestionKind::Fact {
+            all().find(|f| trivia::fact_id(f.id) == q.id).map(|f| f.note())
+        } else {
+            let pick = |v: &[trivia::FactRef]| v.iter().find(|f| f.approved).or(v.first()).map(|f| f.note());
+            pick(&song.facts).or_else(|| pick(&song.artist_facts))
+        };
     }
     let url = |c: &mut trivia::Clip| {
         if let Some(a) = audio.get(c.song_id.as_str()) {
@@ -156,14 +303,15 @@ fn fill_urls(q: &mut Question, audio: &HashMap<&str, &std::path::Path>, songs: &
     if let Some(c) = q.bed.as_mut() {
         url(c);
     }
+    fits
 }
 
 /// Arma las preguntas de una partida. Devuelve las preguntas (con su audio)
 /// y el id de la partida en el banco.
 pub fn build(st: &AppState, settings: &TriviaSettings, seed: u64) -> anyhow::Result<(Vec<Question>, Vec<String>, i64)> {
     let rows = st.library.trivia_facts()?;
-    let facts = facts_of(&rows);
-    ensure_bank(st, &facts)?;
+    let mut facts = facts_of(st, &rows);
+    ensure_bank(st, &mut facts)?;
     let songs: HashSet<&str> = rows.iter().filter(|r| matches(&settings.filter, r)).map(|r| r.song.id.as_str()).collect();
     let mut cands = candidates(st, &songs)?;
     let fresh = trivia::fresh_count(&cands);
@@ -329,46 +477,89 @@ pub struct BankQ {
     q: String,
     #[serde(default)]
     page: usize,
+    /// Solo las de esa canción (desde «Preguntas» en «Canciones»).
+    #[serde(default)]
+    song: String,
 }
 
 const PER_PAGE: usize = 10;
 
 /// De dónde salió cada pregunta (para «De dónde salió»).
-fn origin(q: &Question, edited: bool) -> (String, Vec<&'static str>) {
-    let text = match q.kind {
+fn origin(st: &AppState, q: &Question, edited: bool) -> Value {
+    let song = q.song.as_ref().map(|s| s.id.as_str()).unwrap_or("");
+    let ai = |kind: &str| st.library.trivia_ai_request(song, kind).ok().flatten();
+    let mut steps: Vec<String> = vec![];
+    let mut request = None;
+    let mut fact = None;
+    let text: String = match q.kind {
         QuestionKind::Intro => {
-            "Plantilla: el audio desde el comienzo. Las opciones falsas son artistas de tu biblioteca del mismo género o década."
+            "Plantilla: el audio desde el comienzo. Las opciones falsas son artistas de tu biblioteca del mismo género o década.".into()
         }
-        QuestionKind::Vocals => "Plantilla: la voz separada (la misma del karaoke), desde el coro.",
+        QuestionKind::Vocals => "Plantilla: la voz separada (la misma del karaoke), desde el coro; luego sigue la música sin voz.".into(),
         QuestionKind::Lyric => {
             "Plantilla: una línea de la letra sincronizada, cerca del coro. Las opciones falsas son líneas de otras canciones parecidas."
+                .into()
         }
-        QuestionKind::Year => "Plantilla: el año que ya tiene tu biblioteca.",
-        QuestionKind::Cover => "Plantilla: la portada de tu biblioteca, borrosa. Las opciones falsas son canciones parecidas.",
+        QuestionKind::Year => "Plantilla: el año que ya tiene tu biblioteca.".into(),
+        QuestionKind::Cover => "Plantilla: la portada de tu biblioteca, borrosa. Las opciones falsas son canciones parecidas.".into(),
         QuestionKind::TrueFalse => {
             if q.answer == Some(0) {
-                "Plantilla: la frase va tal cual, con los datos de tu biblioteca."
+                "Plantilla: la frase va tal cual, con los datos de tu biblioteca.".into()
             } else {
-                "Falsa a propósito: se cambió un dato real (artista, década o disco) por otro parecido."
+                "Falsa a propósito: se cambió un dato real (artista, década o disco) por otro parecido.".into()
+            }
+        }
+        QuestionKind::Emoji => {
+            request = ai("emoji");
+            "La IA convirtió el título en emojis; la respuesta ya la sabíamos. Opciones falsas: canciones parecidas de tu biblioteca."
+                .into()
+        }
+        QuestionKind::Retold => {
+            request = ai("retold");
+            "La IA contó con otras palabras una línea de la letra (sin usar las del título). Opciones falsas: canciones parecidas.".into()
+        }
+        QuestionKind::Fact => {
+            let id = q.id.strip_prefix("fact:").and_then(|i| i.parse::<i64>().ok());
+            fact = id;
+            let approved = q.fact.as_ref().is_some_and(|f| f.approved);
+            steps.push("Dato curioso".into());
+            steps.push(if approved { "aprobado".into() } else { "sin revisar".into() });
+            if q.answer == Some(0) {
+                "Sale de un dato curioso de Wikipedia. Verdadera: la frase va tal cual.".into()
+            } else {
+                "Sale de un dato curioso de Wikipedia. Falsa: la IA cambió un solo detalle del dato.".into()
             }
         }
     };
-    let mut steps = vec!["Plantilla", "sin IA"];
-    match q.kind {
-        QuestionKind::Lyric => steps.push("letra sincronizada"),
-        QuestionKind::Vocals => steps.push("voz separada"),
-        QuestionKind::Cover => steps.push("portada"),
-        _ => {}
+    match (q.kind, &request) {
+        (QuestionKind::Emoji | QuestionKind::Retold, Some((_, model, cost))) => {
+            steps.push("IA".into());
+            steps.push(model.rsplit('/').next().unwrap_or(model).to_string());
+            steps.push(crate::ai::usd(*cost));
+        }
+        (QuestionKind::Fact, _) => {}
+        _ => {
+            steps.push("Plantilla".into());
+            steps.push("sin IA".into());
+            match q.kind {
+                QuestionKind::Lyric => steps.push("letra sincronizada".into()),
+                QuestionKind::Vocals => steps.push("voz separada".into()),
+                QuestionKind::Cover => steps.push("portada".into()),
+                _ => {}
+            }
+        }
     }
     if edited {
-        steps.push("editada a mano");
+        steps.push("editada a mano".into());
     }
-    (text.into(), steps)
+    json!({ "text": text, "steps": steps, "requestId": request.map(|r| r.0), "factId": fact })
 }
 
 /// `GET /api/admin/trivia/questions`: el banco, por páginas.
 pub async fn bank_list(State(st): St, Query(q): Query<BankQ>) -> Response {
-    let songs = if q.decade.is_empty() {
+    let songs = if !q.song.is_empty() {
+        Some([q.song.clone()].into_iter().collect())
+    } else if q.decade.is_empty() {
         None
     } else {
         let d = q.decade.parse::<u16>().ok();
@@ -406,14 +597,14 @@ pub async fn bank_list(State(st): St, Query(q): Query<BankQ>) -> Response {
         let mut health: Vec<_> = health.into_iter().filter(|(_, (songs, _))| *songs >= 10).collect();
         health.sort();
         let audio = audio_of(&facts);
-        let song_facts = facts_of(&facts);
+        let song_facts = facts_of(&st, &facts);
         let by_id: HashMap<&str, &SongFacts> = song_facts.iter().map(|f| (f.id.as_str(), f)).collect();
         let items: Vec<Value> = rows
             .into_iter()
             .map(|mut r| {
                 fill_urls(&mut r.question, &audio, &by_id);
-                let (text, steps) = origin(&r.question, r.edited);
-                json!({ "row": r, "origin": text, "steps": steps })
+                let o = origin(&st, &r.question, r.edited);
+                json!({ "row": r, "origin": o["text"], "steps": o["steps"], "requestId": o["requestId"], "factId": o["factId"] })
             })
             .collect();
         Ok(json!({
@@ -495,8 +686,8 @@ pub async fn bank_generate(State(st): St) -> Response {
     let st2 = st.clone();
     let res = tokio::task::spawn_blocking(move || -> anyhow::Result<(usize, usize)> {
         let rows = st2.library.trivia_facts()?;
-        let facts = facts_of(&rows);
-        let added = ensure_bank(&st2, &facts)?;
+        let mut facts = facts_of(&st2, &rows);
+        let added = ensure_bank(&st2, &mut facts)?;
         let ids: Vec<String> = st2.library.trivia_meta()?.into_keys().collect();
         let renewed = renew(&st2, &facts, &ids, 120)?;
         Ok((added, renewed))
@@ -528,4 +719,143 @@ pub async fn settings_put(State(st): St, Json(b): Json<SecsBody>) -> Response {
     tracing::info!(secs, "trivia: tiempo para responder");
     st.broadcast_room();
     Json(json!({ "secs": secs })).into_response()
+}
+
+// ---------- trivia de una canción o de un artista ----------
+
+/// `GET /api/admin/trivia/song/{id}`: lo que tiene una canción para la trivia y
+/// lo que está en la cola de la IA para ella.
+pub async fn song_trivia(State(st): St, Path(id): Path<String>) -> Response {
+    let res = (|| -> anyhow::Result<Option<Value>> {
+        let rows = st.library.trivia_facts()?;
+        let Some(r) = rows.iter().find(|r| r.song.id == id) else { return Ok(None) };
+        let tri = st.library.trivia_per_song()?.remove(&id).unwrap_or_default();
+        let ai = st.library.trivia_ai()?;
+        let mine = ai.get(&id);
+        let wiki_tried = !st.library.trivia_ai_missing("wiki")?.contains(&id);
+        Ok(Some(json!({
+            "song": { "id": r.song.id, "title": r.song.title, "artist": r.song.artist, "album": r.song.album, "year": r.song.year, "cover": r.song.cover },
+            "trivia": tri,
+            "emojis": mine.and_then(|a| a.emojis.clone()),
+            "retold": mine.and_then(|a| a.retold.as_ref().map(|x| x.text.clone())),
+            "wikiTried": wiki_tried,
+            "hasLyrics": r.lyrics.len() > 4,
+            "artistKey": artist_key(&r.song.artist),
+            "requests": {
+                "emoji": st.library.trivia_ai_request(&id, "emoji")?.map(|x| x.0),
+                "retold": st.library.trivia_ai_request(&id, "retold")?.map(|x| x.0),
+            },
+        })))
+    })();
+    match res {
+        Ok(Some(v)) => Json(v).into_response(),
+        Ok(None) => err(StatusCode::NOT_FOUND, "Esa canción ya no está"),
+        Err(e) => fail(e, "No se pudo leer la trivia de la canción"),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct ArtistQ {
+    name: String,
+}
+
+/// `GET /api/admin/trivia/artist?name=…`: sus canciones con lo que tiene cada
+/// una, y si ya se buscaron sus datos.
+pub async fn artist_trivia(State(st): St, Query(q): Query<ArtistQ>) -> Response {
+    let res = (|| -> anyhow::Result<Value> {
+        let key = artist_key(&q.name);
+        let rows = st.library.trivia_facts()?;
+        let tri = st.library.trivia_per_song()?;
+        let songs: Vec<Value> = rows
+            .iter()
+            .filter(|r| artist_key(&r.song.artist) == key)
+            .map(|r| {
+                json!({
+                    "id": r.song.id, "title": r.song.title, "album": r.song.album, "year": r.song.year,
+                    "hasLyrics": r.lyrics.len() > 4,
+                    "trivia": tri.get(&r.song.id).cloned().unwrap_or_default(),
+                })
+            })
+            .collect();
+        let looked = !st.library.artists_missing()?.iter().any(|a| a.0 == key);
+        let (_, _, facts) = st.library.facts_list("pending", "", None, Some(&key), 1, 0)?;
+        Ok(json!({ "name": q.name, "key": key, "songs": songs, "lookedUp": looked, "facts": facts }))
+    })();
+    match res {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => fail(e, "No se pudo leer la trivia del artista"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use taki_core::LyricLine;
+
+    async fn state() -> (tempfile::TempDir, Arc<AppState>) {
+        let dir = tempfile::tempdir().unwrap();
+        let cfg =
+            crate::Config { port: 0, demo: true, paths: taki_media::Paths { data: dir.path().into() }, web_dir: None, auto_update: false };
+        let st = AppState::new(cfg).await.unwrap();
+        taki_media::demo::seed(&st.library, &st.cfg.songs_dir(), 12).unwrap();
+        (dir, st)
+    }
+
+    fn song_lyrics(st: &AppState, id: &str) -> Vec<LyricLine> {
+        st.library.song(id).unwrap().unwrap().lyrics
+    }
+
+    #[tokio::test]
+    async fn the_lyric_question_follows_new_lyrics() {
+        let (_dir, st) = state().await;
+        refresh_bank(&st).unwrap();
+        let (id, _, q) = st.library.trivia_of_kind(QuestionKind::Lyric).unwrap().into_iter().next().expect("una de la letra");
+        let song = q.song.as_ref().unwrap().id.clone();
+        st.library.trivia_record_game("all", &[(id.clone(), song.clone(), QuestionKind::Lyric)]).unwrap();
+        // Otra letra: cada línea cambia, con los mismos tiempos.
+        let new: Vec<LyricLine> = song_lyrics(&st, &song)
+            .iter()
+            .enumerate()
+            .map(|(i, l)| LyricLine { t_ms: l.t_ms, text: format!("Esta es la línea nueva número {i}") })
+            .collect();
+        st.library.set_lyrics(&song, &new, true, None, "manual", Some(0)).unwrap();
+        lyrics_changed(&st, &song);
+        let meta = st.library.trivia_meta().unwrap();
+        match st.library.trivia_question(&id).unwrap() {
+            // Rearmada con la letra nueva: cuenta como nueva.
+            Some(fresh) => {
+                let line = fresh.line.clone().unwrap();
+                assert!(new.iter().any(|l| l.text == line), "{line}");
+                assert_eq!(meta[&id].asked, 0);
+            }
+            // O borrada si la letra nueva no da para una.
+            None => assert!(!meta.contains_key(&id)),
+        }
+    }
+
+    #[tokio::test]
+    async fn the_retold_line_is_forgotten_only_when_it_is_gone() {
+        let (_dir, st) = state().await;
+        let rows = st.library.trivia_facts().unwrap();
+        let (a, b) = (rows[0].song.id.clone(), rows[1].song.id.clone());
+        for id in [&a, &b] {
+            let line = song_lyrics(&st, id)[1].text.clone();
+            st.library.trivia_ai_set(id, "retold", Some("Contada con otras palabras"), Some(&line), None).unwrap();
+        }
+        refresh_bank(&st).unwrap();
+        assert!(st.library.trivia_question(&format!("retold:{a}")).unwrap().is_some());
+        // A la primera se le cambia justo esa línea; a la segunda, solo los tiempos.
+        let mut la = song_lyrics(&st, &a);
+        la[1].text = "Una línea que antes no estaba aquí".into();
+        st.library.set_lyrics(&a, &la, true, None, "manual", Some(0)).unwrap();
+        st.library.set_lyrics_offset(&b, 1_500).unwrap();
+        lyrics_changed(&st, &a);
+        lyrics_changed(&st, &b);
+        let ai = st.library.trivia_ai().unwrap();
+        assert!(ai.get(&a).is_none_or(|x| x.retold.is_none()), "se vuelve a pedir");
+        assert!(st.library.trivia_ai_missing("retold").unwrap().contains(&a));
+        assert!(st.library.trivia_question(&format!("retold:{a}")).unwrap().is_none());
+        assert!(ai[&b].retold.is_some(), "la línea sigue: se conserva");
+        assert!(st.library.trivia_question(&format!("retold:{b}")).unwrap().is_some());
+    }
 }

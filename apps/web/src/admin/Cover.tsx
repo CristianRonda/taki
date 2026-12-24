@@ -20,7 +20,8 @@ export function Cover({
   size?: number;
 }) {
   const [broken, setBroken] = useState(false);
-  const box = size ? ({ width: size, height: size } as CSSProperties) : {};
+  // Con tamaño fijo (las filas), la letra va a escala para no salirse.
+  const box = size ? ({ width: size, height: size, fontSize: Math.round(size * 0.48) } as CSSProperties) : {};
   if (src && !genre && !broken)
     return <img className={`cover ${round ? "round" : ""}`} src={src} alt="" style={box} loading="lazy" onError={() => setBroken(true)} />;
   // En la vista de géneros el tema ya viene del contenedor; si no, el de la canción.

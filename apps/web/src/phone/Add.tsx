@@ -21,6 +21,9 @@ type Filter = "all" | "artists" | "songs" | "genres";
 /** Canciones por página en el buscador: pocas, para no hacer scroll. */
 const PAGE_SIZE = 8;
 
+// La última lista que se vio: al volver a abrir la hoja sale al toque, sin esqueleto ni salto.
+let lastList: { url: string; songs: Listed[]; more: boolean } | null = null;
+
 export function AddSong({ room, meId, send, info }: { room: RoomView; meId: string; send: Send; info: ServerInfo | null }) {
   const [partner, setPartner] = useState<string | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
@@ -28,15 +31,15 @@ export function AddSong({ room, meId, send, info }: { room: RoomView; meId: stri
   const [filter, setFilter] = useState<Filter>("all");
   const [artist, setArtist] = useState<string | null>(null);
   const [genre, setGenre] = useState<string | null | undefined>(undefined);
-  const [songs, setSongs] = useState<Listed[]>([]);
+  const [songs, setSongs] = useState<Listed[]>(() => lastList?.songs ?? []);
   const [genres, setGenres] = useState<GenreCount[] | null>(null);
   const others = room.players.filter((p) => p.id !== meId && p.connected);
 
   // De a PAGE_SIZE, con «Anterior / Siguiente» (antes «Ver más» alargaba la lista sin fin).
   const [page, setPage] = useState(1);
-  const [more, setMore] = useState(false);
+  const [more, setMore] = useState(() => lastList?.more ?? false);
   // Mientras llega la lista: la de antes se atenúa; si tarda, un esqueleto.
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !lastList);
   const [slow, setSlow] = useState(false);
   const [loadN, setLoadN] = useState(0);
   const slowT = useRef<number | undefined>(undefined);
@@ -45,33 +48,40 @@ export function AddSong({ room, meId, send, info }: { room: RoomView; meId: stri
     clearTimeout(slowT.current);
     slowT.current = window.setTimeout(() => setSlow(true), 250);
   };
-  const ready = () => {
+  /** `changed`: la lista es otra (se anima); si es la misma, no se vuelve a dibujar. */
+  const ready = (changed = true) => {
     clearTimeout(slowT.current);
     setLoading(false);
     setSlow(false);
-    setLoadN((n) => n + 1);
+    if (changed) setLoadN((n) => n + 1);
   };
   const listUrl = (p: number) =>
     genre !== undefined
       ? `/api/library/genre?g=${encodeURIComponent(genre ?? "")}&page=${p}&size=${PAGE_SIZE}`
       : `/api/library/search?q=${encodeURIComponent(artist ?? q)}&page=${p}&size=${PAGE_SIZE}`;
   const load = (p: number) => {
-    busy();
-    return getJson<{ songs: Listed[]; more: boolean }>(listUrl(p))
+    const url = listUrl(p);
+    const cached = lastList?.url === url ? lastList : null;
+    // Con la misma lista en pantalla no hay atenuado ni esqueleto: se refresca callada.
+    if (!cached) busy();
+    let changed = true;
+    return getJson<{ songs: Listed[]; more: boolean }>(url)
       .then((r) => {
+        changed = !cached || JSON.stringify(cached.songs) !== JSON.stringify(r.songs);
+        lastList = { url, songs: r.songs, more: r.more };
         setSongs(r.songs);
         setMore(r.more);
         setPage(p);
       })
       .catch(() => {})
-      .finally(ready);
+      .finally(() => ready(changed));
   };
   const lastQ = useRef(q);
   useEffect(() => {
     // La pausa corta es solo al escribir; tocar un artista o un género va directo.
     const typing = q !== lastQ.current;
     lastQ.current = q;
-    busy();
+    if (lastList?.url !== listUrl(1)) busy();
     const t = setTimeout(() => void load(1), typing ? 200 : 0);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -92,87 +102,135 @@ export function AddSong({ room, meId, send, info }: { room: RoomView; meId: stri
   const total = info?.librarySongs ?? 0;
   const add = (s: Song) => send({ type: "addFromLibrary", songId: s.id, partner: partner ?? undefined });
   // YouTube: solo al buscar por nombre (no al mirar un artista o un género).
-  const yt = useYoutubeSearch((filter === "all" || filter === "songs") && !artist && genre === undefined ? q : "");
+  const yt = useYoutubeSearch(
+    (filter === "all" || filter === "songs") && !artist && genre === undefined && !/youtu\.?be/i.test(q) ? q : "",
+  );
   /** La de YouTube; si ya la tienes, la de la biblioteca (no se vuelve a bajar). */
   const pickYt = (r: YtResult) => {
     if (r.inLibrary) send({ type: "addFromLibrary", songId: r.inLibrary.songId, partner: partner ?? undefined });
     else send({ type: "addSong", url: `https://www.youtube.com/watch?v=${r.id}`, partner: partner ?? undefined });
   };
-  const showSongs = (filter !== "artists" || artist) && (filter !== "genres" || genre !== undefined);
+  // Si pegan un link de YouTube en el buscador, se agrega directo (sin la hoja aparte).
+  const link = /^(https?:\/\/)?([a-z0-9-]+\.)?(youtube\.com|youtu\.be)\//i.test(q.trim());
+  const showSongs = !link && (filter !== "artists" || artist) && (filter !== "genres" || genre !== undefined);
 
   return (
     <div className="col finder">
-      <div className="search-pill" role="search">
-        <svg
-          aria-hidden="true"
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
+      <div className="row search-row">
+        <div className="search-pill grow" role="search">
+          <svg
+            aria-hidden="true"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          >
+            <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4" />
+          </svg>
+          <input
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setArtist(null);
+              setGenre(undefined);
+            }}
+            placeholder="Canción, artista o link"
+            name="search"
+            aria-label="Buscar canción o artista"
+            enterKeyHint="search"
+          />
+          {q && (
+            <button type="button" className="clear" aria-label="Borrar búsqueda" onClick={() => setQ("")}>
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              >
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          )}
+        </div>
+        <button
+          type="button"
+          className="link-btn"
+          onClick={() => setLinkOpen(true)}
+          aria-label="Pegar link de YouTube"
+          title="Pegar link de YouTube"
+          data-testid="add-link"
         >
-          <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4" />
-        </svg>
-        <input
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value);
-            setArtist(null);
-            setGenre(undefined);
-          }}
-          placeholder="Busca por canción o artista"
-          name="search"
-          aria-label="Buscar canción o artista"
-          enterKeyHint="search"
-        />
-        {q && (
-          <button type="button" className="clear" aria-label="Borrar búsqueda" onClick={() => setQ("")}>
-            <svg
-              aria-hidden="true"
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-            >
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
-        )}
+          <svg
+            aria-hidden="true"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          >
+            <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+          </svg>
+        </button>
       </div>
 
-      <div className="row filter-chips" role="tablist" aria-label="Filtrar">
-        {(
-          [
-            ["all", "Todo"],
-            ["songs", "Canciones"],
-            ["artists", "Artistas"],
-            ["genres", "Géneros"],
-          ] as [Filter, string][]
-        ).map(([id, l]) => (
+      {link && (
+        <section className="card col link-hit" aria-label="Agregar este link">
+          <b>Agregar este link</b>
+          <span className="muted ellipsis" style={{ fontSize: 13 }}>
+            {q.trim()}
+          </span>
+          {others.length > 0 && <SoloDuo room={room} others={others} partner={partner} setPartner={setPartner} />}
           <button
-            key={id}
-            type="button"
-            role="tab"
-            className="fchip"
-            aria-selected={filter === id}
+            className="btn btn-primary"
             onClick={() => {
-              setFilter(id);
-              if (id !== "genres") setGenre(undefined);
-              if (id !== "artists" && id !== "all") setArtist(null);
+              send({ type: "addSong", url: q.trim(), partner: partner ?? undefined });
+              setQ("");
             }}
           >
-            {l}
+            Agregar a la cola
           </button>
-        ))}
-        {total > 0 && <span className="muted count">{total} canciones</span>}
-      </div>
+        </section>
+      )}
 
-      {(filter === "all" || filter === "artists") && artists.length > 0 && !artist && genre === undefined && (
+      {!link && (
+        <div className="row filter-chips" role="tablist" aria-label="Filtrar">
+          {(
+            [
+              ["all", "Todo"],
+              ["songs", "Canciones"],
+              ["artists", "Artistas"],
+              ["genres", "Géneros"],
+            ] as [Filter, string][]
+          ).map(([id, l]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              className="fchip"
+              aria-selected={filter === id}
+              onClick={() => {
+                setFilter(id);
+                if (id !== "genres") setGenre(undefined);
+                if (id !== "artists" && id !== "all") setArtist(null);
+              }}
+            >
+              {l}
+            </button>
+          ))}
+          {total > 0 && <span className="muted count">{total} canciones</span>}
+        </div>
+      )}
+
+      {!link && (filter === "all" || filter === "artists") && artists.length > 0 && !artist && genre === undefined && (
         <section aria-label="Artistas" className="col" style={{ gap: 8 }}>
           <h2 className="eyebrow muted find-h">Artistas</h2>
           <div className="artist-strip">
@@ -259,7 +317,12 @@ export function AddSong({ room, meId, send, info }: { room: RoomView; meId: stri
                       {s.syncedLyrics ? "" : " · sin letra sincronizada"}
                     </div>
                   </div>
-                  <button type="button" className="add-round" aria-label={`Agregar ${s.title} a la cola`} onClick={() => add(s)}>
+                  <button
+                    type="button"
+                    className={`add-round ${queued.has(s.id) ? "done" : ""}`}
+                    aria-label={`Agregar ${s.title} a la cola`}
+                    onClick={() => add(s)}
+                  >
                     <svg
                       aria-hidden="true"
                       width="18"
@@ -269,8 +332,10 @@ export function AddSong({ room, meId, send, info }: { room: RoomView; meId: stri
                       stroke="currentColor"
                       strokeWidth="2.6"
                       strokeLinecap="round"
+                      strokeLinejoin="round"
                     >
-                      <path d="M12 5v14M5 12h14" />
+                      {/* Ya en la cola: un ✓ (se puede volver a tocar para cantarla a dúo). */}
+                      <path d={queued.has(s.id) ? "M5 12.5l4.5 4.5L19 7.5" : "M12 5v14M5 12h14"} />
                     </svg>
                   </button>
                 </li>
@@ -315,28 +380,10 @@ export function AddSong({ room, meId, send, info }: { room: RoomView; meId: stri
       />
       <p className="muted" style={{ fontSize: 13, margin: 0, textAlign: "center" }}>
         {yt.active
-          ? "¿Tampoco está en YouTube así? Toca «Pegar link» y pega el link del video."
-          : "¿No está la que buscas? Escribe el nombre y te muestro lo que hay en YouTube, o toca «Pegar link»."}
+          ? "¿Tampoco está en YouTube así? Pega el link del video en el buscador."
+          : "¿No está la que buscas? Escribe el nombre y te muestro lo que hay en YouTube, o pega el link del video."}
       </p>
 
-      {createPortal(
-        <button type="button" className="fab" onClick={() => setLinkOpen(true)} aria-label="Pegar link de YouTube" data-testid="add-link">
-          <svg
-            aria-hidden="true"
-            width="22"
-            height="22"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.6"
-            strokeLinecap="round"
-          >
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          Pegar link
-        </button>,
-        document.body,
-      )}
       {linkOpen && (
         <LinkSheet room={room} others={others} partner={partner} setPartner={setPartner} send={send} onClose={() => setLinkOpen(false)} />
       )}
@@ -405,7 +452,7 @@ function SoloDuo({
   );
 }
 
-/** La hoja del botón flotante: pegar el link de YouTube (el formulario de siempre). */
+/** La hoja del botón de link junto al buscador: pegar el link de YouTube (el formulario de siempre). */
 function LinkSheet({
   room,
   others,
@@ -432,7 +479,7 @@ function LinkSheet({
       <form
         className="sheet"
         role="dialog"
-        aria-label="Agrega una canción"
+        aria-label="Pega el link de YouTube"
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => {
           e.preventDefault();
@@ -443,7 +490,7 @@ function LinkSheet({
       >
         <div className="row" style={{ alignItems: "center" }}>
           <label htmlFor="yt" className="grow">
-            <b style={{ fontSize: 20 }}>Agrega una canción</b>
+            <b style={{ fontSize: 20 }}>Pega el link de YouTube</b>
           </label>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Cerrar">
             ✕

@@ -116,6 +116,14 @@ impl Room {
         }
     }
 
+    /// Las preguntas de la partida que todavía no salen (vacío si no hay partida).
+    pub fn trivia_upcoming_mut(&mut self) -> &mut [Question] {
+        match &mut self.trivia {
+            Some(g) => g.upcoming_mut(),
+            None => &mut [],
+        }
+    }
+
     /// El servidor no pudo armar las preguntas.
     pub fn trivia_fail(&mut self, why: &str) {
         if let Some(g) = &mut self.trivia {

@@ -28,6 +28,12 @@ export const color = {
   "player-4": "#FFB547",
   "player-5": "#B892FF",
   "player-6": "#FF7A59",
+  "player-7": "#2EE6B8",
+  "player-8": "#FFE45C",
+  "player-9": "#5C8CFF",
+  "player-10": "#FF4D5E",
+  "player-11": "#E35CFF",
+  "player-12": "#5CFF8A",
   "genre-default-bg": "#0B0A14",
   "genre-default-1": "#FF4FA3",
   "genre-default-2": "#3FD8FF",
@@ -96,6 +102,14 @@ export const color = {
   "atmo-pink": "rgba(255,92,170,.85)",
   "atmo-violet": "rgba(120,40,140,.6)",
   "atmo-wine": "rgba(96,22,78,.55)",
+  "bar-top": "#3A1A36",
+  "bar-bottom": "#0B111B",
+  "dock": "rgba(24,14,32,.78)",
+  "dock-sheet": "rgba(26,16,36,.94)",
+  "dock-line": "rgba(255,255,255,.16)",
+  "dock-edge": "#1A0F22",
+  "dock-row": "rgba(255,255,255,.05)",
+  "dock-row-line": "rgba(255,255,255,.1)",
   "shade": "rgba(4,2,12,.55)",
   "shade-soft": "rgba(4,2,12,.45)",
   "avatar-gear": "#2A2438",
@@ -110,8 +124,8 @@ export const color = {
   "avatar-iris-zorro": "#D08A1E"
 } as const;
 
-/** Colores de jugador, en orden (player-1 … player-6). */
-export const playerColors = ["#FF4FA3","#3FD8FF","#C6FF4A","#FFB547","#B892FF","#FF7A59"] as const;
+/** Colores de jugador, en orden (player-1 … player-12). */
+export const playerColors = ["#FF4FA3","#3FD8FF","#C6FF4A","#FFB547","#B892FF","#FF7A59","#2EE6B8","#FFE45C","#5C8CFF","#FF4D5E","#E35CFF","#5CFF8A"] as const;
 
 export const fonts = {
   "display": "\"Space Grotesk\", system-ui, sans-serif",

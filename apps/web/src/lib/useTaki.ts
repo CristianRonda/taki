@@ -152,6 +152,13 @@ export function useTaki(role: ClientRole): Taki {
         case "hostToken":
           setHostToken(m.hostToken);
           break;
+        case "kicked":
+          // Desde el admin de la compu: el celular vuelve a la pantalla de entrar.
+          log("info", "Me sacaron de la sala");
+          localStorage.removeItem(TOKEN_KEY);
+          setMe(null);
+          setError({ code: "kicked", message: "Te sacaron de la sala. Si fue un error, vuelve a entrar.", at: Date.now() });
+          break;
         case "reaction": {
           const ev = { id: ++seq, kind: m.kind, to: m.to };
           setReactions((r) => [...r.slice(-30), ev]);

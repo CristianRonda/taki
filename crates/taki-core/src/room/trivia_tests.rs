@@ -47,6 +47,7 @@ fn question(i: usize) -> Question {
         picture: None,
         song: None,
         playing: None,
+        fact: None,
     }
 }
 

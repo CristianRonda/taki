@@ -20,11 +20,24 @@ async function join(p: Page, path: string, name: string) {
 
 const rowOf = (p: Page, singer: string) => p.locator(".q-item", { hasText: singer });
 
+async function openQueue(p: Page) {
+  const b = p.getByTestId("queue-toggle");
+  if ((await b.getAttribute("aria-expanded")) !== "true") await b.click();
+}
+async function closeQueue(p: Page) {
+  const b = p.getByTestId("queue-toggle");
+  if ((await b.getAttribute("aria-expanded")) === "true") await b.click();
+}
+
 async function addLink(p: Page, url: string) {
-  await p.getByRole("tab", { name: "Agregar" }).click();
+  await closeQueue(p);
+  await p.getByTestId("dock-add").click();
   await p.getByTestId("add-link").click();
   await p.getByPlaceholder("https://youtu.be/…").fill(url);
   await p.getByRole("button", { name: "Agregar a la cola" }).click();
+  // La hoja de agregar queda abierta para pedir otra; aquí se cierra.
+  await p.getByTestId("add-sheet").getByRole("button", { name: "Cerrar" }).click();
+  await expect(p.getByTestId("add-sheet")).toHaveCount(0);
 }
 
 test("el anfitrión maneja la cola, la biblioteca y el control", async ({ page: tv, browser, baseURL }) => {
@@ -48,7 +61,7 @@ test("el anfitrión maneja la cola, la biblioteca y el control", async ({ page: 
   // Cada uno agrega una canción distinta
   await addLink(leo, "https://youtu.be/LeoLeoLeo01");
   await addLink(sofi, "https://youtu.be/SofiSofi001");
-  await sofi.getByRole("tab", { name: /Cola/ }).click();
+  await openQueue(sofi);
   await expect(rowOf(sofi, "Leo")).toBeVisible();
   await expect(rowOf(sofi, "Tú")).toBeVisible(); // en tu celular, tus canciones dicen «Tú»
 
@@ -56,27 +69,35 @@ test("el anfitrión maneja la cola, la biblioteca y el control", async ({ page: 
   const order = async () =>
     (await sofi.locator(".q-item").allTextContents()).map((t) => (t.includes("Tú") ? "S" : t.includes("Leo") ? "L" : "-"));
   expect((await order()).filter((x) => x !== "-")).toEqual(["L", "S"]);
+  await rowOf(sofi, "Tú")
+    .getByRole("button", { name: /Más opciones/ })
+    .click();
   await rowOf(sofi, "Tú").getByRole("button", { name: "Subir" }).click();
   await expect.poll(async () => (await order()).filter((x) => x !== "-")).toEqual(["S", "L"]);
 
   // Biblioteca: cuando la canción de Leo ya se bajó, aparece en la búsqueda
-  const leoTitle = (await rowOf(sofi, "Leo").locator("b").first().textContent())!.trim();
+  const leoTitle = (await rowOf(sofi, "Leo").locator(".q-t").first().textContent())!.trim();
   await expect(rowOf(sofi, "Leo")).not.toContainText(/Bajando|Preparando/i, { timeout: 30_000 });
   // Quitar: Leo quita su propia canción
-  await leo.getByRole("tab", { name: /Cola/ }).click();
+  await openQueue(leo);
+  await rowOf(leo, "Tú")
+    .getByRole("button", { name: /Más opciones/ })
+    .click();
   await rowOf(leo, "Tú").getByRole("button", { name: "Quitar" }).click();
   await expect(rowOf(sofi, "Leo")).toHaveCount(0);
   // …y la vuelve a agregar desde el buscador
-  await leo.getByRole("tab", { name: "Agregar" }).click();
+  await closeQueue(leo);
+  await leo.getByTestId("dock-add").click();
   // Cambiar de muestra: al tocar otra canción, la anterior se calla y la nueva suena al toque
   const songs = leo.locator(".song-list li", { has: leo.getByRole("button", { name: /15 segundos|Parar la muestra/ }) });
   await expect.poll(() => songs.count(), { timeout: 30_000 }).toBeGreaterThan(1);
   await leo.screenshot({ path: "test-results/gallery/ph-02b-search.png" });
   await leo.getByTestId("add-link").click();
-  await expect(leo.getByRole("dialog", { name: "Agrega una canción" })).toBeVisible();
+  await expect(leo.getByRole("dialog", { name: "Pega el link de YouTube" })).toBeVisible();
   await leo.screenshot({ path: "test-results/gallery/ph-02c-link-sheet.png" });
   await leo.keyboard.press("Escape");
-  await expect(leo.getByRole("dialog")).toHaveCount(0);
+  await expect(leo.getByRole("dialog", { name: "Pega el link de YouTube" })).toHaveCount(0);
+  await expect(leo.getByTestId("add-sheet")).toBeVisible(); // la hoja de agregar sigue
   await songs
     .nth(0)
     .getByRole("button", { name: /Escuchar 15 segundos/ })
@@ -92,7 +113,7 @@ test("el anfitrión maneja la cola, la biblioteca y el control", async ({ page: 
     .nth(1)
     .getByRole("button", { name: /Parar la muestra/ })
     .click();
-  await leo.getByPlaceholder("Busca por canción o artista").fill(leoTitle);
+  await leo.getByPlaceholder("Canción, artista o link").fill(leoTitle);
   const hit = leo.locator(".song-list li", { hasText: leoTitle });
   await expect(hit.first()).toBeVisible();
   // Escuchar 15 s antes de pedirla: el botón suena y se vuelve a tocar para parar
@@ -113,6 +134,9 @@ test("el anfitrión maneja la cola, la biblioteca y el control", async ({ page: 
   await leo.screenshot({ path: "test-results/gallery/ph-02d-youtube.png" });
   await hit.first().getByRole("button", { name: "Agregar" }).click();
   await expect(rowOf(sofi, "Leo")).toBeVisible();
+  await expect(leo.getByTestId("add-sheet")).toBeVisible(); // sigue abierta para agregar otra
+  await leo.getByTestId("add-sheet").getByRole("button", { name: "Cerrar" }).click();
+  await expect(leo.getByTestId("add-sheet")).toHaveCount(0);
 
   // Jugadores frecuentes: al escribir «Le» aparece Leo para autocompletar
   const nuevo = await phone(browser, baseURL!);
@@ -121,13 +145,14 @@ test("el anfitrión maneja la cola, la biblioteca y el control", async ({ page: 
   await expect(nuevo.getByLabel("Ya cantaron antes")).toContainText("Leo");
 
   // Pedir el control: Leo se lo pide a Sofi; la primera vez dice que no
-  await leo.getByRole("tab", { name: /Cola/ }).click();
+  await leo.getByTestId("dock-host").click();
   await leo.getByTestId("ask-host").click();
   await sofi.getByTestId("host-request").getByRole("button", { name: "Ahora no" }).click();
   await expect(leo.getByText("Sofi prefiere seguir mandando por ahora")).toBeVisible();
 
   // Pasar el control: Sofi se lo da a Leo desde «Personas»
-  await sofi.getByRole("tab", { name: "Anfitrión" }).click();
+  await closeQueue(sofi);
+  await sofi.getByTestId("dock-host").click();
   await sofi.getByRole("button", { name: /Personas/ }).click();
   await sofi.locator(".row", { hasText: "Leo" }).getByRole("button", { name: "Hacer anfitrión" }).click();
   await expect(leo.getByTestId("me")).toContainText("Anfitrión");
@@ -144,7 +169,7 @@ test("el anfitrión maneja la cola, la biblioteca y el control", async ({ page: 
   leo.on("dialog", (d) => d.accept());
   await leo.goto("/phone");
   await expect(leo.getByTestId("me")).toContainText("Leo");
-  await leo.getByRole("tab", { name: /Cola/ }).click();
+  await leo.getByTestId("dock-host").click();
   await leo.getByTestId("ask-host").click();
   await sofi.getByTestId("host-request").getByRole("button", { name: "Dárselo" }).click();
   await expect(leo.getByTestId("me")).toContainText("Anfitrión");

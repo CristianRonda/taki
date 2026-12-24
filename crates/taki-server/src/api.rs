@@ -47,6 +47,8 @@ pub fn router(st: Arc<AppState>) -> Router {
         .route("/awards", get(awards))
         .route("/trivia/filters", get(crate::trivia::filters))
         .route("/qr", get(qr))
+        .route("/wait-music", get(crate::wait::music))
+        .route("/wait-facts", get(crate::wait::facts))
         .nest("/admin", crate::admin::routes());
 
     let mut app = Router::new().route("/ws", get(ws_upgrade)).route("/media/{file}", get(media)).nest("/api", api);
@@ -59,7 +61,7 @@ pub fn router(st: Arc<AppState>) -> Router {
             (StatusCode::NOT_FOUND, "Taki: no encuentro la web compilada. Corre `bun run build` en apps/web o define TAKI_WEB_DIR.")
         });
     }
-    app.layer(middleware::from_fn(log_requests)).with_state(st)
+    app.layer(middleware::from_fn(crate::guard::same_site)).layer(middleware::from_fn(log_requests)).with_state(st)
 }
 
 /// Registra cada pedido HTTP (los errores con nivel alto).
@@ -88,7 +90,8 @@ impl<E: Into<anyhow::Error>> From<E> for ApiError {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         tracing::error!(error = %format!("{:#}", self.0), "error en la API");
-        (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": format!("{:#}", self.0) }))).into_response()
+        // El detalle (rutas, SQL) queda en el log; al otro lado va un mensaje corto.
+        (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": "Algo falló en Taki. El detalle quedó en Debug." }))).into_response()
     }
 }
 type ApiResult<T> = Result<T, ApiError>;
@@ -125,16 +128,32 @@ async fn doctor_run(State(st): St) -> Json<Value> {
     Json(serde_json::to_value(st.run_doctor(true).await).unwrap_or_default())
 }
 
-async fn doctor_fix(State(st): St, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+/// Los arreglos instalan programas en esta compu: solo se piden desde ella,
+/// no desde cualquier celular del WiFi.
+fn fix_here(addr: SocketAddr) -> Option<Response> {
+    if addr.ip().is_loopback() {
+        return None;
+    }
+    tracing::warn!(%addr, "pidieron un arreglo del Doctor desde otro equipo");
+    Some((StatusCode::FORBIDDEN, Json(json!({ "error": "Los arreglos se hacen desde la compu donde corre Taki" }))).into_response())
+}
+
+async fn doctor_fix(State(st): St, ConnectInfo(addr): ConnectInfo<SocketAddr>, Path(id): Path<String>) -> ApiResult<Response> {
+    if let Some(r) = fix_here(addr) {
+        return Ok(r);
+    }
     let out = taki_doctor::run_fix(&st.doctor_ctx(true), &id).await?;
     if out.ok && id == "install-separator" {
         st.spawn_separate_library();
     }
     let report = st.run_doctor(true).await;
-    Ok(Json(json!({ "outcome": out, "report": report })))
+    Ok(Json(json!({ "outcome": out, "report": report })).into_response())
 }
 
-async fn doctor_fix_all(State(st): St) -> ApiResult<Json<Value>> {
+async fn doctor_fix_all(State(st): St, ConnectInfo(addr): ConnectInfo<SocketAddr>) -> ApiResult<Response> {
+    if let Some(r) = fix_here(addr) {
+        return Ok(r);
+    }
     let before = st.run_doctor(true).await;
     let mut outcomes = vec![];
     for c in before.checks.iter().filter(|c| matches!(c.status, taki_doctor::Status::Warn | taki_doctor::Status::Error)) {
@@ -143,7 +162,7 @@ async fn doctor_fix_all(State(st): St) -> ApiResult<Json<Value>> {
         }
     }
     let report = st.run_doctor(true).await;
-    Ok(Json(json!({ "outcomes": outcomes, "report": report })))
+    Ok(Json(json!({ "outcomes": outcomes, "report": report })).into_response())
 }
 
 /// Logs que mandan la TV y los celulares (uno o una lista).

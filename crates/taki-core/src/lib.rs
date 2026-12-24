@@ -8,6 +8,8 @@
 //! - [`genre`]: temas por género, categorías de la noche y canciones repetidas.
 //! - [`teams`]: Modo Equipos (sorteo, relevo, puntaje por ronda, filtro de voces).
 
+pub mod ai;
+pub mod extract;
 pub mod genre;
 pub mod model;
 pub mod protocol;
@@ -21,8 +23,22 @@ pub mod youtube;
 pub use model::*;
 pub use room::{CoreError, Room};
 
-/// Colores de jugador (tokens `player-1` … `player-6` del design system).
-pub const PALETTE: [&str; 6] = ["#FF4FA3", "#3FD8FF", "#C6FF4A", "#FFB547", "#B892FF", "#FF7A59"];
+/// Colores de jugador sugeridos (tokens `player-1` … `player-12` del design
+/// system). También vale cualquier otro color vivo: ver [`player_color_ok`].
+pub const PALETTE: [&str; 12] =
+    ["#FF4FA3", "#3FD8FF", "#C6FF4A", "#FFB547", "#B892FF", "#FF7A59", "#2EE6B8", "#FFE45C", "#5C8CFF", "#FF4D5E", "#E35CFF", "#5CFF8A"];
+
+/// ¿Sirve como color de jugador? `#RRGGBB` con luz suficiente para verse sobre
+/// el fondo oscuro (el selector del celular solo ofrece colores vivos).
+pub fn player_color_ok(c: &str) -> bool {
+    let Some(hex) = c.strip_prefix('#') else { return false };
+    if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return false;
+    }
+    let Ok(n) = u32::from_str_radix(hex, 16) else { return false };
+    let (r, g, b) = ((n >> 16) & 255, (n >> 8) & 255, n & 255);
+    (299 * r + 587 * g + 114 * b) / 1000 >= 90
+}
 pub const MAX_PLAYERS: usize = 12;
 /// Tiempo que tiene quien sigue para decir "¡Estoy listo!".
 pub const READY_TIMEOUT_MS: u64 = 20_000;

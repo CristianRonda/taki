@@ -14,11 +14,55 @@ const KEYRING_USER: &str = "groq-api-key";
 /// Variable para pruebas y Docker (donde no hay llavero).
 const KEY_ENV: &str = "TAKI_GROQ_KEY";
 
+/// Lo que se leyó del llavero (`None`: todavía no se pudo leer).
+static KEY_CACHE: std::sync::Mutex<Option<Option<String>>> = std::sync::Mutex::new(None);
+/// Hay una lectura del llavero esperando respuesta (en macOS, quizá el aviso de «Permitir»).
+static KEY_READING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// Cuánto se espera al llavero antes de seguir sin la key.
+const KEYRING_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// La key de Groq: de `TAKI_GROQ_KEY` o del llavero del sistema.
+///
+/// El llavero se lee una sola vez. En macOS, tras actualizar Taki, el sistema
+/// pregunta si lo deja leer y la lectura se queda esperando a que alguien toque
+/// «Permitir»: entonces no se traba a quien pregunta (el Doctor, el servidor)
+/// más de unos segundos; la lectura sigue en segundo plano y, cuando llega, queda
+/// guardada para la próxima vez.
 pub fn groq_key() -> Option<String> {
     if let Ok(k) = std::env::var(KEY_ENV) {
         return Some(k).filter(|k| !k.trim().is_empty());
     }
-    keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER).ok()?.get_password().ok().filter(|k| !k.trim().is_empty())
+    if let Some(v) = KEY_CACHE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        return v.clone();
+    }
+    use std::sync::atomic::Ordering;
+    let (tx, rx) = std::sync::mpsc::channel();
+    // Una sola lectura a la vez: si ya hay una esperando, no se abre otro aviso.
+    if !KEY_READING.swap(true, Ordering::SeqCst) {
+        std::thread::spawn(move || {
+            let v = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
+                .ok()
+                .and_then(|e| e.get_password().ok())
+                .filter(|k| !k.trim().is_empty());
+            *KEY_CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some(v.clone());
+            KEY_READING.store(false, Ordering::SeqCst);
+            let _ = tx.send(v);
+        });
+    } else {
+        return None;
+    }
+    match rx.recv_timeout(KEYRING_WAIT) {
+        Ok(v) => v,
+        Err(_) => {
+            tracing::warn!("el llavero no respondió en {} s: ¿macOS está preguntando si deja leer la key de Groq?", KEYRING_WAIT.as_secs());
+            None
+        }
+    }
+}
+
+/// El llavero todavía no contesta (normalmente: un aviso de macOS esperando «Permitir»).
+pub fn keyring_waiting() -> bool {
+    KEY_READING.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 /// Guarda la key en el llavero del sistema (o la borra si viene vacía).
@@ -26,12 +70,14 @@ pub fn set_groq_key(key: &str) -> anyhow::Result<()> {
     let e = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)?;
     if key.trim().is_empty() {
         match e.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(err) => Err(err.into()),
+            Ok(()) | Err(keyring::Error::NoEntry) => {}
+            Err(err) => return Err(err.into()),
         }
     } else {
-        Ok(e.set_password(key.trim())?)
+        e.set_password(key.trim())?;
     }
+    *KEY_CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some(Some(key.trim().to_string()).filter(|k| !k.is_empty()));
+    Ok(())
 }
 
 /// Revisa que la key sirva (lista los modelos de Groq).
@@ -60,14 +106,14 @@ struct Segment {
     text: String,
 }
 
-pub async fn groq(http: &reqwest::Client, key: &str, audio: &Path) -> anyhow::Result<Option<Lyrics>> {
+pub async fn groq(http: &reqwest::Client, key: &str, model: &str, audio: &Path) -> anyhow::Result<Option<Lyrics>> {
     let bytes = tokio::fs::read(audio).await?;
     if bytes.len() > 25 * 1024 * 1024 {
         anyhow::bail!("el audio pesa más de 25 MB (límite de Groq)");
     }
     let name = audio.file_name().unwrap_or_default().to_string_lossy().to_string();
     let form = reqwest::multipart::Form::new()
-        .text("model", "whisper-large-v3-turbo")
+        .text("model", model.to_string())
         .text("response_format", "verbose_json")
         .part("file", reqwest::multipart::Part::bytes(bytes).file_name(name));
     let res: Verbose = http

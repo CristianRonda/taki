@@ -26,6 +26,8 @@ const server = (port: number, extra: Record<string, string> = {}) => ({
     TAKI_WEB_DIR: "apps/web/dist",
     TAKI_PUBLIC_HOST: "localhost",
     TAKI_HTTPS_PORT: String(port + 1000),
+    // Sin key de Groq y sin tocar el llavero de la compu (macOS pide permiso por cada binario nuevo).
+    TAKI_GROQ_KEY: "",
     ...extra,
   },
 });

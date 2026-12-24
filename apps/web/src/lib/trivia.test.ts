@@ -93,6 +93,14 @@ describe("trivia", () => {
     expect(totalsUntil(g, 3)).toEqual([1600, 1400]);
     const tg = asTeamGame({ ...g, results: g.results.slice(0, 3) });
     expect(tg.teams.map((t) => t.name)).toEqual(["Rojo", "Azul"]);
-    expect(tg.rounds[0].song.title).toBe("Ronda 1");
+    // Una por pregunta en el final (antes eran rondas de 4 y con 8 salían solo 2).
+    expect(tg.rounds.map((r) => r.song.title)).toEqual(["Pregunta 1", "Pregunta 2", "Pregunta 3"]);
+    expect(tg.rounds[1].scores.find((s) => s.team === 1)?.points).toBe(800);
+    // Con más de 10 no caben: de a 2.
+    const many = Array.from({ length: 12 }, () => [res(0, 1, 100), res(1, 0, 0)]);
+    const big = asTeamGame({ ...g, questions: many.map(() => q()), results: many, total: 12 });
+    expect(big.rounds.length).toBe(6);
+    expect(big.rounds[0].song.title).toBe("Preguntas 1 y 2");
+    expect(big.rounds[0].scores.find((s) => s.team === 0)?.points).toBe(200);
   });
 });

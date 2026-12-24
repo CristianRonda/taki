@@ -27,6 +27,21 @@ fn song(i: usize, artist: &str, year: u16, style: &str) -> SongFacts {
         ],
         has_vocals: i.is_multiple_of(2),
         has_instrumental: true,
+        emojis: i.is_multiple_of(3).then(|| "🐶⚫".to_string()),
+        retold: (i % 3 == 1)
+            .then(|| Retold { line: format!("Segunda línea que sigue {i}"), text: format!("Lo que viene luego, número {i}") }),
+        facts: if i.is_multiple_of(4) {
+            vec![FactRef {
+                id: i as i64,
+                text: format!("La {i} salió en un disco"),
+                falso: format!("La {i} salió en otro disco"),
+                approved: i.is_multiple_of(8),
+            }]
+        } else {
+            vec![]
+        },
+        artist_facts: vec![],
+        emoji_lookalikes: vec![],
     }
 }
 
@@ -155,8 +170,24 @@ fn templates_have_the_right_answer_among_the_options() {
                     assert!(c.end_ms.unwrap() < s.lyrics[i + 1].t_ms);
                 }
                 QuestionKind::TrueFalse => assert_eq!(q.options, vec!["Verdadero", "Falso"]),
+                QuestionKind::Emoji => {
+                    assert_eq!(q.options[a as usize], s.title);
+                    assert_eq!(q.line, s.emojis);
+                }
+                QuestionKind::Retold => {
+                    assert_eq!(q.options[a as usize], s.title);
+                    // Al revelar suena desde la línea original.
+                    assert_eq!(q.after.as_ref().unwrap().start_ms, 20_000 - 1_200);
+                }
+                QuestionKind::Fact => {
+                    let f = &s.facts[0];
+                    assert_eq!(q.line.as_deref(), Some(if a == 0 { f.text.as_str() } else { f.falso.as_str() }));
+                    // Al revelar se ve el dato de verdad.
+                    assert_eq!(q.fact.as_ref().unwrap().text, f.text);
+                    assert!(q.hidden().fact.is_none());
+                }
             }
-            if !q.options.is_empty() && q.kind != QuestionKind::TrueFalse {
+            if !q.options.is_empty() && !matches!(q.kind, QuestionKind::TrueFalse | QuestionKind::Fact) {
                 assert_eq!(q.options.len(), 4);
                 let mut o = q.options.clone();
                 o.sort();
@@ -441,6 +472,11 @@ fn the_lyric_clip_starts_at_the_line_and_stops_before_the_answer() {
         assert!(c.start_ms <= line && line - c.start_ms <= 1_500, "arranca en la línea: {} vs {line}", c.start_ms);
         assert!(c.end_ms.unwrap() < next, "se calla antes de la respuesta");
         assert_eq!(q.after.clone().unwrap().start_ms, c.end_ms.unwrap(), "al revelar sigue desde ahí");
+        // Mientras responden sigue la música sin voz desde el corte (no el tic-tac).
+        match &q.bed {
+            Some(b) => assert!(s.has_instrumental && b.track == Track::Instrumental && b.start_ms == c.end_ms.unwrap()),
+            None => assert!(!s.has_instrumental),
+        }
         seen += 1;
     }
     assert!(seen > 0);
@@ -457,16 +493,116 @@ fn retime_follows_the_lyrics_of_today() {
     for l in &mut moved.lyrics {
         l.t_ms += 2_000;
     }
-    retime(&mut q, &moved);
+    assert!(retime(&mut q, &moved, None));
     let i = moved.lyrics.iter().position(|l| Some(l.text.trim()) == q.line.as_deref()).unwrap();
     let c = q.clip.unwrap();
     assert!(moved.lyrics[i].t_ms - c.start_ms <= 1_500);
     assert!(c.end_ms.unwrap() < moved.lyrics[i + 1].t_ms);
-    // Otro tipo: no se toca.
+    // «Año» suena desde el coro: se corre con la letra.
     let mut y = template(QuestionKind::Year, s, &lib, 0).unwrap();
-    let before = y.clip.clone();
-    retime(&mut y, &moved);
-    assert_eq!(y.clip, before);
+    let before = y.clip.clone().unwrap().start_ms;
+    assert!(retime(&mut y, &moved, None));
+    assert_eq!(y.clip.unwrap().start_ms, before + 2_000);
+    // «¿Quién la canta?» desde el comienzo: no se toca.
+    let mut intro = template(QuestionKind::Intro, s, &lib, 0).unwrap();
+    let before = intro.clone();
+    assert!(retime(&mut intro, &moved, None));
+    assert_eq!(intro, before);
+}
+
+#[test]
+fn retime_moves_everything_that_plays_the_chorus() {
+    let lib = library();
+    let mut moved: Vec<SongFacts> = lib.clone();
+    for s in &mut moved {
+        for l in &mut s.lyrics {
+            l.t_ms += 3_000;
+        }
+    }
+    let by = |id: &str| moved.iter().find(|s| s.id == id);
+    for (i, s) in lib.iter().enumerate() {
+        for mut q in templates_for(s, &lib, 0) {
+            let fresh = match q.kind {
+                QuestionKind::Fact => s.facts.iter().find_map(|f| (fact_id(f.id) == q.id).then(|| fact_question(&moved[i], f, 0))),
+                k => Some(template(k, &moved[i], &moved, 0)),
+            }
+            .flatten()
+            .unwrap();
+            let other = q.playing.as_ref().and_then(|p| by(&p.id));
+            assert!(retime(&mut q, &moved[i], other), "{:?}", q.kind);
+            // Con la letra corrida, lo que suena queda igual que si se armara hoy.
+            assert_eq!((&q.clip, &q.bed, &q.after), (&fresh.clip, &fresh.bed, &fresh.after), "{:?} de {}", q.kind, s.id);
+        }
+    }
+}
+
+#[test]
+fn retime_says_when_the_line_is_gone() {
+    let lib = library();
+    let s = &lib[0];
+    let mut q = template(QuestionKind::Lyric, s, &lib, 0).unwrap();
+    let before = q.clone();
+    // Otra letra: la línea de la pregunta ya no está.
+    let mut other = s.clone();
+    for l in &mut other.lyrics {
+        l.text = format!("{} (otra versión)", l.text).replace("línea", "frase");
+    }
+    other.lyrics[2].text = "Una letra completamente distinta".into();
+    other.lyrics[4].text = "Una letra completamente distinta".into();
+    assert!(!retime(&mut q, &other, None));
+    assert_eq!(q, before, "lo que suena se deja como estaba");
+    // La línea sigue, pero ahora sigue otra cosa: tampoco vale (la respuesta cambió).
+    let i = s.lyrics.iter().position(|l| Some(l.text.trim()) == q.line.as_deref()).unwrap();
+    let mut next = s.clone();
+    for j in 0..next.lyrics.len() {
+        if next.lyrics[j].text.trim() == s.lyrics[i + 1].text.trim() {
+            next.lyrics[j].text = "Ahora aquí va otra cosa".into();
+        }
+    }
+    assert!(!retime(&mut q, &next, None));
+    // «Letra contada raro»: si su línea ya no está, al revelar suena el coro.
+    let r = lib.iter().find(|s| s.retold.is_some()).unwrap();
+    let mut t = template(QuestionKind::Retold, r, &lib, 0).unwrap();
+    assert!(retime(&mut t, r, None));
+    let mut gone = r.clone();
+    gone.lyrics.retain(|l| !has_line(std::slice::from_ref(l), &r.retold.as_ref().unwrap().line));
+    assert!(!retime(&mut t, &gone, None));
+    assert_eq!(t.after.unwrap().start_ms, chorus_ms(&gone.lyrics) - 2_000);
+}
+
+#[test]
+fn retold_is_asked_again_only_when_its_line_is_gone() {
+    let lyrics = vec![
+        line(1_000, "Así que no te vayas de mi lado amor"),
+        line(5_000, "Que la noche es larga y fría"),
+        line(9_000, "Así que no te vayas de mi lado amor"),
+    ];
+    // La línea sigue (aunque con otras mayúsculas o tildes): se conserva.
+    assert!(!retold_is_stale(Some("así que no te vayas de mi lado amor "), true, "Mi lado", &lyrics));
+    // Ya no está: se vuelve a pedir.
+    assert!(retold_is_stale(Some("Tú me dejaste sola en la ciudad"), true, "Mi lado", &lyrics));
+    // Se le pasó a la IA y no la contó: si la línea sigue, no se gasta otra consulta.
+    assert!(!retold_is_stale(Some("Que la noche es larga y fría"), false, "Mi lado", &lyrics));
+    // No había línea buena y ahora sí: se pide.
+    assert!(retold_is_stale(None, false, "Mi lado", &lyrics));
+    // Ni ahora la hay (todas tienen el título): se queda como intentada.
+    assert!(!retold_is_stale(None, false, "No te vayas", &lyrics[..1]));
+    // Contada sin la línea guardada (de antes): no se sabe, se conserva.
+    assert!(!retold_is_stale(None, true, "Mi lado", &lyrics));
+    // Sin letra no se decide nada.
+    assert!(!retold_is_stale(Some("Tú me dejaste sola en la ciudad"), true, "Mi lado", &[]));
+}
+
+#[test]
+fn only_the_questions_still_to_come_can_change() {
+    let mut g = game_with(false, true);
+    assert_eq!(g.upcoming_mut().len(), 2, "cargando: todas");
+    g.tick(LOADING_MS, ON);
+    assert_eq!(g.stage, TriviaStage::Question);
+    // La que está en pantalla ya no se toca.
+    let up = g.upcoming_mut();
+    assert_eq!(up.len(), 1);
+    assert_eq!(up[0].kind, QuestionKind::Year);
 }
 
 #[test]
@@ -493,8 +629,9 @@ fn retime_picks_the_repeated_line_followed_by_the_answer() {
         picture: None,
         song: Some(s.song_ref()),
         playing: None,
+        fact: None,
     };
-    retime(&mut q, &s);
+    assert!(retime(&mut q, &s, None));
     let c = q.clip.unwrap();
     assert!(c.start_ms >= 28_000 && c.end_ms.unwrap() < 34_000, "{c:?}");
 }
@@ -527,9 +664,25 @@ fn true_false_plays_its_song() {
         assert_eq!(q.clip.as_ref().map(|c| c.song_id.as_str()), Some(s.id.as_str()));
         // Una vieja, armada en silencio, la recibe al jugarse.
         let mut old = Question { clip: None, ..q };
-        retime(&mut old, s);
+        assert!(retime(&mut old, s, None));
         assert!(old.clip.is_some());
         return;
     }
     panic!("ninguna de verdadero o falso");
+}
+
+#[test]
+fn emoji_options_are_the_lookalikes_the_ai_picked() {
+    let mut all = library();
+    all[0].emojis = Some("🌙✨".into());
+    // Una que ya no está en la biblioteca no sale; las otras dos sí, y la tercera se completa.
+    all[0].emoji_lookalikes = vec!["Canción 3".into(), "canción 7".into(), "Una que borraron".into()];
+    for v in 0..6 {
+        let q = template(QuestionKind::Emoji, &all[0], &all, v).unwrap();
+        let wrong: Vec<&String> = q.options.iter().enumerate().filter(|(i, _)| Some(*i as u16) != q.answer).map(|(_, o)| o).collect();
+        assert_eq!(q.options[q.answer.unwrap() as usize], "Canción 0");
+        assert!(wrong.iter().any(|o| *o == "Canción 3") && wrong.iter().any(|o| *o == "Canción 7"), "variante {v}: {wrong:?}");
+        assert!(!q.options.iter().any(|o| o == "Una que borraron"));
+        assert_eq!(q.options.len(), 4);
+    }
 }

@@ -125,6 +125,10 @@ test("una trivia por equipos: armar, responder, culpa, así van y final", async 
   await tv.waitForTimeout(10_000);
   await shot(tv, "tv-06-final");
   await shot(majo, "ph-05-final");
+  // La imagen para redes con el resultado.
+  await majo.getByTestId("share-result").click();
+  await expect(majo.getByTestId("share-img")).toBeVisible();
+  await majo.getByTestId("share-img").screenshot({ path: "test-results/gallery/trivia-share.png" });
 
   // 9. Otra partida: vuelve a «Arma la trivia» con los mismos equipos y arranca sin armarlos
   await ana.getByTestId("trivia-again").click();
@@ -132,5 +136,40 @@ test("una trivia por equipos: armar, responder, culpa, así van y final", async 
   await expect(tv.getByTestId("tv-trivia-setup")).toContainText("Diego");
   await ana.getByTestId("trivia-start").click();
   await expect(tv.getByTestId("tv-trivia-loading")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("en el admin cada canción dice qué trivia tiene y abre la suya", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  // Que el banco tenga preguntas de plantilla (no hace falta IA).
+  await page.request.post("/api/admin/trivia/generate");
+  await page.goto("/admin");
+  const row = page.locator("[data-testid=admin-songs] .st-row").first();
+  await expect(row.getByTestId("song-trivia-chips")).toBeVisible();
+  // Elegir una muestra lo que costaría completarla con la IA.
+  await row.locator(".st-sel").check();
+  await expect(page.getByTestId("bulk-bar")).toContainText("1 elegida");
+  await page.getByRole("button", { name: "Quitar selección" }).click();
+  await expect(page.getByTestId("bulk-bar")).toHaveCount(0);
+  // El filtro «Sin trivia» deja solo las que no tienen nada.
+  await page
+    .getByTestId("trivia-filter")
+    .getByRole("button", { name: /Sin trivia/ })
+    .click();
+  await page.getByTestId("trivia-filter").getByRole("button", { name: /Todas/ }).click();
+  // «Preguntas» abre su trivia, con sus preguntas y lo que se le puede pedir a la IA.
+  await row.getByTestId("song-trivia-open").click();
+  const modal = page.getByTestId("song-trivia");
+  await expect(modal).toContainText("Trivia de esta canción");
+  await expect(modal.getByTestId("trivia-bank")).toBeVisible();
+  await modal.getByRole("tab", { name: /Generar con IA/ }).click();
+  await expect(modal.getByTestId("queue-box")).toBeVisible();
+  await shot(page, "admin-cancion");
+  await page.keyboard.press("Escape");
+  await expect(modal).toHaveCount(0);
+  // La cola de la IA, en «Trivia e IA» (sin clave: no está lista).
+  await page.getByRole("button", { name: "Trivia e IA" }).first().click();
+  await expect(page.getByTestId("ai-queue-state")).toBeVisible();
   expect(errors).toEqual([]);
 });

@@ -6,7 +6,7 @@
 
 use crate::model::*;
 use crate::score::{RefTrack, VoiceTracker};
-use crate::{MAX_PLAYERS, PALETTE, REACTION_COOLDOWN_MS, READY_TIMEOUT_MS};
+use crate::{player_color_ok, MAX_PLAYERS, REACTION_COOLDOWN_MS, READY_TIMEOUT_MS};
 use rand::Rng;
 use std::collections::HashMap;
 
@@ -390,7 +390,7 @@ impl Room {
         if name.is_empty() || name.chars().count() > 20 {
             return Err(CoreError::BadName);
         }
-        if !PALETTE.iter().any(|c| c.eq_ignore_ascii_case(color)) {
+        if !player_color_ok(color) {
             return Err(CoreError::BadColor);
         }
         let color = color.to_uppercase();
@@ -431,6 +431,50 @@ impl Room {
         let p = self.players.iter_mut().find(|p| p.id == id)?;
         p.connected = true;
         Some(p.clone())
+    }
+
+    /// Cambia el color y el personaje de alguien que ya está en la sala.
+    pub fn set_look(&mut self, id: &str, color: &str, character: Character) -> CoreResult<Player> {
+        if !player_color_ok(color) {
+            return Err(CoreError::BadColor);
+        }
+        let color = color.to_uppercase();
+        if self.players.iter().any(|p| p.connected && p.id != id && p.color == color) {
+            return Err(CoreError::ColorTaken);
+        }
+        let p = self.players.iter_mut().find(|p| p.id == id).ok_or(CoreError::NotJoined)?;
+        p.color = color;
+        p.character = character;
+        Ok(p.clone())
+    }
+
+    /// Saca a alguien de la sala (desde el admin de la compu): pierde su token,
+    /// sus canciones pendientes salen de la cola y, si no dejó rastro en la
+    /// noche (canciones, equipos, trivia), su lugar queda libre.
+    pub fn kick(&mut self, id: &str) -> CoreResult<Player> {
+        let p = self.player(id).cloned().ok_or(CoreError::NotJoined)?;
+        self.tokens.retain(|_, pid| pid != id);
+        let current = self.current_item_id().map(str::to_string);
+        self.queue.retain(|i| Some(&i.id) == current.as_ref() || !(i.singers.len() == 1 && i.singers[0] == id));
+        if self.host_id.as_deref() == Some(id) {
+            self.host_id = None;
+        }
+        if self.referenced(id) {
+            self.set_connected(id, false);
+        } else {
+            self.players.retain(|x| x.id != id);
+        }
+        Ok(p)
+    }
+
+    /// ¿Aparece en algo de la noche que hay que poder seguir mostrando?
+    fn referenced(&self, id: &str) -> bool {
+        let in_teams = |ts: &[crate::teams::Team]| ts.iter().any(|t| t.members.iter().any(|m| m == id));
+        self.history.iter().any(|h| h.singers.iter().any(|s| s == id))
+            || self.queue.iter().any(|i| i.singers.iter().any(|s| s == id))
+            || self.teams.as_ref().is_some_and(|g| in_teams(&g.teams))
+            || self.trivia.as_ref().is_some_and(|g| in_teams(&g.teams) || in_teams(&g.roster.teams))
+            || self.night_teams.as_ref().is_some_and(|ts| in_teams(ts))
     }
 
     pub fn set_connected(&mut self, id: &str, connected: bool) {

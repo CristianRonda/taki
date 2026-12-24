@@ -17,6 +17,8 @@ import { VerticalWave } from "./VerticalWave";
 import { PickLyricsDialog } from "./LyricsTools";
 import { Waveform } from "./Waveform";
 import { nextStep } from "./wavePeaks";
+import { Icon } from "../ui/bits";
+import { KEYBOARD, LIST, MIC, REDO, SAVE, SEARCH, UNDO, VOICES, WAVE } from "./icons";
 
 /** 83400 → «1:23.4» */
 export function fmtLineTime(ms: number): string {
@@ -35,8 +37,12 @@ export function parseLineTime(v: string): number | null {
 }
 
 let nextKey = 1;
-const toRows = (lines: LyricLine[]): Row[] => lines.map((l) => ({ key: nextKey++, tMs: l.tMs, text: l.text }));
-const snapshot = (rows: Row[]) => JSON.stringify([...rows].sort((a, b) => a.tMs - b.tMs).map((r) => [r.tMs, r.text]));
+/** `parts`: quién canta cada línea (si no calza con la letra, se ignora). */
+const toRows = (lines: LyricLine[], parts: number[] = []): Row[] =>
+  lines.map((l, i) => ({ key: nextKey++, tMs: l.tMs, text: l.text, part: parts.length === lines.length ? parts[i] : -1 }));
+const snapshot = (rows: Row[]) => JSON.stringify([...rows].sort((a, b) => a.tMs - b.tMs).map((r) => [r.tMs, r.text, r.part ?? -1]));
+type VoicesData = { voices: string[]; parts: number[] };
+const MAX_VOICES = 4;
 
 /** Píxeles por segundo de la línea de tiempo vertical. */
 const SCALES = [12, 24, 40, 64, 100];
@@ -57,6 +63,12 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
   const hist = useHistory<Row[] | null>(null);
   const rows = hist.value;
   const [original, setOriginal] = useState("");
+  /** Las voces de la canción (dúo, grupo): el nombre de cada una. */
+  const [voices, setVoices] = useState<string[]>([]);
+  /** El panel de atajos de teclado y la búsqueda en la letra (⌘K). */
+  const [keys, setKeys] = useState(false);
+  const [finding, setFinding] = useState(false);
+  const [origVoices, setOrigVoices] = useState<string[]>([]);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [vocalsUrl, setVocalsUrl] = useState<string | null>(null);
   const [waveOf, setWaveOf] = useState<"vocals" | "mix">("vocals");
@@ -113,8 +125,13 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
 
   const load = useCallback(
     (asStep: boolean) =>
-      getJson<SongData>(`/api/songs/${songId}`).then((d) => {
-        const r = toRows(d.lyrics);
+      Promise.all([
+        getJson<SongData>(`/api/songs/${songId}`),
+        getJson<VoicesData>(`/api/admin/songs/${songId}/voices`).catch(() => ({ voices: [], parts: [] }) as VoicesData),
+      ]).then(([d, v]) => {
+        const r = toRows(d.lyrics, v.voices.length >= 2 ? v.parts : []);
+        setVoices(v.voices);
+        setOrigVoices(v.voices);
         if (asStep) hist.commit(r);
         else hist.reset(r);
         setOriginal(snapshot(r));
@@ -154,7 +171,8 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
     for (const r of list) if (r.tMs <= now && r.tMs >= best) [k, best] = [r.key, r.tMs];
     return k;
   }, [list, now]);
-  const dirty = rows != null && snapshot(rows) !== original;
+  const dirty = rows != null && (snapshot(rows) !== original || JSON.stringify(voices) !== JSON.stringify(origVoices));
+  const voiceNames = useMemo(() => (voices.length >= 2 ? voices.map((v, i) => v.trim() || `Voz ${i + 1}`) : []), [voices]);
   const outOfOrder = list.some((r, i) => i > 0 && r.tMs < list[i - 1].tMs);
 
   /** Que se vea el instante `ms` en la línea de tiempo vertical. */
@@ -204,6 +222,12 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
         `text:${key}`,
       ),
     setTime: (key: number, tMs: number) => rows && hist.commit(rows.map((r) => (r.key === key ? { ...r, tMs } : r))),
+    /** Quién canta la línea; si es una de las elegidas, cambian todas las elegidas. */
+    setPart: (key: number, part: number) => {
+      if (!rows) return;
+      const keys = sel.has(key) ? sel : new Set([key]);
+      hist.commit(rows.map((r) => (keys.has(r.key) ? { ...r, part } : r)));
+    },
     /** Corre las elegidas (y las siguientes si está activado). */
     nudge: (d: number) => {
       if (!rows || !sel.size) return;
@@ -309,6 +333,7 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
     () => ({
       setText: (k, t) => actRef.current.setText(k, t),
       setTime: (k, t) => actRef.current.setTime(k, t),
+      setPart: (k, p) => actRef.current.setPart(k, p),
       select: (k, m) => actRef.current.select(k, m),
       play: (ms) => actRef.current.play(ms),
       addAfter: (k) => actRef.current.addAfter(k),
@@ -377,9 +402,17 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
       if (document.querySelector("[data-testid='pick-lyrics']")) return; // otro modal encima
+      if (document.querySelector("[data-testid='lyrics-find']")) return; // el buscador maneja sus teclas
       if (e.key === "Escape" && typing) {
         e.preventDefault();
         el!.blur();
+        return;
+      }
+      // Buscar en la letra (también escribiendo).
+      if (mod && k === "k") {
+        e.preventDefault();
+        e.stopPropagation();
+        setFinding(true);
         return;
       }
       // Deshacer / rehacer (también escribiendo: el historial es el del editor).
@@ -458,17 +491,21 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
     setSaving(true);
     setMsg(null);
     try {
-      const lines = [...rows].sort((a, b) => a.tMs - b.tMs).map((r) => ({ tMs: r.tMs, text: r.text.trim() }));
+      const sorted = [...rows].sort((a, b) => a.tMs - b.tMs);
+      const lines = sorted.map((r) => ({ tMs: r.tMs, text: r.text.trim() }));
+      const names = voices.map((v, i) => v.trim() || `Voz ${i + 1}`);
+      const parts = names.length >= 2 ? sorted.map((r) => (r.part != null && r.part < names.length ? r.part : -1)) : [];
       const r = await fetch(`/api/admin/songs/${songId}/lyrics`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lines }),
+        body: JSON.stringify({ lines, voices: names.length >= 2 ? names : [], parts }),
       });
       if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${r.status}`);
       log("info", "Biblioteca: letra editada a mano", { id: songId, lines: lines.length });
       // Se queda abierto: se sigue afinando. Al cerrar, la biblioteca se entera.
       serverChanged.current = true;
       setOriginal(snapshot(rows));
+      setOrigVoices(voices);
       setMsg({ text: "Letra guardada ✓" });
     } catch (e) {
       setMsg({ text: (e as Error).message, err: true });
@@ -500,6 +537,28 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
     }
   };
 
+  /** «Sacar la letra del audio»: la IA escucha la voz y escribe la letra con tiempos.
+   *  Igual que sincronizar: el servidor la guarda y aquí entra como un paso (⌘Z vuelve). */
+  const fromAudio = async () => {
+    setBusy("audio");
+    setMsg({ text: "Escuchando lo que se canta… (unos 40 segundos)" });
+    try {
+      const r = await fetch(`/api/admin/songs/${songId}/lyrics/from-audio`, { method: "POST" });
+      const d = (await r.json().catch(() => ({}))) as { saved?: boolean; message?: string; error?: string };
+      if (!r.ok) throw new Error(d.error ?? `HTTP ${r.status}`);
+      if (d.saved) {
+        serverChanged.current = true;
+        await load(true);
+      }
+      setMsg({ text: `${d.message ?? "Listo"}${d.saved ? " · ⌘Z vuelve a la de antes" : ""}`, err: !d.saved });
+      log("info", "Editor de letra: letra sacada del audio", { id: songId, saved: d.saved });
+    } catch (e) {
+      setMsg({ text: (e as Error).message, err: true });
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const close = () => (dirty ? setAskClose(true) : onClose(serverChanged.current));
 
   if (!rows)
@@ -516,18 +575,80 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
       title={title}
       tools={
         <>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={hist.undo} disabled={!hist.canUndo} data-tip="Deshacer (⌘Z)">
-            ↶ Deshacer
+          <button
+            type="button"
+            className="tool-btn tip-below"
+            onClick={() => setFinding(true)}
+            data-tip="Buscar en la letra (⌘K)"
+            aria-label="Buscar en la letra (⌘K)"
+            data-testid="editor-find"
+          >
+            <Icon d={SEARCH} size={18} />
           </button>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={hist.redo} disabled={!hist.canRedo} data-tip="Rehacer (⇧⌘Z)">
-            ↷ Rehacer
+          <button
+            type="button"
+            className="tool-btn tip-below"
+            onClick={() => setKeys((v) => !v)}
+            aria-pressed={keys}
+            data-tip="Teclado"
+            aria-label="Teclado"
+          >
+            <Icon d={KEYBOARD} size={18} />
           </button>
           <span className="tool-sep" />
-          <button type="button" className="btn btn-sm" onClick={resync} disabled={busy != null} data-testid="editor-resync">
-            {busy === "resync" ? "Escuchando…" : "Sincronizar con el audio"}
+          <button
+            type="button"
+            className="tool-btn tip-below"
+            onClick={hist.undo}
+            disabled={!hist.canUndo}
+            data-tip="Deshacer (⌘Z)"
+            aria-label="Deshacer (⌘Z)"
+          >
+            <Icon d={UNDO} size={18} />
           </button>
-          <button type="button" className="btn btn-sm" onClick={() => setPicking(true)} disabled={busy != null} aria-haspopup="dialog">
-            Elegir otra letra
+          <button
+            type="button"
+            className="tool-btn tip-below"
+            onClick={hist.redo}
+            disabled={!hist.canRedo}
+            data-tip="Rehacer (⇧⌘Z)"
+            aria-label="Rehacer (⇧⌘Z)"
+          >
+            <Icon d={REDO} size={18} />
+          </button>
+          <span className="tool-sep" />
+          <button
+            type="button"
+            className="tool-btn tip-below"
+            onClick={resync}
+            disabled={busy != null}
+            data-tip="Sincronizar con el audio"
+            aria-label="Sincronizar con el audio"
+            data-testid="editor-resync"
+          >
+            {busy === "resync" ? <span className="spin" /> : <Icon d={WAVE} size={18} />}
+          </button>
+          <button
+            type="button"
+            className="tool-btn tip-below"
+            onClick={fromAudio}
+            disabled={busy != null}
+            data-tip="Sacar la letra del audio"
+            aria-label="Sacar la letra del audio"
+            data-testid="editor-from-audio"
+          >
+            {busy === "audio" ? <span className="spin" /> : <Icon d={MIC} size={18} />}
+          </button>
+          <button
+            type="button"
+            className="tool-btn tip-below"
+            onClick={() => setPicking(true)}
+            disabled={busy != null}
+            aria-haspopup="dialog"
+            data-tip="Elegir otra letra"
+            aria-label="Elegir otra letra"
+          >
+            <Icon d={LIST} size={18} />
           </button>
           <span className="tool-sep" />
           <button
@@ -537,6 +658,7 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
             disabled={!dirty || saving || rows.length === 0}
             data-testid="save-lyrics"
           >
+            <Icon d={SAVE} size={16} />
             {saving ? "Guardando…" : "Guardar letra"}
           </button>
           <button type="button" className="btn btn-sm btn-ghost" onClick={close}>
@@ -634,6 +756,60 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
         )}
       </div>
 
+      {finding && rows && (
+        <LyricsFind
+          rows={rows}
+          onClose={() => setFinding(false)}
+          onPick={(r) => {
+            setFinding(false);
+            act.select(r.key);
+            setFocus(r.key);
+            show(r.key);
+            if (audio.current) audio.current.currentTime = r.tMs / 1000;
+            setNow(r.tMs);
+          }}
+        />
+      )}
+      {keys && (
+        <>
+          <section className="col shortcuts keys-pop" style={{ gap: 4 }} aria-label="Atajos de teclado">
+            <b>Teclado</b>
+            <span>
+              <kbd>⌘K</kbd> buscar en la letra
+            </span>
+            <span>
+              <kbd>Espacio</kbd> escuchar o pausa
+            </span>
+            <span>
+              <kbd>←</kbd> <kbd>→</kbd> 1 s · con <kbd>Shift</kbd> 5 s · apretada, más rápido
+            </span>
+            <span>
+              <kbd>↑</kbd> <kbd>↓</kbd> otra línea · <kbd>Shift</kbd> varias
+            </span>
+            <span>
+              <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + clic: elegir varias
+            </span>
+            <span>
+              <kbd>⌥↑</kbd> <kbd>⌥↓</kbd> mover las elegidas 0,1 s
+            </span>
+            <span>
+              <kbd>Enter</kbd> «Aquí» · <kbd>⌘D</kbd> duplicar (<kbd>⇧</kbd> arriba)
+            </span>
+            <span>
+              <kbd>⌘Z</kbd> deshacer · <kbd>⇧⌘Z</kbd> rehacer · <kbd>⌘S</kbd> guardar
+            </span>
+            <span>
+              <kbd>Supr</kbd> borrar · <kbd>Esc</kbd> salir del texto
+            </span>
+            <span>
+              Pellizca o <kbd>Ctrl</kbd> + rueda sobre una onda para acercar
+            </span>
+            <span>
+              Pasa el mouse por la onda vertical y toca <b>+</b> para una línea nueva ahí
+            </span>
+          </section>
+        </>
+      )}
       <div className="editor-body">
         <div className="tl-scroll" ref={scroller} aria-label="Líneas de la letra en el tiempo">
           <div className="tl" style={{ height }}>
@@ -662,6 +838,7 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
                   isSel={sel.has(r.key)}
                   isFocus={r.key === focus}
                   bad={i > 0 && r.tMs < list[i - 1].tMs}
+                  voices={voiceNames}
                   act={stable}
                 />
               ))}
@@ -676,6 +853,56 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
         </div>
 
         <aside className="editor-side" aria-label="Mover líneas">
+          <section className="col" style={{ gap: 8 }} data-testid="editor-voices">
+            <b className="row" style={{ gap: 6 }}>
+              <Icon d={VOICES} size={16} />
+              Voces
+            </b>
+            {voices.map((v, i) => (
+              <div className="row" key={i} style={{ gap: 6 }}>
+                <span className={`voice-dot v${i}`} aria-hidden="true" />
+                <input
+                  className="field"
+                  value={v}
+                  placeholder={`Voz ${i + 1}`}
+                  onChange={(e) => setVoices(voices.map((x, k) => (k === i ? e.target.value : x)))}
+                  aria-label={`Nombre de la voz ${i + 1}`}
+                  style={{ minHeight: 0, height: 34, fontSize: 14, flex: 1, minWidth: 0 }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-sm btn-ghost voice-x"
+                  data-tip="Quitar esta voz"
+                  aria-label={`Quitar la voz ${v || i + 1}`}
+                  onClick={() => {
+                    setVoices(voices.filter((_, k) => k !== i));
+                    // Sus líneas pasan a «Todos» y las de las voces siguientes corren un lugar.
+                    if (rows)
+                      hist.commit(
+                        rows.map((r) => ({ ...r, part: r.part === i ? -1 : r.part != null && r.part > i ? r.part - 1 : r.part })),
+                      );
+                  }}
+                >
+                  <Icon d="M6 6l12 12M18 6L6 18" size={14} />
+                </button>
+              </div>
+            ))}
+            {voices.length < MAX_VOICES && (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => setVoices(voices.length === 0 ? ["", ""] : [...voices, ""])}
+                data-testid="editor-add-voice"
+              >
+                + {voices.length === 0 ? "Es un dúo o grupo" : "Agregar voz"}
+              </button>
+            )}
+            <span className="faint" style={{ fontSize: 13 }}>
+              {voices.length >= 2
+                ? "Toca el color de una línea para cambiar quién la canta. Con varias elegidas, cambian todas."
+                : "Una sola voz. Si la cantan varios (un dúo, un «feat.»), agrega sus voces."}
+            </span>
+          </section>
           <section className="col" style={{ gap: 8 }}>
             <b>{many ? `${sel.size} líneas elegidas` : sel.size ? "1 línea elegida" : "Ninguna línea elegida"}</b>
             <div className="row" style={{ gap: 6, flexWrap: "wrap" }}>
@@ -728,39 +955,6 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
               </button>
             </div>
           </section>
-          <section className="col shortcuts" style={{ gap: 4 }}>
-            <b>Teclado</b>
-            <span>
-              <kbd>Espacio</kbd> escuchar o pausa
-            </span>
-            <span>
-              <kbd>←</kbd> <kbd>→</kbd> 1 s · con <kbd>Shift</kbd> 5 s · apretada, más rápido
-            </span>
-            <span>
-              <kbd>↑</kbd> <kbd>↓</kbd> otra línea · <kbd>Shift</kbd> varias
-            </span>
-            <span>
-              <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + clic: elegir varias
-            </span>
-            <span>
-              <kbd>⌥↑</kbd> <kbd>⌥↓</kbd> mover las elegidas 0,1 s
-            </span>
-            <span>
-              <kbd>Enter</kbd> «Aquí» · <kbd>⌘D</kbd> duplicar (<kbd>⇧</kbd> arriba)
-            </span>
-            <span>
-              <kbd>⌘Z</kbd> deshacer · <kbd>⇧⌘Z</kbd> rehacer · <kbd>⌘S</kbd> guardar
-            </span>
-            <span>
-              <kbd>Supr</kbd> borrar · <kbd>Esc</kbd> salir del texto
-            </span>
-            <span>
-              Pellizca o <kbd>Ctrl</kbd> + rueda sobre una onda para acercar
-            </span>
-            <span>
-              Pasa el mouse por la onda vertical y toca <b>+</b> para una línea nueva ahí
-            </span>
-          </section>
           {msg && <span className={msg.err ? "err-text" : "ok-text"}>{msg.text}</span>}
           {outOfOrder && <span className="muted">Hay líneas fuera de orden (en rojo): al guardar se ordenan por tiempo.</span>}
         </aside>
@@ -807,6 +1001,7 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
 
 type RowActions = {
   setText: (key: number, text: string) => void;
+  setPart: (key: number, part: number) => void;
   setTime: (key: number, tMs: number) => void;
   select: (key: number, mod?: { toggle?: boolean; range?: boolean }) => void;
   play: (ms: number) => void;
@@ -939,6 +1134,7 @@ const LineRow = memo(function LineRow({
   isSel,
   isFocus,
   bad,
+  voices,
   act,
 }: {
   row: Row;
@@ -948,8 +1144,11 @@ const LineRow = memo(function LineRow({
   isSel: boolean;
   isFocus: boolean;
   bad: boolean;
+  /** Con dos o más voces, cada línea dice quién la canta (y se cambia tocándola). */
+  voices: string[];
   act: RowActions;
 }) {
+  const part = r.part != null && r.part < voices.length ? r.part : -1;
   /** Dónde va el menú (fijo en la pantalla: dentro de la lista con scroll se cortaba). */
   const [menu, setMenu] = useState<false | { right: number; top?: number; bottom?: number }>(false);
   const [copied, setCopied] = useState(false);
@@ -991,7 +1190,13 @@ const LineRow = memo(function LineRow({
   return (
     <li
       data-key={r.key}
-      className={[isNow ? "now" : "", isSel ? "sel" : "", isFocus ? "focus" : "", bad ? "bad" : ""].join(" ")}
+      className={[
+        isNow ? "now" : "",
+        isSel ? "sel" : "",
+        isFocus ? "focus" : "",
+        bad ? "bad" : "",
+        voices.length ? `voiced v${part}` : "",
+      ].join(" ")}
       style={{ transform: `translateY(${y}px)` }}
       onPointerDown={(e) => {
         if (e.button !== 0 || interactive(e.target)) return;
@@ -1006,6 +1211,19 @@ const LineRow = memo(function LineRow({
         ▶
       </button>
       <TimeField ms={r.tMs} onChange={(tMs) => act.setTime(r.key, tMs)} label={`Tiempo de la línea ${n}`} />
+      {voices.length > 0 && (
+        <button
+          type="button"
+          className={`voice-chip v${part}`}
+          onClick={() => act.setPart(r.key, part + 1 >= voices.length ? -1 : part + 1)}
+          data-tip={`${part < 0 ? "Todos" : voices[part]} · toca para cambiar`}
+          aria-label={`Quién canta la línea ${n}: ${part < 0 ? "todos" : voices[part]}. Toca para cambiar`}
+          data-testid="line-voice"
+        >
+          <span className="voice-dot" aria-hidden="true" />
+          <span className="ellipsis">{part < 0 ? "Todos" : voices[part]}</span>
+        </button>
+      )}
       <input
         className="field line-text"
         value={r.text}
@@ -1082,7 +1300,10 @@ function Shell({
   useModalOpen();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) =>
-      e.key === "Escape" && !e.defaultPrevented && !document.querySelector("[data-testid='pick-lyrics']") && onClose();
+      e.key === "Escape" &&
+      !e.defaultPrevented &&
+      !document.querySelector("[data-testid='pick-lyrics'], [data-testid='lyrics-find']") &&
+      onClose();
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, [onClose]);
@@ -1135,3 +1356,90 @@ function TimeField({ ms, onChange, label }: { ms: number; onChange: (ms: number)
     />
   );
 }
+
+/** Sin tildes ni mayúsculas, para buscar «corazon» y hallar «Corazón». */
+const fold = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** ⌘K: busca en la letra y lleva a la línea elegida. */
+function LyricsFind({ rows, onPick, onClose }: { rows: Row[]; onPick: (r: Row) => void; onClose: () => void }) {
+  const [q, setQ] = useState("");
+  const [at, setAt] = useState(0);
+  const list = useRef<HTMLOListElement>(null);
+  const hits = useMemo(() => {
+    const f = fold(q.trim());
+    const sorted = [...rows].sort((a, b) => a.tMs - b.tMs);
+    return f ? sorted.filter((r) => fold(r.text).includes(f)) : sorted;
+  }, [q, rows]);
+  useEffect(() => setAt(0), [q]);
+  // Esc cierra el buscador aunque el foco no esté en el campo.
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    addEventListener("keydown", k);
+    return () => removeEventListener("keydown", k);
+  }, [onClose]);
+  useEffect(() => {
+    list.current?.querySelector(`[data-i="${at}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [at]);
+  /** El texto con lo buscado resaltado. */
+  const mark = (text: string) => {
+    const f = fold(q.trim());
+    const i = f ? fold(text).indexOf(f) : -1;
+    if (i < 0) return text || "♪";
+    return (
+      <>
+        {text.slice(0, i)}
+        <mark>{text.slice(i, i + f.length)}</mark>
+        {text.slice(i + f.length)}
+      </>
+    );
+  };
+  return (
+    <div className="find-back" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="find-box" role="dialog" aria-label="Buscar en la letra" data-testid="lyrics-find">
+        <div className="find-input">
+          <Icon d={SEARCH} size={18} />
+          <input
+            autoFocus
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Busca una palabra de la letra…"
+            aria-label="Buscar en la letra"
+            onKeyDown={(e) => {
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setAt((v) => Math.min(hits.length - 1, v + 1));
+              } else if (e.key === "ArrowUp") {
+                e.preventDefault();
+                setAt((v) => Math.max(0, v - 1));
+              } else if (e.key === "Enter" && hits[at]) {
+                e.preventDefault();
+                onPick(hits[at]);
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                onClose();
+              }
+            }}
+          />
+          <span className="faint">{q.trim() ? `${hits.length} ${hits.length === 1 ? "línea" : "líneas"}` : ""}</span>
+        </div>
+        <ol ref={list} className="find-list">
+          {hits.map((r, i) => (
+            <li key={r.key}>
+              <button type="button" data-i={i} aria-selected={i === at} onPointerEnter={() => setAt(i)} onClick={() => onPick(r)}>
+                <span className="faint t">{fmtClock(r.tMs)}</span>
+                <span className="ellipsis">{mark(r.text)}</span>
+              </button>
+            </li>
+          ))}
+          {hits.length === 0 && <li className="faint find-none">Ninguna línea dice «{q.trim()}».</li>}
+        </ol>
+        <span className="faint find-help">
+          <kbd>↑</kbd> <kbd>↓</kbd> elegir · <kbd>Enter</kbd> ir a la línea · <kbd>Esc</kbd> cerrar
+        </span>
+      </div>
+    </div>
+  );
+}
+
+const fmtClock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms / 1000) % 60)).padStart(2, "0")}`;

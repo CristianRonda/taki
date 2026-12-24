@@ -7,7 +7,8 @@ import type { Question, QuestionKind } from "@taki/protocol";
 import { useEffect, useRef, useState } from "react";
 import { getJson } from "../lib/api";
 import { log } from "../lib/logger";
-import { KIND } from "../lib/trivia";
+import { KIND, isTF } from "../lib/trivia";
+import { AiRequestDetail } from "./AiRequestDetail";
 import { TriviaPreview } from "./TriviaPreview";
 
 type Status = "fresh" | "used" | "dropped";
@@ -25,7 +26,7 @@ type Row = {
   createdAt: string;
   lastAsked: string | null;
 };
-type Item = { row: Row; origin: string; steps: string[] };
+type Item = { row: Row; origin: string; steps: string[]; requestId: number | null; factId: number | null };
 type Health = { decade: number; label: string; songs: number; fresh: number };
 type Bank = {
   items: Item[];
@@ -74,7 +75,8 @@ function stats(row: Row) {
   return `${times} · ${row.teamsRight} de ${row.teamsTotal} ${row.teamsTotal === 1 ? "equipo acertó" : "equipos acertaron"}`;
 }
 
-export function TriviaBank() {
+/** `song`: solo las de esa canción, sin la cabecera del banco (dentro de «Trivia de esta canción»). */
+export function TriviaBank({ onOpenFact, song }: { onOpenFact?: (id: number) => void; song?: string } = {}) {
   const [status, setStatus] = useState<Status>("fresh");
   const [kind, setKind] = useState("");
   const [decade, setDecade] = useState("");
@@ -84,6 +86,7 @@ export function TriviaBank() {
   const [failed, setFailed] = useState(false);
   const [edit, setEdit] = useState<Draft | null>(null);
   const [preview, setPreview] = useState<Question | null>(null);
+  const [req, setReq] = useState<number | null>(null);
   const [secs, setSecs] = useState<number | undefined>(undefined);
   const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -91,7 +94,7 @@ export function TriviaBank() {
 
   useEffect(() => {
     const ctl = new AbortController();
-    const p = new URLSearchParams({ status, kind, decade, q, page: String(page) });
+    const p = new URLSearchParams({ status, kind, decade, q, page: String(page), song: song ?? "" });
     getJson<Bank>(`/api/admin/trivia/questions?${p}`, { signal: ctl.signal })
       .then((b) => {
         setBank(b);
@@ -103,7 +106,15 @@ export function TriviaBank() {
         log("error", "trivia: no se pudo leer el banco", { error: String(e) });
       });
     return () => ctl.abort();
-  }, [status, kind, decade, q, page, tick]);
+  }, [status, kind, decade, q, page, tick, song]);
+  // Sin «Tiempo para responder» a la vista, igual hace falta para la vista previa.
+  useEffect(() => {
+    if (song)
+      getJson<{ secs: number }>("/api/admin/trivia/settings").then(
+        (r) => setSecs(r.secs),
+        () => {},
+      );
+  }, [song]);
 
   const reload = () => setTick((x) => x + 1);
   const setDisabled = async (id: string, disabled: boolean) => {
@@ -162,20 +173,25 @@ export function TriviaBank() {
     d ? { ...qq, prompt: d.prompt, line: d.line || null, options: d.options, answer: d.answer } : qq;
 
   return (
-    <section className="col trivia-bank" style={{ gap: 18, maxWidth: 1080 }} data-testid="trivia-bank">
-      <div className="row" style={{ gap: 14, alignItems: "flex-end", flexWrap: "wrap" }}>
-        <p className="muted" style={{ margin: 0, flex: "1 1 420px", maxWidth: 720 }}>
-          Todas las preguntas que la trivia puede usar, con de dónde salió cada una. Edita la que esté rara o descártala para que no vuelva
-          a salir. Primero salen las que nadie ha visto; cuando quedan menos de {bank?.minFresh ?? 30} en un filtro, Taki arma más.
-        </p>
-        <button type="button" className="btn btn-primary btn-sm" onClick={generate} disabled={busy} data-testid="trivia-generate">
-          {busy ? "Armando…" : "Generar más ahora"}
-        </button>
-      </div>
+    <section className="col trivia-bank" style={{ gap: song ? 14 : 18, maxWidth: 1080 }} data-testid="trivia-bank">
+      {!song && (
+        <>
+          <div className="row" style={{ gap: 14, alignItems: "flex-end", flexWrap: "wrap" }}>
+            <p className="muted" style={{ margin: 0, flex: "1 1 420px", maxWidth: 720 }}>
+              Todas las preguntas que la trivia puede usar, con de dónde salió cada una. Edita la que esté rara o descártala para que no
+              vuelva a salir. Primero salen las que nadie ha visto; cuando quedan menos de {bank?.minFresh ?? 30} en un filtro, Taki arma
+              más.
+            </p>
+            <button type="button" className="btn btn-primary btn-sm" onClick={generate} disabled={busy} data-testid="trivia-generate">
+              {busy ? "Armando…" : "Generar más ahora"}
+            </button>
+          </div>
 
-      <TimeSetting onSecs={setSecs} />
+          <TimeSetting onSecs={setSecs} />
+        </>
+      )}
 
-      {bank && bank.health.length > 0 && (
+      {!song && bank && bank.health.length > 0 && (
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }} aria-label="Preguntas sin salir por década">
           <button type="button" className="qb-health" aria-pressed={decade === ""} onClick={() => go(() => setDecade(""))}>
             <span style={{ fontSize: 14, fontWeight: 700 }}>Todo</span>
@@ -234,15 +250,17 @@ export function TriviaBank() {
             </option>
           ))}
         </select>
-        <input
-          className="field"
-          type="search"
-          placeholder="Buscar canción o artista"
-          value={q}
-          onChange={(e) => go(() => setQ(e.target.value))}
-          aria-label="Buscar canción o artista"
-          style={{ marginLeft: "auto", width: 240, minHeight: 40 }}
-        />
+        {!song && (
+          <input
+            className="field"
+            type="search"
+            placeholder="Buscar canción o artista"
+            value={q}
+            onChange={(e) => go(() => setQ(e.target.value))}
+            aria-label="Buscar canción o artista"
+            style={{ marginLeft: "auto", width: 240, minHeight: 40 }}
+          />
+        )}
       </div>
       {msg && <span className={msg.err ? "err-text" : "ok-text"}>{msg.text}</span>}
 
@@ -255,16 +273,18 @@ export function TriviaBank() {
           filtered={filtered}
           onClear={() => go(() => (setKind(""), setDecade(""), setQ("")))}
           onGenerate={generate}
+          song={!!song}
         />
       )}
 
-      {bank?.items.map(({ row, origin, steps }) => {
+      {bank?.items.map((item) => {
+        const { row, origin, steps } = item;
         const qq = row.question;
         const k = KIND[row.kind];
         const draft = edit?.id === row.id ? edit : null;
         const shown = withDraft(qq, draft);
         const year = qq.kind === "year";
-        const tf = qq.kind === "trueFalse";
+        const tf = isTF(qq);
         const st: Status = row.disabled ? "dropped" : row.asked > 0 ? "used" : "fresh";
         return (
           <article key={row.id} className="qb-card" data-testid="bank-row">
@@ -409,6 +429,20 @@ export function TriviaBank() {
                   ))}
                   <span className="qb-step">armada el {day(row.createdAt)}</span>
                 </div>
+                {(item.requestId != null || item.factId != null) && (
+                  <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                    {item.requestId != null && (
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setReq(item.requestId)}>
+                        Ver la consulta a la IA
+                      </button>
+                    )}
+                    {item.factId != null && onOpenFact && (
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => onOpenFact(item.factId!)}>
+                        Ver el dato y su fuente
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -502,6 +536,7 @@ export function TriviaBank() {
       )}
 
       {preview && <TriviaPreview q={preview} secs={secs} onClose={() => setPreview(null)} />}
+      {req != null && <AiRequestDetail id={req} onClose={() => setReq(null)} onFact={onOpenFact} />}
     </section>
   );
 }
@@ -513,51 +548,63 @@ function Empty({
   filtered,
   onClear,
   onGenerate,
+  song,
 }: {
   bank: Bank;
   status: Status;
   filtered: boolean;
   onClear: () => void;
   onGenerate: () => void;
+  song?: boolean;
 }) {
-  const e = filtered
-    ? {
-        color: "var(--gold)",
-        icon: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4",
-        title: "No hay preguntas así",
-        text: `Con esta década, tipo o búsqueda no queda ninguna ${status === "dropped" ? "descartada" : status === "used" ? "que ya haya salido" : "sin salir"}. Quita los filtros o genera más.`,
-        btn: "Quitar filtros",
-        go: onClear,
-      }
-    : status === "dropped"
+  const e =
+    song && status === "fresh" && !filtered
       ? {
-          color: "var(--success)",
-          icon: "M5 12.5l4.5 4.5L19 7.5",
-          title: "No has descartado ninguna",
-          text: "Si una pregunta está mal o es muy fácil, descártala y aparece aquí por si quieres volver a usarla.",
+          color: "var(--brand)",
+          icon: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6",
+          title: "Esta canción no tiene preguntas sin salir",
+          text: "Arma las de plantilla (salen al toque y sin IA) o pide a la IA datos curiosos, emojis o la letra contada en «Generar con IA».",
+          btn: "Armar de plantilla",
+          go: onGenerate,
         }
-      : status === "used"
+      : filtered
         ? {
-            color: "var(--brand-2)",
-            icon: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6",
-            title: "Todavía no se ha jugado ninguna trivia",
-            text: "Las preguntas que salgan en una partida se mueven aquí, con cuántos equipos acertaron.",
+            color: "var(--gold)",
+            icon: "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4",
+            title: "No hay preguntas así",
+            text: `Con esta década, tipo o búsqueda no queda ninguna ${status === "dropped" ? "descartada" : status === "used" ? "que ya haya salido" : "sin salir"}. Quita los filtros o genera más.`,
+            btn: "Quitar filtros",
+            go: onClear,
           }
-        : bank.songs
+        : status === "dropped"
           ? {
-              color: "var(--brand)",
-              icon: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6",
-              title: "El banco está vacío",
-              text: "Taki arma las preguntas con tu biblioteca. Las de plantilla salen al toque y sin IA.",
-              btn: "Armar las primeras",
-              go: onGenerate,
+              color: "var(--success)",
+              icon: "M5 12.5l4.5 4.5L19 7.5",
+              title: "No has descartado ninguna",
+              text: "Si una pregunta está mal o es muy fácil, descártala y aparece aquí por si quieres volver a usarla.",
             }
-          : {
-              color: "var(--brand)",
-              icon: "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
-              title: "Primero agrega canciones",
-              text: "Las preguntas salen de tu biblioteca.",
-            };
+          : status === "used"
+            ? {
+                color: "var(--brand-2)",
+                icon: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6",
+                title: "Todavía no se ha jugado ninguna trivia",
+                text: "Las preguntas que salgan en una partida se mueven aquí, con cuántos equipos acertaron.",
+              }
+            : bank.songs
+              ? {
+                  color: "var(--brand)",
+                  icon: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6",
+                  title: "El banco está vacío",
+                  text: "Taki arma las preguntas con tu biblioteca. Las de plantilla salen al toque y sin IA.",
+                  btn: "Armar las primeras",
+                  go: onGenerate,
+                }
+              : {
+                  color: "var(--brand)",
+                  icon: "M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z",
+                  title: "Primero agrega canciones",
+                  text: "Las preguntas salen de tu biblioteca.",
+                };
   return (
     <div
       className="col"

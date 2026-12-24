@@ -1,7 +1,8 @@
 // La parte pura del editor de letra: dónde se dibuja cada línea en la línea de
 // tiempo vertical, cómo se mueven juntas y qué queda elegido.
 
-export type Row = { key: number; tMs: number; text: string };
+/** `part`: qué voz la canta (índice en las voces; -1 o sin valor: todos). */
+export type Row = { key: number; tMs: number; text: string; part?: number };
 
 /** Alto de una línea en la vista vertical y separación mínima entre dos. */
 export const ROW_H = 44;

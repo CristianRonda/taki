@@ -11,7 +11,7 @@ import type { StageView } from "./StageView";
 import type { TeamsSettings } from "./TeamsSettings";
 import type { TriviaSettings } from "./TriviaSettings";
 
-export type ClientMsg = { "type": "hello", role: ClientRole, token: string | null, } | { "type": "join", name: string, color: string, character?: Character, } | { "type": "claimHost", hostToken: string, } | { "type": "addSong", url: string, 
+export type ClientMsg = { "type": "hello", role: ClientRole, token: string | null, } | { "type": "join", name: string, color: string, character?: Character, } | { "type": "claimHost", hostToken: string, } | { "type": "setLook", color: string, character: Character, } | { "type": "addSong", url: string, 
 /**
  * Cantarla a dúo con esta persona desde el principio.
  */

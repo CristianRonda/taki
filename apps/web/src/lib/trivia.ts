@@ -9,7 +9,13 @@ export const KIND: Record<QuestionKind, { label: string; short: string; color: s
   year: { label: "¿De qué año?", short: "Año", color: "var(--gold)" },
   cover: { label: "Portada borrosa", short: "Portada", color: "var(--lime)" },
   trueFalse: { label: "Verdadero o falso", short: "V o F", color: "var(--coral)" },
+  emoji: { label: "Emojis", short: "Emojis", color: "var(--success)" },
+  retold: { label: "Letra contada raro", short: "Contada", color: "var(--spark)" },
+  fact: { label: "Dato curioso", short: "Dato", color: "var(--cloud)" },
 };
+
+/** Las de «verdadero o falso» (la de la biblioteca y la del dato curioso). */
+export const isTF = (q: Pick<Question, "kind">) => q.kind === "trueFalse" || q.kind === "fact";
 
 /** Las figuras de las opciones (iguales en la TV y el celular: se reconocen sin leer). */
 export const SHAPES = [
@@ -23,7 +29,7 @@ export const TF_SHAPES = [
   { color: "var(--coral)", path: "M5 5l14 14M19 5 5 19", name: "falso" },
 ];
 
-export const shapeOf = (q: Question, i: number) => (q.kind === "trueFalse" ? TF_SHAPES[i] : SHAPES[i]) ?? SHAPES[0];
+export const shapeOf = (q: Question, i: number) => (isTF(q) ? TF_SHAPES[i] : SHAPES[i]) ?? SHAPES[0];
 
 export const TAG: Record<BlameTag, { label: string; color: string }> = {
   blame: { label: "La culpa", color: "var(--coral)" },
@@ -63,7 +69,7 @@ export function said(q: Question, choice: number): string {
 export function truth(q: Question): string {
   if (q.answer == null) return "";
   if (q.kind === "year") return String(q.answer);
-  if (q.kind === "trueFalse") return q.answer === 0 ? "verdadero" : "falso";
+  if (isTF(q)) return q.answer === 0 ? "verdadero" : "falso";
   return q.options[q.answer] ?? "";
 }
 
@@ -205,7 +211,8 @@ export function asTeamGame(g: TriviaGame): TeamGame {
   const order = g.teams.map((_, i) => i).sort((a, b) => totals[b] - totals[a] || a - b);
   const keep = order.slice(0, 4).sort((a, b) => a - b);
   const map = new Map(keep.map((k, i) => [k, i]));
-  const { per } = roundOf(g);
+  // Una carátula por pregunta en el final; con más de 10 no caben legibles: de a 2.
+  const per = g.results.length > 10 ? 2 : 1;
   const rounds: TeamGame["rounds"] = [];
   for (let i = 0; i < g.results.length; i += per) {
     const qs = g.questions.slice(i, i + per);
@@ -222,7 +229,7 @@ export function asTeamGame(g: TriviaGame): TeamGame {
       itemId: `trivia-${i}`,
       song: {
         id: song?.id ?? "",
-        title: `Ronda ${i / per + 1}`,
+        title: per === 1 || i + 1 >= g.results.length ? `Pregunta ${i + 1}` : `Preguntas ${i + 1} y ${i + 2}`,
         artist: song?.artist ?? "",
         durationS: 0,
         hasLyrics: false,

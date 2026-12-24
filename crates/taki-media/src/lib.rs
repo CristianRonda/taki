@@ -12,6 +12,7 @@
 //! - [`melody`]: melodía de referencia para el puntaje de voz.
 //! - [`pipeline`]: junta todo: link → canción lista para cantar.
 
+pub mod ai;
 pub mod browse;
 pub mod catalog;
 pub mod demo;
@@ -21,12 +22,14 @@ pub mod library;
 pub mod lyrics;
 pub mod melody;
 pub mod package;
+pub mod package_extras;
 pub mod pipeline;
 pub mod resync;
 pub mod review;
 pub mod separate;
 pub mod tools;
 pub mod transcribe;
+pub mod trivia_ai;
 pub mod trivia_bank;
 pub mod voices;
 pub mod ytdlp;

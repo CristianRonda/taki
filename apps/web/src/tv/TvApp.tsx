@@ -1,4 +1,5 @@
 import type { RoomView } from "@taki/protocol";
+import { BattleNextWait, FreeWait } from "./wait/Waits";
 import { useEffect, useState, type CSSProperties } from "react";
 import { useKeepAwake } from "../lib/awake";
 import { useFreshBuild } from "../lib/fresh";
@@ -73,12 +74,14 @@ function TvRoom() {
   else if (room.trivia) screen = <TvTrivia t={t} room={room} game={room.trivia} />;
   else if (room.teams) screen = <TvTeams t={t} room={room} game={room.teams} />;
   else if (p.phase === "playing") screen = <TvSing key={p.itemId} room={room} itemId={p.itemId} paused={p.paused} taki={t} />;
-  else if (p.phase === "upNext") screen = <TvUpNext room={room} itemId={p.itemId} deadline={p.deadline} offset={t.clockOffset} />;
+  else if (p.phase === "upNext") screen = <TvUpNext t={t} room={room} itemId={p.itemId} deadline={p.deadline} offset={t.clockOffset} />;
   else if (p.phase === "results")
     screen = <TvResults room={room} playedId={p.playedId} votesClose={p.votesClose} deadline={p.deadline} offset={t.clockOffset} />;
   else if (p.phase === "reveal") screen = <TvReveal room={room} reveal={p.reveal} nextAt={p.nextAt} offset={t.clockOffset} />;
   else if (p.phase === "awards") screen = <TvAwards room={room} phase={p} offset={t.clockOffset} />;
   else if (p.phase === "tribune") screen = <TvTribune room={room} />;
+  // Ya empezó la noche: mientras se prepara la que sigue (o la cola está vacía), la espera del modo libre.
+  else if (room.started || room.settings.mode === "free" || room.settings.mode === "battle") screen = <FreeWait t={t} room={room} />;
   else screen = <TvLobby t={t} room={room} />;
   return (
     <>
@@ -410,9 +413,11 @@ function TvLobby({ t, room }: { t: Taki; room: RoomView }) {
   );
 }
 
-function TvUpNext({ room, itemId, deadline, offset }: { room: RoomView; itemId: string; deadline: number; offset: number }) {
+function TvUpNext({ t, room, itemId, deadline, offset }: { t: Taki; room: RoomView; itemId: string; deadline: number; offset: number }) {
   const now = useNow(200);
   const it = room.queue.find((q) => q.id === itemId);
+  // Entre batallas: la marquesina con la cuenta regresiva.
+  if (it?.battle && it.singers.length >= 2) return <BattleNextWait t={t} room={room} it={it} deadline={deadline} offset={offset} />;
   const left = Math.max(0, deadline - (now + offset));
   const frac = left / 20000;
   const singers = it?.singers.map((s) => room.players.find((p) => p.id === s)).filter(Boolean) ?? [];

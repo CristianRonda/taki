@@ -76,6 +76,14 @@ pub async fn handle(socket: WebSocket, st: Arc<AppState>, addr: SocketAddr) {
             }
             ev = bus.recv() => match ev {
                 Ok(o) => {
+                    if let Audience::Kick(id) = &o.to {
+                        if conn.player.as_ref() == Some(id) {
+                            let _ = conn.out.send(o.json.to_string());
+                            tracing::info!(conn = conn.id, player = %id, "lo sacaron de la sala");
+                            conn.player = None;
+                        }
+                        continue;
+                    }
                     let wants = matches!(o.to, Audience::All) || conn.role == Some(ClientRole::Tv);
                     if wants && conn.role.is_some() {
                         let _ = conn.out.send(o.json.to_string());
@@ -143,6 +151,20 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
                     }
                     conn.player = Some(p.id);
                     welcome(st, conn, Some(token));
+                    st.broadcast_room();
+                }
+                Err(e) => conn.core_err(e),
+            }
+        }
+        ClientMsg::SetLook { color, character } => {
+            let Some(p) = conn.player.clone() else { return conn.core_err(CoreError::NotJoined) };
+            let res = st.room().set_look(&p, &color, character);
+            match res {
+                Ok(p) => {
+                    tracing::info!(player = %p.name, color = %p.color, "cambió su avatar");
+                    if let Err(e) = st.library.update_player_look(&p.name, &p.color, p.character) {
+                        tracing::warn!(error = %format!("{e:#}"), "no se pudo guardar el avatar");
+                    }
                     st.broadcast_room();
                 }
                 Err(e) => conn.core_err(e),

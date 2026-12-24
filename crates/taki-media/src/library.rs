@@ -9,7 +9,7 @@ use taki_core::protocol::LibraryMatch;
 use taki_core::{Character, LyricLine, Song};
 
 /// Versión del esquema. Subirla y agregar el paso en `init` al cambiarlo.
-const SCHEMA_VERSION: i64 = 10;
+const SCHEMA_VERSION: i64 = 12;
 
 #[derive(Debug, Clone)]
 pub struct StoredSong {
@@ -30,6 +30,20 @@ pub struct KnownPlayer {
     pub songs: u32,
     /// Mejor puntaje de voz (0–10 000).
     pub best_voice: Option<u32>,
+}
+
+/// Una persona que Taki recuerda, con su clave (el nombre normalizado).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RememberedPlayer {
+    pub key: String,
+    pub name: String,
+    pub color: String,
+    pub character: Character,
+    pub times: u32,
+    pub songs: u32,
+    pub best_voice: Option<u32>,
+    pub last_seen: String,
 }
 
 /// Canción de la biblioteca con sus estadísticas (para buscar y sugerir).
@@ -377,6 +391,16 @@ impl Library {
             // Banco de preguntas de la trivia, partidas y qué salió en cada una.
             conn.execute_batch(crate::trivia_bank::SCHEMA)?;
             tracing::info!(target: "taki_media::library", "base de datos actualizada al esquema v10 (banco de preguntas de la trivia)");
+        }
+        if v < 11 {
+            // IA: consultas con su costo, modelos y precios, datos curiosos y lo que armó para la trivia.
+            conn.execute_batch(crate::ai::SCHEMA)?;
+            tracing::info!(target: "taki_media::library", "base de datos actualizada al esquema v11 (IA y datos curiosos)");
+        }
+        if v < 12 {
+            // Datos curiosos del artista: van con `song_id = "artist:<nombre>"` y su nombre aquí.
+            conn.execute_batch("ALTER TABLE trivia_facts ADD COLUMN artist TEXT;")?;
+            tracing::info!(target: "taki_media::library", "base de datos actualizada al esquema v12 (datos curiosos del artista)");
         }
         // Los géneros de fábrica: los que falten se agregan (sin pisar los editados).
         for g in taki_core::genre::default_genres() {
@@ -866,6 +890,37 @@ impl Library {
             params![fold(name), name.trim(), color, character.as_str(), chrono::Local::now().to_rfc3339()],
         )?;
         Ok(())
+    }
+
+    /// Cambió su color o su personaje en la sala.
+    pub fn update_player_look(&self, name: &str, color: &str, character: Character) -> anyhow::Result<()> {
+        self.c().execute("UPDATE players SET color=?2, character=?3 WHERE key=?1", params![fold(name), color, character.as_str()])?;
+        Ok(())
+    }
+
+    /// Todas las personas que Taki recuerda (para el admin), las más recientes primero.
+    pub fn all_players(&self) -> anyhow::Result<Vec<RememberedPlayer>> {
+        let c = self.c();
+        let mut st =
+            c.prepare("SELECT key,name,color,character,times,songs,NULLIF(best_voice,0),last_seen FROM players ORDER BY last_seen DESC")?;
+        let rows = st.query_map([], |r| {
+            Ok(RememberedPlayer {
+                key: r.get(0)?,
+                name: r.get(1)?,
+                color: r.get(2)?,
+                character: Character::parse(&r.get::<_, String>(3)?),
+                times: r.get(4)?,
+                songs: r.get(5)?,
+                best_voice: r.get(6)?,
+                last_seen: r.get(7)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Olvida a alguien: deja de sugerirse su nombre y se borra su historial.
+    pub fn forget_player(&self, key: &str) -> anyhow::Result<bool> {
+        Ok(self.c().execute("DELETE FROM players WHERE key=?1", params![key])? > 0)
     }
 
     /// Suma una canción cantada (y su puntaje de voz, si hubo) al jugador.
