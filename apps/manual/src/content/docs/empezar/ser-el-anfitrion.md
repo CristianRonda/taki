@@ -1,7 +1,7 @@
 ---
 title: "Ser el anfitrión"
 description: "Escanear el QR de anfitrión, elegir el modo de juego y abrir la sala para todos."
-sidebar: { order: 3 }
+sidebar: { order: 4 }
 keywords: [anfitrión, host, qr, quién manda, armar la noche, modo de juego, categorías, abrir la sala, código]
 ---
 

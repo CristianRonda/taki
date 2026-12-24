@@ -16,7 +16,7 @@ const MENU = [
   ["La letra", ["internals/lyrics", "internals/lyrics-sync", "internals/voices"]],
   ["Cantar", ["internals/voice-score", "internals/realtime"]],
   ["Modos", ["MODO-EQUIPOS", "MODO-TRIVIA", "REPERTORIO"]],
-  ["Operación", ["DEBUGGING", "MANUAL", "ROADMAP"]],
+  ["Operación", ["INSTALACION", "DEBUGGING", "MANUAL", "ROADMAP"]],
 ];
 
 const pages = [];

@@ -1,7 +1,7 @@
 ---
 title: "Abrir Taki y el Doctor"
 description: "Qué revisa el Doctor al abrir Taki, qué significa cada color y cómo arreglar lo que falta."
-sidebar: { order: 2 }
+sidebar: { order: 3 }
 keywords: [abrir, empezar, doctor, revisar, no funciona, instalar yt-dlp, ffmpeg, groq, firewall, puerto ocupado]
 ---
 

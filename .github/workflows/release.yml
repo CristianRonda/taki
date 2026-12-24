@@ -73,5 +73,7 @@ jobs:
             - **Linux**: en Ubuntu o Debian instala el `.deb` (`sudo apt install ./Taki_*.deb`); en otras, dale permiso de ejecutar al `.AppImage` (`chmod +x`) y ábrelo.
 
             Al abrirla, el Doctor instala lo que falte (yt-dlp, ffmpeg y, si quieres, la IA para quitar la voz).
+
+            Guía completa de instalación: [docs/INSTALACION.md](https://github.com/${{ github.repository }}/blob/${{ env.TAG }}/docs/INSTALACION.md).
           releaseDraft: false
           prerelease: false
