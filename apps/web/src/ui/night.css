@@ -221,22 +221,27 @@
   }
 }
 /* cumbia: olas */
+/* Franjas cortas que se mecen de lado a lado y suben y bajan (antes, de pared a
+   pared, el vaivén no se notaba). */
 .m-wave i {
-  width: 120vw;
+  width: 62vw;
   height: 2.5vh;
-  left: -10vw;
+  left: calc(-8vw + (var(--i) * 23vw) % 50vw);
   bottom: calc(6% + var(--i) * 6%);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--c) 40%, transparent);
-  animation: g-wave 2.2s ease-in-out infinite alternate;
-  animation-delay: calc(var(--i) * 0.4s);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--c) 45%, transparent) 25% 75%, transparent);
+  animation: g-wave 3.2s ease-in-out infinite alternate;
+  animation-delay: calc(var(--i) * -0.55s);
 }
 @keyframes g-wave {
-  from {
-    transform: translateX(-30px);
+  0% {
+    transform: translate(-9vw, 0) scaleY(0.8);
   }
-  to {
-    transform: translateX(30px);
+  50% {
+    transform: translate(0, -1.6vh) scaleY(1.25);
+  }
+  100% {
+    transform: translate(9vw, 0) scaleY(0.8);
   }
 }
 /* electrónica: rejilla con escáner */
@@ -291,8 +296,30 @@
     radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--g-1) 30%, transparent), transparent 60%),
     radial-gradient(circle at 80% 90%, color-mix(in srgb, var(--g-2) 25%, transparent), transparent 60%), var(--g-bg);
 }
+/* Tres luces grandes y difusas que van y vienen despacio (antes quedaba quieto). */
 .m-neon i {
+  width: 55vmax;
+  height: 55vmax;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--c) 26%, transparent), transparent 65%);
+  left: calc(-15% + var(--i) * 30%);
+  top: calc(-20% + (var(--i) * 41%) % 70%);
+  animation: g-neon 18s ease-in-out infinite alternate;
+  animation-delay: calc(var(--i) * -4s);
+}
+.m-neon i:nth-child(n + 4) {
   display: none;
+}
+@keyframes g-neon {
+  0% {
+    transform: translate(0, 0) scale(1);
+  }
+  50% {
+    transform: translate(8vw, 6vh) scale(1.12);
+  }
+  100% {
+    transform: translate(-6vw, -4vh) scale(0.92);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .gbg i {

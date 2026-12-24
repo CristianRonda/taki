@@ -537,6 +537,7 @@ export function TvTribune({ room }: { room: RoomView }) {
   return (
     <main className="tv tribune" data-testid="tribune">
       <GenreBackdrop genre="neon" />
+      <NightCovers room={room} />
       <div className="row" style={{ position: "relative" }}>
         <div className="col grow" style={{ gap: 4 }}>
           <span className="eyebrow">Los premios de la tribuna</span>
@@ -618,5 +619,44 @@ export function TvTribune({ room }: { room: RoomView }) {
         {modeOf(room.settings.mode).name}
       </p>
     </main>
+  );
+}
+
+/**
+ * Las carátulas de lo que se cantó esta noche, subiendo despacio por detrás
+ * (como los flotantes de las pantallas de espera). Se repiten hasta llenar.
+ */
+function NightCovers({ room }: { room: RoomView }) {
+  const covers = room.history.filter((h) => !h.skipped).map((h) => h.song.cover);
+  if (!covers.length) return null;
+  const n = 14;
+  return (
+    <div className="night-covers" aria-hidden="true" data-testid="night-covers">
+      {Array.from({ length: n }, (_, i) => {
+        const size = 120 + ((i * 37) % 5) * 26;
+        const dur = 22 + ((i * 7) % 6) * 3;
+        const src = covers[i % covers.length];
+        return (
+          <span
+            key={i}
+            style={
+              {
+                left: `${(i * 61) % 96}%`,
+                width: size,
+                height: size,
+                animationDuration: `${dur}s`,
+                animationDelay: `${(-(i * dur) / n).toFixed(1)}s`,
+                "--r0": `${((i % 5) - 2) * 6}deg`,
+                "--r1": `${((i % 3) - 1) * 10}deg`,
+                "--o": (0.28 + (i % 3) * 0.1).toFixed(2),
+                "--y": `${(i * 29) % 80}%`,
+              } as CSSProperties
+            }
+          >
+            {src ? <img src={src} alt="" loading="lazy" /> : null}
+          </span>
+        );
+      })}
+    </div>
   );
 }
