@@ -12,6 +12,7 @@ export type { Phase } from "./generated/Phase";
 export type { ItemStatus } from "./generated/ItemStatus";
 export type { PrepStage } from "./generated/PrepStage";
 export type { ReactionKind } from "./generated/ReactionKind";
+export type { ReportReason } from "./generated/ReportReason";
 export type { ReactionCounts } from "./generated/ReactionCounts";
 export type { Character } from "./generated/Character";
 export type { Me } from "./generated/Me";

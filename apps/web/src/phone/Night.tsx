@@ -350,7 +350,7 @@ export function MicScreen({ t, room, item, meId, paused }: { t: Taki; room: Room
           {item.song.title} · {fmtClock(ms)}
         </span>
       </header>
-      <SongControls room={room} paused={paused} send={send} onLyrics={() => setFixLyrics(true)} />
+      <SongControls room={room} songId={item.song.id} paused={paused} send={send} onLyrics={() => setFixLyrics(true)} />
       {myRole && (
         <span className="muted" style={{ fontSize: 13, textAlign: "center" }}>
           Tu voz: {myRole}

@@ -135,8 +135,23 @@ function SongRow({
       setBusy(false);
     }
   };
+  /** «Ya está bien»: se quita la marca que pusieron desde la noche. */
+  const clearReport = async () => {
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/admin/songs/${s.id}/report`, { method: "DELETE" });
+      if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${r.status}`);
+      log("info", "Biblioteca: canción informada, ya está bien", { id: s.id });
+      onChanged();
+    } catch (e) {
+      log("error", "Biblioteca: no se pudo quitar la marca", { id: s.id, error: String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
   const canOk = s.lyricLines > 0 && !(st.light === "green" && s.review?.by === "user");
   const statusItems = [
+    ...(s.report ? [{ label: "Ya está bien (quitar lo informado)", run: () => void clearReport(), disabled: false }] : []),
     { label: "La letra está bien ✓", run: () => void setStatus(true), disabled: !canOk },
     { label: "Volver a revisarla", run: () => void setStatus(false), disabled: !s.review },
   ];

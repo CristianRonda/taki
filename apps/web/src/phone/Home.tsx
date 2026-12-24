@@ -67,7 +67,9 @@ export function NowStage({ room, item, t, meId, isHost }: { room: RoomView; item
   const pct = pos != null && dur > 0 ? Math.min(100, Math.max(0, pos / (dur * 10))) : null;
   return (
     <section className="stage col" data-testid="now-playing" aria-label="Ahora suena">
-      {isHost && playing && <SongControls room={room} paused={paused} send={send} onLyrics={() => setFixLyrics(true)} />}
+      {isHost && playing && (
+        <SongControls room={room} songId={item.song.id} paused={paused} send={send} onLyrics={() => setFixLyrics(true)} />
+      )}
       {fixLyrics && (
         <div className="sheet-bg" onClick={() => setFixLyrics(false)}>
           <section className="sheet" role="dialog" aria-label="Ajustar la letra" onClick={(e) => e.stopPropagation()}>

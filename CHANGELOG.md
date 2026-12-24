@@ -6,8 +6,19 @@ Todos los cambios importantes de Taki. El formato sigue
 
 ## [0.2.2] · 2026-12-23
 
+### Nuevo
+
+- **Informar una canción**: en los controles de la canción hay una bandera. Quien
+  canta (o el anfitrión) elige qué pasa (la letra no calza, es de otra canción, el
+  audio está mal u otra cosa) y, si quiere, la salta de una vez. En la biblioteca
+  queda en rojo como «Informada», primero en la pestaña «Letras», con quién lo dijo;
+  se quita con «Ya está bien», y lo de la letra se olvida solo cuando la letra cambia.
+
 ### Arreglos
 
+- **Fondos al cantar**: el Neón Taki (el de las canciones sin género) y el de cumbia
+  y tropical estaban quietos; ahora se mueven como los demás. Al terminar la noche,
+  la tribuna muestra las carátulas de lo que se cantó subiendo por detrás.
 - **Trivia**: el puntaje grande del final ya no se corta (13.544 salía como 544) y
   la pantalla de después de cada pregunta ordena a los equipos por lo que ganaron
   en esa pregunta.

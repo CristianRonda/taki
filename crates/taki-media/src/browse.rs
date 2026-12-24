@@ -59,7 +59,9 @@ pub fn is_lyrics(i: &Issue) -> bool {
 /// Lo más grave primero, para ordenar la pestaña «Letras».
 fn lyrics_rank(i: &Issue) -> Option<u8> {
     Some(match i {
-        Issue::LyricsWrong => 0,
+        // Lo que informaron en la noche va primero: alguien ya la sufrió cantando.
+        Issue::Reported => 0,
+        Issue::LyricsWrong => 1,
         Issue::NoLyrics => 1,
         Issue::LyricsPartial => 2,
         Issue::LyricsOtherVersion => 3,
@@ -237,6 +239,7 @@ mod tests {
             has_parts: false,
             lyrics_fp: String::new(),
             review: None,
+            report: None,
             lyrics_src_s: None,
             lyrics_by: None,
         };

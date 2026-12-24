@@ -187,9 +187,22 @@ test("el anfitrión maneja la cola, la biblioteca y el control", async ({ page: 
   );
   await turn.getByTestId("ready").click();
   await expect(tv.getByTestId("lyric-current")).toBeVisible({ timeout: 15_000 });
-  if (await leo.getByTestId("mic").isVisible()) await leo.getByRole("button", { name: "Saltar canción" }).click();
-  else await leo.getByRole("button", { name: "Saltar" }).first().click();
+  // Leo informa que la letra no calza y la salta de una vez
+  await leo.locator('[data-testid="ctl-report"]:visible').first().click();
+  await expect(leo.getByTestId("report-send")).toBeDisabled();
+  await leo.getByTestId("report-lyricsOff").click();
+  await leo.screenshot({ path: "test-results/ph-report.png" });
+  await leo.getByTestId("report-send").click();
+  await expect(leo.getByTestId("report-sent")).toBeVisible();
   await expect(tv.getByTestId("results")).toBeVisible({ timeout: 10_000 });
+  // En la biblioteca queda «Informada», con quién lo dijo
+  const lib = (await (await tv.request.get("/api/admin/songs?size=100")).json()) as {
+    songs: { id: string; issues: string[]; report: { by: string; reason: string } | null }[];
+  };
+  const reported = lib.songs.filter((x) => x.issues.includes("reported"));
+  expect(reported).toHaveLength(1);
+  expect(reported[0].report).toMatchObject({ by: "Leo", reason: "lyricsOff" });
+  await tv.request.delete(`/api/admin/songs/${reported[0].id}/report`);
   await expect(tv.getByTestId("next-up")).toContainText("Le toca a");
   await tv.waitForTimeout(700);
   await tv.screenshot({ path: "test-results/tv-next-up.png" });

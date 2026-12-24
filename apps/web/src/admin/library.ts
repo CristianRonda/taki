@@ -4,6 +4,7 @@ import type { GenreDef, Song } from "@taki/protocol";
 import type { SongTrivia, TriviaTab } from "../lib/aiQueue";
 
 export type Issue =
+  | "reported"
   | "noLyrics"
   | "unsyncedLyrics"
   | "lyricsOtherVersion"
@@ -49,8 +50,21 @@ export type AdminSong = Song & {
   /** La revisión de la letra de hoy (null: no se revisó o la letra cambió). */
   review: LyricsReview | null;
   reviewPending: boolean;
+  /** Lo que informaron desde un celular en la noche (null: nada, o ya se arregló). */
+  report: SongReport | null;
   /** Lo que tiene para la trivia (preguntas, datos, emojis, letra contada). */
   trivia?: SongTrivia;
+};
+
+export type ReportReason = "lyricsOff" | "lyricsWrong" | "audio" | "other";
+export type SongReport = { reason: ReportReason; by: string; at: string };
+
+/** Lo que informaron, en palabras. */
+export const REPORT_TEXT: Record<ReportReason, string> = {
+  lyricsOff: "la letra no calza con lo que se canta",
+  lyricsWrong: "la letra es de otra canción",
+  audio: "el audio está mal",
+  other: "algo no está bien",
 };
 
 export type PageInfo = { page: number; size: number; total: number; pages: number };
@@ -73,6 +87,11 @@ export const ISSUES: Record<Issue, { label: string; hint: string; serious: boole
   lyricsPartial: {
     label: "Letra a medias",
     hint: "Solo una parte de la letra se oye en el audio. Sincronízala con el audio o elige otra letra.",
+    serious: true,
+  },
+  reported: {
+    label: "Informada",
+    hint: "Alguien la marcó en la noche porque tiene un problema. Revísala y toca «Ya está bien».",
     serious: true,
   },
   lyricsShifted: {
@@ -145,6 +164,7 @@ export function decades(now = new Date().getFullYear()) {
 
 /** Problemas de la letra (pestaña «Letras»); los demás van en «Datos». */
 export const LYRICS_ISSUES: Issue[] = [
+  "reported",
   "lyricsWrong",
   "noLyrics",
   "lyricsPartial",

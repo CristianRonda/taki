@@ -35,6 +35,40 @@ impl Character {
     }
 }
 
+/// Qué está mal en una canción, según quien la cantó (o el anfitrión).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum ReportReason {
+    /// La letra sale antes o después de lo que se canta.
+    LyricsOff,
+    /// La letra es de otra canción (o no es la que suena).
+    LyricsWrong,
+    /// El audio está mal (otra canción, se corta, se oye la voz…).
+    Audio,
+    Other,
+}
+
+impl ReportReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::LyricsOff => "lyricsOff",
+            Self::LyricsWrong => "lyricsWrong",
+            Self::Audio => "audio",
+            Self::Other => "other",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        [Self::LyricsOff, Self::LyricsWrong, Self::Audio, Self::Other].into_iter().find(|r| r.as_str() == s)
+    }
+
+    /// ¿Es de la letra? Entonces se olvida sola cuando la letra cambia.
+    pub fn about_lyrics(self) -> bool {
+        matches!(self, Self::LyricsOff | Self::LyricsWrong)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export)]

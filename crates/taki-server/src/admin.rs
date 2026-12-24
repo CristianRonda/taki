@@ -32,6 +32,7 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/songs/{id}/lyrics/from-audio", post(lyrics_from_audio))
         .route("/songs/{id}/lyrics/pick", post(pick_lyrics))
         .route("/songs/{id}/lyrics/ok", post(lyrics_ok).delete(lyrics_review_again))
+        .route("/songs/{id}/report", axum::routing::delete(report_ok))
         .route("/songs/{id}/lyrics/shift", post(lyrics_shift))
         .route("/activity", get(activity))
         .route("/lyrics-review", get(review_status).post(review_start).delete(review_stop).patch(review_control))
@@ -133,6 +134,7 @@ fn row_json(r: &AdminRow, queued: &[String]) -> Value {
         "hasParts": r.has_parts,
         "issues": row_issues(r, ai, needs_resync(r)),
         "review": r.review.as_ref().filter(|x| x.current(&r.lyrics_fp)),
+        "report": r.report.as_ref().filter(|x| x.current(&r.lyrics_fp)),
         "reviewPending": crate::review::pending(r),
         "lyricsSourceS": r.lyrics_src_s,
         "lyricsBy": r.lyrics_by,
@@ -907,6 +909,17 @@ async fn lyrics_ok(State(st): St, Path(id): Path<String>) -> Response {
         Ok(true) => one(State(st), Path(id)).await,
         Ok(false) => err(StatusCode::NOT_FOUND, "Esa canción ya no está en la biblioteca"),
         Err(e) => fail(e, "No se pudo marcar la letra"),
+    }
+}
+
+/// «Ya está bien»: se olvida lo que informaron desde la noche.
+async fn report_ok(State(st): St, Path(id): Path<String>) -> Response {
+    match st.library.forget_report(&id) {
+        Ok(_) => {
+            tracing::info!(id, "informe de la canción: ya está bien");
+            one(State(st), Path(id)).await
+        }
+        Err(e) => fail(e, "No se pudo quitar la marca"),
     }
 }
 

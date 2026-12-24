@@ -1,7 +1,10 @@
 // Los controles de la canción en una fila de íconos, arriba de la pantalla:
 // voz guía, desde el inicio, pausa, ajustar letra y saltar. Los ve quien puede
 // usarlos (quien canta y el anfitrión); abajo queda libre para la letra.
-import type { RoomView } from "@taki/protocol";
+import type { ReportReason, RoomView } from "@taki/protocol";
+import { useState } from "react";
+import { createPortal } from "react-dom";
+import { buzz } from "../lib/haptics";
 import { Icon } from "../ui/bits";
 import type { Send } from "./PhoneApp";
 
@@ -14,22 +17,34 @@ const WAVE1 = "M15.5 8.5a5 5 0 0 1 0 7";
 const WAVE2 = "M19 5a10 10 0 0 1 0 14";
 const MUTE = "M16 9l5 6M21 9l-5 6";
 const LYRICS = "M4 6h16M4 12h10M4 18h7M17 15l3 3-3 3";
+const FLAG = "M5 21V4M5 4h11l-2 4 2 4H5";
+
+const REASONS: { id: ReportReason; label: string; hint: string }[] = [
+  { id: "lyricsOff", label: "La letra no calza", hint: "Sale antes o después de lo que se canta" },
+  { id: "lyricsWrong", label: "La letra es de otra canción", hint: "No es lo que suena" },
+  { id: "audio", label: "El audio está mal", hint: "Otra canción, se corta o se oye la voz" },
+  { id: "other", label: "Otra cosa", hint: "Que la revise el anfitrión en la compu" },
+];
 
 const GUIDE_NEXT = { off: "low", low: "high", high: "off" } as const;
 const GUIDE_LABEL = { off: "Voz guía apagada", low: "Voz guía baja", high: "Voz guía alta" } as const;
 
 export function SongControls({
   room,
+  songId,
   paused,
   send,
   onLyrics,
 }: {
   room: RoomView;
+  /** La canción que suena (para informar un problema). */
+  songId: string;
   paused: boolean;
   send: Send;
   /** Abre «Ajustar la letra». */
   onLyrics: () => void;
 }) {
+  const [report, setReport] = useState(false);
   const g = room.guide;
   const speaker = g === "off" ? `${SPEAKER}${MUTE}` : g === "low" ? `${SPEAKER}${WAVE1}` : `${SPEAKER}${WAVE1}${WAVE2}`;
   return (
@@ -70,6 +85,16 @@ export function SongControls({
       </button>
       <button
         type="button"
+        className="ic-btn"
+        aria-label="Informar un problema con la canción"
+        title="Informar un problema"
+        onClick={() => setReport(true)}
+        data-testid="ctl-report"
+      >
+        <Icon d={FLAG} size={20} />
+      </button>
+      <button
+        type="button"
         className="ic-btn skip"
         aria-label="Saltar canción"
         title="Saltar"
@@ -78,6 +103,67 @@ export function SongControls({
       >
         <Icon d={SKIP} size={20} />
       </button>
+      {report && <ReportSheet songId={songId} send={send} onClose={() => setReport(false)} />}
     </div>
+  );
+}
+
+/** «¿Qué pasa con esta canción?»: queda por revisar en la biblioteca y, si quieres, se salta. */
+function ReportSheet({ songId, send, onClose }: { songId: string; send: Send; onClose: () => void }) {
+  const [reason, setReason] = useState<ReportReason | null>(null);
+  const [skip, setSkip] = useState(true);
+  const [sent, setSent] = useState(false);
+  const submit = () => {
+    if (!reason) return;
+    send({ type: "reportSong", songId, reason, skip });
+    buzz();
+    setSent(true);
+    setTimeout(onClose, 1400);
+  };
+  return createPortal(
+    <div className="sheet-bg share-bg" onClick={onClose}>
+      <section className="sheet report-sheet" role="dialog" aria-label="Informar un problema" onClick={(e) => e.stopPropagation()}>
+        {sent ? (
+          <div className="col" style={{ alignItems: "center", textAlign: "center", gap: 6, padding: "12px 0" }} data-testid="report-sent">
+            <b style={{ fontSize: 20 }}>¡Gracias!</b>
+            <span className="soft">La marcamos para revisarla en la compu.</span>
+          </div>
+        ) : (
+          <>
+            <b style={{ fontSize: 20 }}>¿Qué pasa con esta canción?</b>
+            <div className="col" role="radiogroup" aria-label="Qué pasa" style={{ gap: 8 }}>
+              {REASONS.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={reason === r.id}
+                  className={`report-opt ${reason === r.id ? "on" : ""}`}
+                  onClick={() => setReason(r.id)}
+                  data-testid={`report-${r.id}`}
+                >
+                  <b>{r.label}</b>
+                  <span>{r.hint}</span>
+                </button>
+              ))}
+            </div>
+            <label className="hm-switch">
+              <span className="col grow" style={{ gap: 1 }}>
+                <b>Saltarla ahora</b>
+                <span className="hm-faint">Pasa a la siguiente de la cola</span>
+              </span>
+              <input type="checkbox" role="switch" className="sw" checked={skip} onChange={(e) => setSkip(e.target.checked)} />
+            </label>
+            <button type="button" className="btn btn-primary" disabled={!reason} onClick={submit} data-testid="report-send">
+              Marcar para revisar
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={onClose}>
+              Cancelar
+            </button>
+          </>
+        )}
+      </section>
+    </div>,
+    document.body,
   );
 }

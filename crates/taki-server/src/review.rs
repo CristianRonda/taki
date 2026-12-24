@@ -149,6 +149,9 @@ pub async fn mark_ok(st: &AppState, id: &str) -> anyhow::Result<bool> {
         first_bad_ms: None,
     };
     st.library.save_lyrics_review(id, &rv::fingerprint(&s.lyrics, offset), &r, "user")?;
+    if st.library.song_report(id)?.is_some_and(|r| r.reason.about_lyrics()) {
+        st.library.forget_report(id)?;
+    }
     tracing::info!(id, title = %s.song.title, "letra marcada como bien a mano");
     Ok(true)
 }

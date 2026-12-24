@@ -116,6 +116,13 @@ pub enum ClientMsg {
     KickPlayer {
         player: Id,
     },
+    /// «Esta canción tiene un problema»: queda por revisar en la biblioteca y,
+    /// con `skip`, se salta ya (si quien informa puede saltarla).
+    ReportSong {
+        song_id: String,
+        reason: ReportReason,
+        skip: bool,
+    },
     SetStage {
         view: StageView,
     },

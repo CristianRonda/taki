@@ -424,6 +424,25 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
             let Some(a) = owned_actor(conn) else { return };
             room_op(st, conn, |r| r.skip_award(a.as_actor(), now));
         }
+        ClientMsg::ReportSong { song_id, reason, skip } => {
+            let Some(a) = owned_actor(conn) else { return };
+            let by = conn.player.as_ref().and_then(|p| st.room().player(p).map(|x| x.name.clone())).unwrap_or_else(|| "La TV".into());
+            if let Err(e) = report_song(st, &song_id, reason, &by) {
+                tracing::error!(error = %format!("{e:#}"), song = %song_id, "no se pudo guardar el informe de la canción");
+                return conn.error("report_failed", "No pudimos marcar la canción. Inténtalo otra vez.");
+            }
+            tracing::info!(song = %song_id, reason = reason.as_str(), by = %by, skip, "informaron un problema con la canción");
+            // Si es la que suena y se pidió, se salta ya.
+            if skip {
+                let playing = {
+                    let room = st.room();
+                    room.current_item_id().and_then(|id| room.item(id)).is_some_and(|i| i.song.id == song_id)
+                };
+                if playing {
+                    room_op(st, conn, |r| r.skip(a.as_actor(), now));
+                }
+            }
+        }
         ClientMsg::KickPlayer { player } => {
             let Some(a) = owned_actor(conn) else { return };
             let res = st.room().host_kick(a.as_actor(), &player);
@@ -713,4 +732,12 @@ fn seed() -> u64 {
     let mut h = std::collections::hash_map::RandomState::new().build_hasher();
     h.write_u64(now_ms());
     h.finish()
+}
+
+/// Guarda «esta canción tiene un problema» con la huella de la letra de hoy.
+fn report_song(st: &AppState, song_id: &str, reason: taki_core::model::ReportReason, by: &str) -> anyhow::Result<()> {
+    let Some(s) = st.library.song(song_id)? else { anyhow::bail!("la canción {song_id} no está en la biblioteca") };
+    let offset = st.library.lyrics_offset(song_id)?.unwrap_or(0);
+    let fp = taki_media::review::fingerprint(&s.lyrics, offset);
+    st.library.report_song(song_id, reason, by, &fp)
 }

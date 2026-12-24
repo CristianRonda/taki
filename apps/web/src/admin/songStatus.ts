@@ -1,11 +1,12 @@
 // El semáforo de cada canción, el mismo en todas las listas del admin: así se
 // ve en cualquier lado si hay que revisarla.
-import { ISSUES, LYRICS_ISSUES, reviewText, type AdminSong, type Issue } from "./library";
+import { ISSUES, LYRICS_ISSUES, REPORT_TEXT, reviewText, type AdminSong, type Issue } from "./library";
 
 export type Light = "red" | "yellow" | "gray" | "blue" | "green";
 
 /** Problemas de letra: rojo = la letra está mal; amarillo = la letra es buena pero los tiempos no; gris = hay que escucharla. */
 export const LYRICS_LIGHT: Partial<Record<Issue, Light>> = {
+  reported: "red",
   lyricsWrong: "red",
   noLyrics: "red",
   lyricsPartial: "red",
@@ -17,6 +18,8 @@ export const LYRICS_LIGHT: Partial<Record<Issue, Light>> = {
 
 /** El color, una palabra corta y el detalle (para el tooltip). */
 export function songLight(s: AdminSong): { light: Light; label: string; tip: string } {
+  if (s.report && s.issues.includes("reported"))
+    return { light: "red", label: "Informada", tip: `${s.report.by} dijo que ${REPORT_TEXT[s.report.reason]}.` };
   const lyr = LYRICS_ISSUES.find((i) => s.issues.includes(i));
   if (lyr) return { light: LYRICS_LIGHT[lyr] ?? "gray", label: ISSUES[lyr].label, tip: s.review ? reviewText(s.review) : ISSUES[lyr].hint };
   if (s.reviewPending && s.lyricLines > 0)

@@ -9,7 +9,7 @@ use taki_core::protocol::LibraryMatch;
 use taki_core::{Character, LyricLine, Song};
 
 /// Versión del esquema. Subirla y agregar el paso en `init` al cambiarlo.
-const SCHEMA_VERSION: i64 = 12;
+const SCHEMA_VERSION: i64 = 13;
 
 #[derive(Debug, Clone)]
 pub struct StoredSong {
@@ -96,6 +96,27 @@ pub struct AdminRow {
     pub lyrics_fp: String,
     /// La última revisión de la letra (puede ser de una letra anterior: ver `current`).
     pub review: Option<StoredReview>,
+    /// Lo último que informaron desde un celular (ver `SongReport::current`).
+    pub report: Option<SongReport>,
+}
+
+/// «Esta canción tiene un problema», informado durante la noche.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SongReport {
+    pub reason: taki_core::model::ReportReason,
+    /// Quién lo informó (su nombre en la sala).
+    pub by: String,
+    pub at: String,
+    #[serde(skip)]
+    pub fp: String,
+}
+
+impl SongReport {
+    /// ¿Sigue valiendo? Si era de la letra y la letra ya cambió, se da por arreglado.
+    pub fn current(&self, lyrics_fp: &str) -> bool {
+        !self.reason.about_lyrics() || self.fp == lyrics_fp
+    }
 }
 
 /// Una revisión de letra guardada, con la huella de la letra que se revisó.
@@ -143,6 +164,8 @@ fn review_cols(r: &rusqlite::Row, i: usize) -> rusqlite::Result<Option<StoredRev
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Issue {
+    /// Alguien informó en la noche que tiene un problema.
+    Reported,
     /// Sin letra: no se puede cantar bien.
     NoLyrics,
     /// Letra sin tiempos: avanza aproximado.
@@ -208,6 +231,7 @@ pub fn issues_with(s: &Song, lyric_lines: u32, ai_separated: bool, other_version
 pub fn row_issues(r: &AdminRow, ai_separated: bool, other_version: bool) -> Vec<Issue> {
     let review = r.review.as_ref().filter(|x| x.current(&r.lyrics_fp));
     let mut v = issues_with(&r.song, r.lyric_lines, ai_separated, other_version && review.is_none());
+    let reported = r.report.as_ref().is_some_and(|x| x.current(&r.lyrics_fp));
     if r.lyric_lines > 0 && r.song.synced_lyrics {
         use crate::review::Verdict;
         let found = match review.map(|x| x.review.verdict) {
@@ -221,6 +245,9 @@ pub fn row_issues(r: &AdminRow, ai_separated: bool, other_version: bool) -> Vec<
         if let Some(i) = found {
             v.insert(0, i);
         }
+    }
+    if reported {
+        v.insert(0, Issue::Reported);
     }
     v
 }
@@ -401,6 +428,20 @@ impl Library {
             // Datos curiosos del artista: van con `song_id = "artist:<nombre>"` y su nombre aquí.
             conn.execute_batch("ALTER TABLE trivia_facts ADD COLUMN artist TEXT;")?;
             tracing::info!(target: "taki_media::library", "base de datos actualizada al esquema v12 (datos curiosos del artista)");
+        }
+        if v < 13 {
+            // «Esta canción tiene un problema» desde el celular: queda por revisar.
+            // `fp`: la huella de la letra cuando se informó (si la letra cambia, se olvida).
+            conn.execute_batch(
+                "CREATE TABLE IF NOT EXISTS song_reports (
+                    id TEXT PRIMARY KEY,
+                    reason TEXT NOT NULL,
+                    by TEXT NOT NULL,
+                    fp TEXT NOT NULL,
+                    at TEXT NOT NULL
+                 );",
+            )?;
+            tracing::info!(target: "taki_media::library", "base de datos actualizada al esquema v13 (canciones informadas)");
         }
         // Los géneros de fábrica: los que falten se agregan (sin pisar los editados).
         for g in taki_core::genre::default_genres() {
@@ -597,6 +638,7 @@ impl Library {
         let audio: Option<String> = self.c().query_row("SELECT audio_path FROM songs WHERE id=?1", [id], |r| r.get(0)).optional()?;
         self.c().execute("DELETE FROM songs WHERE id=?1", [id])?;
         self.c().execute("DELETE FROM lyrics_reviews WHERE id=?1", [id])?;
+        self.c().execute("DELETE FROM song_reports WHERE id=?1", [id])?;
         Ok(audio.map(PathBuf::from))
     }
 
@@ -605,15 +647,23 @@ impl Library {
         let c = self.c();
         let mut st = c.prepare(&format!(
             "SELECT {SONG_COLS},play_count,best_score,best_by,added_at,lyrics_json,lyrics_offset_ms,audio_path,labels,parts_json,lyrics_src_s,lyrics_by,
-                    rv.fp,rv.verdict,rv.matched,rv.shift_ms,rv.on_time,rv.first_bad_ms,rv.by,rv.at
+                    rv.fp,rv.verdict,rv.matched,rv.shift_ms,rv.on_time,rv.first_bad_ms,rv.by,rv.at,
+                    rp.reason,rp.by,rp.fp,rp.at
              FROM songs LEFT JOIN (SELECT id AS rid,fp,verdict,matched,shift_ms,on_time,first_bad_ms,by,at FROM lyrics_reviews) rv
-               ON rv.rid = songs.id ORDER BY added_at DESC"
+               ON rv.rid = songs.id
+             LEFT JOIN (SELECT id AS pid,reason,by,fp,at FROM song_reports) rp ON rp.pid = songs.id
+             ORDER BY added_at DESC"
         ))?;
         let rows = st.query_map([], |r| {
             let lyrics: Vec<LyricLine> = serde_json::from_str(&r.get::<_, String>(18)?).unwrap_or_default();
             let offset: Option<i64> = r.get(19)?;
             let review = review_cols(r, 25)?;
+            let report = match r.get::<_, Option<String>>(33)?.as_deref().and_then(taki_core::model::ReportReason::parse) {
+                Some(reason) => Some(SongReport { reason, by: r.get(34)?, fp: r.get(35)?, at: r.get(36)? }),
+                None => None,
+            };
             Ok(AdminRow {
+                report,
                 lyrics_fp: crate::review::fingerprint(&lyrics, offset.unwrap_or(0)),
                 review,
                 song: row_song(r)?,
@@ -667,6 +717,33 @@ impl Library {
     }
 
     /// Olvida la revisión de una canción: vuelve a quedar «por revisar» (Whisper la escucha de nuevo).
+    /// Guarda lo que informaron de una canción (reemplaza lo anterior).
+    pub fn report_song(&self, id: &str, reason: taki_core::model::ReportReason, by: &str, fp: &str) -> anyhow::Result<()> {
+        self.c().execute(
+            "INSERT OR REPLACE INTO song_reports (id,reason,by,fp,at) VALUES (?1,?2,?3,?4,?5)",
+            params![id, reason.as_str(), by, fp, chrono::Local::now().to_rfc3339()],
+        )?;
+        Ok(())
+    }
+
+    /// Lo que informaron de una canción, si hay algo.
+    pub fn song_report(&self, id: &str) -> anyhow::Result<Option<SongReport>> {
+        Ok(self
+            .c()
+            .query_row("SELECT reason,by,fp,at FROM song_reports WHERE id=?1", [id], |r| {
+                Ok(taki_core::model::ReportReason::parse(&r.get::<_, String>(0)?)
+                    .map(|reason| Ok::<_, rusqlite::Error>(SongReport { reason, by: r.get(1)?, fp: r.get(2)?, at: r.get(3)? })))
+            })
+            .optional()?
+            .flatten()
+            .transpose()?)
+    }
+
+    /// «Ya está bien»: se olvida lo que informaron. `true` si había algo.
+    pub fn forget_report(&self, id: &str) -> anyhow::Result<bool> {
+        Ok(self.c().execute("DELETE FROM song_reports WHERE id=?1", [id])? > 0)
+    }
+
     pub fn forget_lyrics_review(&self, id: &str) -> anyhow::Result<bool> {
         Ok(self.c().execute("DELETE FROM lyrics_reviews WHERE id=?1", [id])? > 0)
     }
@@ -1206,6 +1283,40 @@ mod tests {
         // Al borrar la canción se va su revisión.
         lib.delete("abc").unwrap();
         assert_eq!(lib.lyrics_review("abc").unwrap(), None);
+    }
+
+    #[test]
+    fn a_reported_song_stays_to_review_until_its_fixed() {
+        use crate::review::fingerprint;
+        use taki_core::model::ReportReason;
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::in_memory().unwrap();
+        let s = stored(dir.path(), "abc", "Una", "Alguien");
+        lib.save_song(&s).unwrap();
+        let row = |lib: &Library| lib.admin_list().unwrap().remove(0);
+        assert_eq!(row(&lib).report, None);
+
+        // Ana dice en la noche que la letra no calza: va primero en lo que hay que revisar.
+        lib.report_song("abc", ReportReason::LyricsOff, "Ana", &fingerprint(&s.lyrics, 0)).unwrap();
+        let r = row(&lib);
+        assert_eq!(r.report.as_ref().map(|x| (x.reason, x.by.as_str())), Some((ReportReason::LyricsOff, "Ana")));
+        assert_eq!(row_issues(&r, true, false)[0], Issue::Reported);
+
+        // Se corrió la letra: lo informado de la letra se da por arreglado.
+        lib.set_lyrics_offset("abc", 1_500).unwrap();
+        assert!(!row_issues(&row(&lib), true, false).contains(&Issue::Reported));
+
+        // Lo del audio no depende de la letra: sigue hasta que alguien dice «Ya está bien».
+        lib.report_song("abc", ReportReason::Audio, "Leo", "otra-huella").unwrap();
+        assert_eq!(row_issues(&row(&lib), true, false)[0], Issue::Reported);
+        assert!(lib.forget_report("abc").unwrap());
+        assert!(!row_issues(&row(&lib), true, false).contains(&Issue::Reported));
+        assert!(!lib.forget_report("abc").unwrap());
+
+        // Al borrar la canción se va lo informado.
+        lib.report_song("abc", ReportReason::Other, "Ana", "x").unwrap();
+        lib.delete("abc").unwrap();
+        assert_eq!(lib.song_report("abc").unwrap(), None);
     }
 
     #[test]
