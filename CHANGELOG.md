@@ -4,6 +4,16 @@ Todos los cambios importantes de Taki. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [versionado semántico](https://semver.org/lang/es/).
 
+## [0.2.1] · 2026-12-23
+
+### Arreglos
+
+- El menú de clic derecho de una canción en el admin ya no se cierra solo: se
+  cerraba con un scroll de justo antes de abrirlo o de otro panel (por ejemplo, la
+  burbuja de actividad). Ahora solo se cierra si la fila se movió.
+- La app de escritorio compila con las dependencias al día (`Cargo.lock`).
+- La prueba de punta a punta ya no depende de que la compu sea rápida.
+
 ## [0.2.0] «Vidrio» · 2026-12-23
 
 ### Nuevo
@@ -44,4 +54,5 @@ Todos los cambios importantes de Taki. El formato sigue
 - App de escritorio con Tauri 2, Docker, scripts de chequeo y CI.
 - Diseño v1, puntaje de voz, separación de voz con IA y voces de la canción.
 
+[0.2.1]: https://github.com/CristianRonda/taki/releases/tag/v0.2.1
 [0.2.0]: https://github.com/CristianRonda/taki/releases/tag/v0.2.0

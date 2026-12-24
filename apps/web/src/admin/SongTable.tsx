@@ -341,11 +341,13 @@ function SongMenu({
         all[(i + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus();
       }
     };
-    // Se cierra si se mueve la lista que lo contiene (el menú quedaría en el aire),
-    // no si se desplaza otro panel, como la burbuja de actividad.
-    const scroll = (e: Event) => {
-      const t = e.target;
-      if (t === document || (t instanceof Node && anchor.current && t.contains(anchor.current))) onClose();
+    // Se cierra si la fila se movió (el menú quedaría en el aire). No basta con
+    // escuchar el scroll: el navegador lo avisa un cuadro después, y un scroll de
+    // justo antes de abrir (o de otro panel, como la burbuja) lo cerraría solo.
+    const startTop = anchor.current?.getBoundingClientRect().top;
+    const scroll = () => {
+      const top = anchor.current?.getBoundingClientRect().top;
+      if (top == null || startTop == null || Math.abs(top - startTop) > 2) onClose();
     };
     addEventListener("pointerdown", out, true);
     addEventListener("keydown", key, true);

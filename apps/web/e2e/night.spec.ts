@@ -63,8 +63,8 @@ test("una noche de karaoke de punta a punta", async ({ page: tv, browser, baseUR
   await diego.getByTestId("add-link").click();
   await diego.getByPlaceholder("https://youtu.be/…").fill("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   await diego.getByRole("button", { name: "Agregar a la cola" }).click();
-  await expect(diego.getByRole("dialog")).toContainText("¡Esta ya la tenemos!");
-  await expect(diego.getByRole("dialog")).toContainText("ya la tiene en la cola");
+  await expect(diego.getByRole("dialog", { name: "Esta canción ya está" })).toContainText("¡Esta ya la tenemos!");
+  await expect(diego.getByRole("dialog", { name: "Esta canción ya está" })).toContainText("ya la tiene en la cola");
   await shot(diego, "ph-03-duplicate");
   await diego.getByRole("button", { name: "Unirme a Ana como dúo" }).click();
   await expect(tv.getByTestId("queue")).toContainText("Lista", { timeout: 15_000 });
