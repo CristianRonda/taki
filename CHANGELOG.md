@@ -4,7 +4,7 @@ Todos los cambios importantes de Taki. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [versionado semántico](https://semver.org/lang/es/).
 
-## Sin publicar
+## [0.2.3] · 2026-12-24
 
 ### Arreglos
 
@@ -146,6 +146,7 @@ Todos los cambios importantes de Taki. El formato sigue
 - App de escritorio con Tauri 2, Docker, scripts de chequeo y CI.
 - Diseño v1, puntaje de voz, separación de voz con IA y voces de la canción.
 
+[0.2.3]: https://github.com/CristianRonda/taki/releases/tag/v0.2.3
 [0.2.2]: https://github.com/CristianRonda/taki/releases/tag/v0.2.2
 [0.2.1]: https://github.com/CristianRonda/taki/releases/tag/v0.2.1
 [0.2.0]: https://github.com/CristianRonda/taki/releases/tag/v0.2.0
