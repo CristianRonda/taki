@@ -1,0 +1,44 @@
+---
+title: "Manual de Taki"
+description: "Cómo armar una noche de karaoke en casa con Taki, paso a paso y con capturas."
+template: splash
+keywords: [ayuda, inicio, manual, cómo se usa, tutorial, guía, karaoke]
+hero:
+  tagline: "Todo lo que necesitas para armar la noche, cantar desde el celular y manejar la biblioteca, paso a paso y con capturas. Si buscas algo puntual, usa el buscador de arriba."
+  actions:
+    - text: Empezar
+      link: /empezar/que-necesitas/
+      icon: right-arrow
+    - text: Problemas comunes
+      link: /ayuda/problemas-comunes/
+      variant: minimal
+---
+
+import { Card, CardGrid } from "@astrojs/starlight/components";
+
+## Cómo leer este manual
+
+- **Busca por palabras**: el buscador (arriba, o la tecla <kbd>/</kbd>) encuentra la
+  página aunque no escribas el nombre exacto: «no me deja entrar», «no se escucha»,
+  «cambiar de anfitrión».
+- **Las capturas tienen números**: cada número es un paso o una parte de la pantalla, y
+  el texto de debajo dice qué hacer con él.
+- **Hay tres pantallas**: la compu (donde corre Taki), la TV (la que todos miran) y los
+  celulares (cada invitado con el suyo). Cada página dice en cuál estás.
+
+## Cómo va una noche
+
+<CardGrid>
+  <Card title="1. Abres Taki en la compu" icon="laptop">
+    El Doctor revisa que todo esté listo y la TV muestra un QR. Ver [Abrir Taki](/empezar/abrir-taki/).
+  </Card>
+  <Card title="2. El anfitrión arma la noche" icon="star">
+    Escanea el QR, elige el modo de juego y abre la sala. Ver [Ser el anfitrión](/empezar/ser-el-anfitrion/).
+  </Card>
+  <Card title="3. Todos entran y agregan canciones" icon="add-document">
+    Cada quien escanea el QR de la TV, pone su nombre y agrega canciones con el +. Ver [Agregar canciones](/celular/agregar/).
+  </Card>
+  <Card title="4. Se canta, se vota, se comparte" icon="rocket">
+    La TV llama a quien le toca, el público reacciona y vota, y al final están Los Premios. Ver [Cuando te toca](/celular/cantar/).
+  </Card>
+</CardGrid>

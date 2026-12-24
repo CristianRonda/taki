@@ -1,0 +1,56 @@
+import { cajas } from "./lib.mjs";
+
+export default cajas({
+  id: "facil-noche",
+  titulo: "Quién hace qué en una noche de Taki",
+  w: 960,
+  h: 420,
+  nodos: [
+    { id: "net", x: 380, y: 14, w: 200, h: 56, tono: "infra", titulo: "Internet", lineas: ["canciones y letras"] },
+    {
+      id: "cel",
+      x: 30,
+      y: 130,
+      w: 250,
+      h: 140,
+      tono: "pub",
+      titulo: "Los celulares",
+      lineas: ["Cada invitado entra con el QR.", "Agrega canciones, ve la cola", "y canta con el micrófono."],
+    },
+    {
+      id: "pc",
+      x: 355,
+      y: 120,
+      w: 250,
+      h: 160,
+      tono: "staff",
+      titulo: "La compu",
+      lineas: ["Es el cerebro: guarda la cola,", "baja las canciones,", "prepara la letra", "y calcula los puntos."],
+    },
+    {
+      id: "tv",
+      x: 680,
+      y: 130,
+      w: 250,
+      h: 140,
+      tono: "pub",
+      titulo: "La TV",
+      lineas: ["Suena la canción sin la voz", "y muestra la letra", "justo cuando se canta."],
+    },
+    {
+      id: "n",
+      x: 205,
+      y: 330,
+      w: 550,
+      h: 60,
+      tono: "note",
+      titulo: "Tu voz nunca sale de la casa",
+      lineas: ["internet solo se usa para bajar canciones y letras"],
+    },
+  ],
+  flechas: [
+    { de: "cel", a: "pc", etiqueta: "agrega\ny canta", doble: true },
+    { de: "pc", a: "tv", etiqueta: "qué sonar\ny mostrar", doble: true },
+    { de: "pc", a: "net", ds: "t", as: "b" },
+  ],
+});

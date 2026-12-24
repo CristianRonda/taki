@@ -1,0 +1,10 @@
+---
+// El título de siempre, más las palabras clave de la página para el
+// buscador (Pagefind): no se ven, pero se indexan con más peso que el texto.
+import Default from "@astrojs/starlight/components/PageTitle.astro";
+
+const keywords = (Astro.locals.starlightRoute.entry.data as { keywords?: string[] }).keywords ?? [];
+---
+
+<Default />
+{keywords.length > 0 && <p class="sr-only" data-pagefind-weight="10">{keywords.join(" · ")}</p>}

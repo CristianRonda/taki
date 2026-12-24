@@ -1,0 +1,30 @@
+---
+title: "Glosario"
+description: "Las palabras de Taki, en una línea cada una."
+sidebar: { order: 3 }
+keywords: [glosario, significado, qué es, qué significa, términos, definiciones, palabras]
+---
+
+import { GLOSSARY } from "../../../glossary.mjs";
+
+En las demás páginas, estas palabras aparecen con un **subrayado punteado**: pasa el
+mouse (o tócalas en el celular) para ver qué significan sin salir de la página.
+
+<table>
+  <thead>
+    <tr>
+      <th>Palabra</th>
+      <th>Qué es</th>
+    </tr>
+  </thead>
+  <tbody>
+    {GLOSSARY.map((g) => (
+      <tr id={g.term.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, "-")}>
+        <td>
+          <strong>{g.term}</strong>
+        </td>
+        <td>{g.def}</td>
+      </tr>
+    ))}
+  </tbody>
+</table>

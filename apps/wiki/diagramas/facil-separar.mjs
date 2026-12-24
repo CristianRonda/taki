@@ -1,0 +1,56 @@
+import { cajas } from "./lib.mjs";
+
+export default cajas({
+  id: "facil-separar",
+  titulo: "Cómo se quita la voz de una canción",
+  w: 960,
+  h: 360,
+  nodos: [
+    {
+      id: "s",
+      x: 20,
+      y: 120,
+      w: 230,
+      h: 110,
+      forma: "cil",
+      tono: "data",
+      titulo: "La canción",
+      lineas: ["voz, guitarras, batería…", "todo mezclado"],
+    },
+    {
+      id: "ia",
+      x: 340,
+      y: 115,
+      w: 270,
+      h: 120,
+      tono: "infra",
+      titulo: "La IA separa",
+      lineas: ["Aprendió con miles de canciones", "a reconocer qué sonido", "es una voz y cuál no"],
+    },
+    {
+      id: "m",
+      x: 700,
+      y: 30,
+      w: 240,
+      h: 120,
+      tono: "ok",
+      titulo: "La música sola",
+      lineas: ["Es lo que suena en la TV", "mientras tú cantas"],
+    },
+    {
+      id: "v",
+      x: 700,
+      y: 200,
+      w: 240,
+      h: 130,
+      tono: "pub",
+      titulo: "La voz sola",
+      lineas: ["No suena (o bajito, de guía).", "Sirve para saber la melodía", "y para revisar la letra"],
+    },
+  ],
+  flechas: [
+    { de: "s", a: "ia" },
+    { de: "ia", a: "m", ds: "r@0.3", as: "l" },
+    { de: "ia", a: "v", ds: "r@0.7", as: "l" },
+  ],
+});

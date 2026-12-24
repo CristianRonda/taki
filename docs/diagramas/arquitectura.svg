@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="dg" viewBox="0 0 990 600" width="990" height="600" role="img" aria-labelledby="arquitectura-titulo">
+<title id="arquitectura-titulo">Las piezas de Taki y cómo se conectan</title>
+<style>
+.dg-t{font-family:system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;font-size:13px;fill:var(--dg-texto,#17222d)}
+.dg-s{font-size:11.5px;fill:var(--dg-suave,#5a6a7b)}
+.dg-b{font-weight:650}
+.dg-halo{stroke:var(--dg-fondo,#ffffff);stroke-width:5px;stroke-linejoin:round;paint-order:stroke}
+.dg-h{font-size:14px;font-weight:700}
+.dg-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px}
+.dg-l{fill:none;stroke:var(--dg-linea,#5d6e80);stroke-width:1.4}
+.dg-dash{stroke-dasharray:5 4}
+.dg-vida{stroke:var(--dg-vida,#c3ced9);stroke-width:1.2;stroke-dasharray:3 4}
+.dg-punta{fill:var(--dg-linea,#5d6e80)}
+.dg-etq{fill:var(--dg-fondo,#ffffff)}
+.dg-num{fill:var(--dg-linea,#5d6e80)}
+.dg-numt{fill:var(--dg-fondo,#ffffff);font-size:10px;font-weight:700}
+.dg-grupo{fill:var(--dg-grupo,#f3f6f9);stroke:var(--dg-grupo-b,#c9d4df);stroke-width:1;stroke-dasharray:4 4}
+.dg-tab{fill:var(--dg-grupo-b,#c9d4df)}
+.dg-base{fill:var(--dg-caja,#ffffff);stroke:var(--dg-borde,#6e7f92);stroke-width:1.3}.dg-base-b{fill:var(--dg-borde,#6e7f92)}.dg-base-s{stroke:var(--dg-borde,#6e7f92)}
+.dg-pub{fill:var(--dg-pub,#e2f4ef);stroke:var(--dg-pub-b,#23775f);stroke-width:1.3}.dg-pub-b{fill:var(--dg-pub-b,#23775f)}.dg-pub-s{stroke:var(--dg-pub-b,#23775f)}
+.dg-staff{fill:var(--dg-staff,#e6f0f9);stroke:var(--dg-staff-b,#3a78a8);stroke-width:1.3}.dg-staff-b{fill:var(--dg-staff-b,#3a78a8)}.dg-staff-s{stroke:var(--dg-staff-b,#3a78a8)}
+.dg-data{fill:var(--dg-data,#fcf0d9);stroke:var(--dg-data-b,#9a6b17);stroke-width:1.3}.dg-data-b{fill:var(--dg-data-b,#9a6b17)}.dg-data-s{stroke:var(--dg-data-b,#9a6b17)}
+.dg-infra{fill:var(--dg-infra,#eeeaf8);stroke:var(--dg-infra-b,#7558b0);stroke-width:1.3}.dg-infra-b{fill:var(--dg-infra-b,#7558b0)}.dg-infra-s{stroke:var(--dg-infra-b,#7558b0)}
+.dg-ok{fill:var(--dg-ok,#e5f4e3);stroke:var(--dg-ok-b,#3d8a37);stroke-width:1.3}.dg-ok-b{fill:var(--dg-ok-b,#3d8a37)}.dg-ok-s{stroke:var(--dg-ok-b,#3d8a37)}
+.dg-bad{fill:var(--dg-bad,#fbe6e4);stroke:var(--dg-bad-b,#b8483c);stroke-width:1.3}.dg-bad-b{fill:var(--dg-bad-b,#b8483c)}.dg-bad-s{stroke:var(--dg-bad-b,#b8483c)}
+.dg-note{fill:var(--dg-nota,#fff6d8);stroke:var(--dg-nota-b,#cba23c);stroke-width:1.3}.dg-note-b{fill:var(--dg-nota-b,#cba23c)}.dg-note-s{stroke:var(--dg-nota-b,#cba23c)}
+</style>
+<defs>
+<marker id="arquitectura-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="dg-punta" d="M0,0 L10,5 L0,10 z"/></marker>
+<marker id="arquitectura-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="dg-l" d="M1,1 L9,5 L1,9"/></marker>
+<marker id="arquitectura-x" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path class="dg-l" d="M1,1 L9,9 M9,1 L1,9"/></marker>
+</defs>
+<rect class="dg-grupo" x="650" y="20" width="320" height="290" rx="14" style=""/>
+<text class="dg-t dg-b dg-s" x="664" y="36.0" text-anchor="start" dominant-baseline="central">En la compu (los instala el Doctor)</text>
+<rect class="dg-grupo" x="650" y="330" width="320" height="250" rx="14" style=""/>
+<text class="dg-t dg-b dg-s" x="664" y="346.0" text-anchor="start" dominant-baseline="central">Internet (sin claves, salvo Groq)</text>
+<path class="dg-l " d="M210,75 L235.0,75.0 Q240,75 240.0,70.0 L240.0,70.0 Q240,65 245.0,65.0 L270,65" marker-end="url(#arquitectura-f)" marker-start="url(#arquitectura-f)"/>
+<path class="dg-l " d="M210,205 L232.0,205.0 Q240,205 240.0,197.0 L240.0,103.0 Q240,95 248.0,95.0 L270,95" marker-end="url(#arquitectura-f)" marker-start="url(#arquitectura-f)"/>
+<path class="dg-l " d="M210,335 L232.0,335.0 Q240,335 240.0,327.0 L240.0,133.0 Q240,125 248.0,125.0 L270,125" marker-end="url(#arquitectura-f)" marker-start="url(#arquitectura-f)"/>
+<path class="dg-l " d="M349.2,140 L349.2,164.2 Q349.2,165 348.4,165.0 L348.4,165.0 Q347.5,165 347.5,165.8 L347.5,190" marker-end="url(#arquitectura-f)" />
+<path class="dg-l " d="M520.8,140 L520.8,164.1 Q520.8,165 521.6,165.0 L521.6,165.0 Q522.5,165 522.5,165.9 L522.5,190" marker-end="url(#arquitectura-f)" />
+<path class="dg-l " d="M522.5,280 L520.8,340" marker-end="url(#arquitectura-f)" />
+<path class="dg-l " d="M600,217 L624.5,217.0 Q632.5,217 632.5,209.0 L632.5,156.0 Q632.5,148 640.5,148.0 L665,148" marker-end="url(#arquitectura-f)" />
+<path class="dg-l " d="M600,262 L624.5,262.0 Q632.5,262 632.5,270.0 L632.5,382.0 Q632.5,390 640.5,390.0 L665,390" marker-end="url(#arquitectura-f)" />
+<rect class="dg-pub" x="20" y="40" width="190" height="70" rx="9"/><text class="dg-t dg-b" x="115" y="59.0" text-anchor="middle" dominant-baseline="central">Celulares</text><text class="dg-t dg-s" x="115" y="75.0" text-anchor="middle" dominant-baseline="central">/join · /phone</text><text class="dg-t dg-s" x="115" y="91.0" text-anchor="middle" dominant-baseline="central">cola, letra, micrófono</text>
+<rect class="dg-pub" x="20" y="170" width="190" height="70" rx="9"/><text class="dg-t dg-b" x="115" y="189.0" text-anchor="middle" dominant-baseline="central">TV</text><text class="dg-t dg-s" x="115" y="205.0" text-anchor="middle" dominant-baseline="central">/tv · ventana de Tauri</text><text class="dg-t dg-s" x="115" y="221.0" text-anchor="middle" dominant-baseline="central">audio, letra, escenario</text>
+<rect class="dg-pub" x="20" y="300" width="190" height="70" rx="9"/><text class="dg-t dg-b" x="115" y="327.0" text-anchor="middle" dominant-baseline="central">Biblioteca</text><text class="dg-t dg-s" x="115" y="343.0" text-anchor="middle" dominant-baseline="central">/admin en la compu</text>
+<rect class="dg-staff" x="270" y="40" width="330" height="100" rx="9"/><text class="dg-t dg-b" x="435" y="66.0" text-anchor="middle" dominant-baseline="central">taki-server</text><text class="dg-t dg-s" x="435" y="82.0" text-anchor="middle" dominant-baseline="central">axum · /ws /api /media</text><text class="dg-t dg-s" x="435" y="98.0" text-anchor="middle" dominant-baseline="central">guard.rs: Host y Origin</text><text class="dg-t dg-s" x="435" y="114.0" text-anchor="middle" dominant-baseline="central">una sala (Mutex&lt;Room&gt;)</text>
+<rect class="dg-staff" x="270" y="190" width="155" height="90" rx="9"/><text class="dg-t dg-b" x="347.5" y="219.0" text-anchor="middle" dominant-baseline="central">taki-core</text><text class="dg-t dg-s" x="347.5" y="235.0" text-anchor="middle" dominant-baseline="central">reglas puras:</text><text class="dg-t dg-s" x="347.5" y="251.0" text-anchor="middle" dominant-baseline="central">reciben now</text>
+<rect class="dg-staff" x="445" y="190" width="155" height="90" rx="9"/><text class="dg-t dg-b" x="522.5" y="219.0" text-anchor="middle" dominant-baseline="central">taki-media</text><text class="dg-t dg-s" x="522.5" y="235.0" text-anchor="middle" dominant-baseline="central">bajar, separar,</text><text class="dg-t dg-s" x="522.5" y="251.0" text-anchor="middle" dominant-baseline="central">letra, melodía</text>
+<path class="dg-data" d="M270,349 a165,9 0 0 1 330,0 v72 a165,9 0 0 1 -330,0 z"/><path class="dg-data" style="fill:none" d="M270,349 a165,9 0 0 0 330,0"/><text class="dg-t dg-b" x="435" y="381.5" text-anchor="middle" dominant-baseline="central">Carpeta de datos</text><text class="dg-t dg-s" x="435" y="397.5" text-anchor="middle" dominant-baseline="central">taki.db (SQLite) · audio · melodías</text>
+<rect class="dg-staff" x="270" y="470" width="330" height="60" rx="9"/><text class="dg-t dg-b" x="435" y="492.0" text-anchor="middle" dominant-baseline="central">taki-doctor</text><text class="dg-t dg-s" x="435" y="508.0" text-anchor="middle" dominant-baseline="central">revisa y arregla lo que falta</text>
+<rect class="dg-infra" x="665" y="55" width="140" height="50" rx="9"/><text class="dg-t dg-b" x="735" y="80.0" text-anchor="middle" dominant-baseline="central">yt-dlp</text>
+<rect class="dg-infra" x="815" y="55" width="140" height="50" rx="9"/><text class="dg-t dg-b" x="885" y="80.0" text-anchor="middle" dominant-baseline="central">ffmpeg</text>
+<rect class="dg-infra" x="665" y="120" width="290" height="56" rx="9"/><text class="dg-t dg-b" x="810" y="140.0" text-anchor="middle" dominant-baseline="central">audio-separator</text><text class="dg-t dg-s" x="810" y="156.0" text-anchor="middle" dominant-baseline="central">Mel-Band RoFormer · Python 3.11</text>
+<rect class="dg-infra" x="665" y="195" width="140" height="60" rx="9"/><text class="dg-t dg-b" x="735" y="217.0" text-anchor="middle" dominant-baseline="central">whisper.cpp</text><text class="dg-t dg-s" x="735" y="233.0" text-anchor="middle" dominant-baseline="central">large-v3-turbo</text>
+<rect class="dg-infra" x="815" y="195" width="140" height="60" rx="9"/><text class="dg-t dg-b" x="885" y="217.0" text-anchor="middle" dominant-baseline="central">SpeechBrain</text><text class="dg-t dg-s" x="885" y="233.0" text-anchor="middle" dominant-baseline="central">ECAPA-TDNN</text>
+<rect class="dg-base" x="665" y="365" width="140" height="50" rx="9"/><text class="dg-t dg-b" x="735" y="382.0" text-anchor="middle" dominant-baseline="central">YouTube</text><text class="dg-t dg-s" x="735" y="398.0" text-anchor="middle" dominant-baseline="central">oEmbed · audio</text>
+<rect class="dg-base" x="815" y="365" width="140" height="50" rx="9"/><text class="dg-t dg-b" x="885" y="382.0" text-anchor="middle" dominant-baseline="central">LRCLIB</text><text class="dg-t dg-s" x="885" y="398.0" text-anchor="middle" dominant-baseline="central">letras con tiempos</text>
+<rect class="dg-base" x="665" y="430" width="140" height="50" rx="9"/><text class="dg-t dg-b" x="735" y="447.0" text-anchor="middle" dominant-baseline="central">iTunes Search</text><text class="dg-t dg-s" x="735" y="463.0" text-anchor="middle" dominant-baseline="central">disco, año, portada</text>
+<rect class="dg-base" x="815" y="430" width="140" height="50" rx="9"/><text class="dg-t dg-b" x="885" y="447.0" text-anchor="middle" dominant-baseline="central">MusicBrainz</text><text class="dg-t dg-s" x="885" y="463.0" text-anchor="middle" dominant-baseline="central">+ Cover Art Archive</text>
+<rect class="dg-base" x="665" y="500" width="140" height="56" rx="9"/><text class="dg-t dg-b" x="735" y="520.0" text-anchor="middle" dominant-baseline="central">Groq</text><text class="dg-t dg-s" x="735" y="536.0" text-anchor="middle" dominant-baseline="central">letra y trivia (opcional)</text>
+<rect class="dg-base" x="815" y="500" width="140" height="56" rx="9"/><text class="dg-t dg-b" x="885" y="520.0" text-anchor="middle" dominant-baseline="central">Wikipedia</text><text class="dg-t dg-s" x="885" y="536.0" text-anchor="middle" dominant-baseline="central">datos de la trivia</text>
+<rect class="dg-etq" x="188.5" y="64.5" width="73.0" height="21" rx="4"/><text class="dg-t dg-s" x="225" y="75.0" text-anchor="middle" dominant-baseline="central">WS · HTTP</text>
+<rect class="dg-etq" x="601.2" y="172.0" width="62.6" height="21" rx="4"/><text class="dg-t dg-s" x="632.5" y="182.5" text-anchor="middle" dominant-baseline="central">procesos</text>
+<rect class="dg-etq" x="611.3" y="315.5" width="42.4" height="21" rx="4"/><text class="dg-t dg-s" x="632.5" y="326.0" text-anchor="middle" dominant-baseline="central">HTTP</text>
+
+</svg>

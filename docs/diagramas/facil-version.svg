@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="dg" viewBox="0 0 960 470" width="960" height="470" role="img" aria-labelledby="facil-version-titulo">
+<title id="facil-version-titulo">Cómo se arregla una letra de otra versión</title>
+<style>
+.dg-t{font-family:system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;font-size:13px;fill:var(--dg-texto,#17222d)}
+.dg-s{font-size:11.5px;fill:var(--dg-suave,#5a6a7b)}
+.dg-b{font-weight:650}
+.dg-halo{stroke:var(--dg-fondo,#ffffff);stroke-width:5px;stroke-linejoin:round;paint-order:stroke}
+.dg-h{font-size:14px;font-weight:700}
+.dg-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px}
+.dg-l{fill:none;stroke:var(--dg-linea,#5d6e80);stroke-width:1.4}
+.dg-dash{stroke-dasharray:5 4}
+.dg-vida{stroke:var(--dg-vida,#c3ced9);stroke-width:1.2;stroke-dasharray:3 4}
+.dg-punta{fill:var(--dg-linea,#5d6e80)}
+.dg-etq{fill:var(--dg-fondo,#ffffff)}
+.dg-num{fill:var(--dg-linea,#5d6e80)}
+.dg-numt{fill:var(--dg-fondo,#ffffff);font-size:10px;font-weight:700}
+.dg-grupo{fill:var(--dg-grupo,#f3f6f9);stroke:var(--dg-grupo-b,#c9d4df);stroke-width:1;stroke-dasharray:4 4}
+.dg-tab{fill:var(--dg-grupo-b,#c9d4df)}
+.dg-base{fill:var(--dg-caja,#ffffff);stroke:var(--dg-borde,#6e7f92);stroke-width:1.3}.dg-base-b{fill:var(--dg-borde,#6e7f92)}.dg-base-s{stroke:var(--dg-borde,#6e7f92)}
+.dg-pub{fill:var(--dg-pub,#e2f4ef);stroke:var(--dg-pub-b,#23775f);stroke-width:1.3}.dg-pub-b{fill:var(--dg-pub-b,#23775f)}.dg-pub-s{stroke:var(--dg-pub-b,#23775f)}
+.dg-staff{fill:var(--dg-staff,#e6f0f9);stroke:var(--dg-staff-b,#3a78a8);stroke-width:1.3}.dg-staff-b{fill:var(--dg-staff-b,#3a78a8)}.dg-staff-s{stroke:var(--dg-staff-b,#3a78a8)}
+.dg-data{fill:var(--dg-data,#fcf0d9);stroke:var(--dg-data-b,#9a6b17);stroke-width:1.3}.dg-data-b{fill:var(--dg-data-b,#9a6b17)}.dg-data-s{stroke:var(--dg-data-b,#9a6b17)}
+.dg-infra{fill:var(--dg-infra,#eeeaf8);stroke:var(--dg-infra-b,#7558b0);stroke-width:1.3}.dg-infra-b{fill:var(--dg-infra-b,#7558b0)}.dg-infra-s{stroke:var(--dg-infra-b,#7558b0)}
+.dg-ok{fill:var(--dg-ok,#e5f4e3);stroke:var(--dg-ok-b,#3d8a37);stroke-width:1.3}.dg-ok-b{fill:var(--dg-ok-b,#3d8a37)}.dg-ok-s{stroke:var(--dg-ok-b,#3d8a37)}
+.dg-bad{fill:var(--dg-bad,#fbe6e4);stroke:var(--dg-bad-b,#b8483c);stroke-width:1.3}.dg-bad-b{fill:var(--dg-bad-b,#b8483c)}.dg-bad-s{stroke:var(--dg-bad-b,#b8483c)}
+.dg-note{fill:var(--dg-nota,#fff6d8);stroke:var(--dg-nota-b,#cba23c);stroke-width:1.3}.dg-note-b{fill:var(--dg-nota-b,#cba23c)}.dg-note-s{stroke:var(--dg-nota-b,#cba23c)}
+</style>
+<defs>
+<marker id="facil-version-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="dg-punta" d="M0,0 L10,5 L0,10 z"/></marker>
+<marker id="facil-version-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="dg-l" d="M1,1 L9,5 L1,9"/></marker>
+<marker id="facil-version-x" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path class="dg-l" d="M1,1 L9,9 M9,1 L1,9"/></marker>
+</defs>
+<path class="dg-l " d="M300,115 L340,115" marker-end="url(#facil-version-f)" />
+<path class="dg-l " d="M660,115 L620,115" marker-end="url(#facil-version-f)" />
+<path class="dg-l " d="M480,175 L480,250" marker-end="url(#facil-version-f)" />
+<rect class="dg-data" x="20" y="40" width="280" height="150" rx="9"/><text class="dg-t dg-b" x="160" y="83.0" text-anchor="middle" dominant-baseline="central">La letra que encontramos</text><text class="dg-t dg-s" x="160" y="99.0" text-anchor="middle" dominant-baseline="central">0:10  «Junté lo más hermoso»</text><text class="dg-t dg-s" x="160" y="115.0" text-anchor="middle" dominant-baseline="central">0:14  «para darte»</text><text class="dg-t dg-s" x="160" y="131.0" text-anchor="middle" dominant-baseline="central">Bien escrita, pero con la hora</text><text class="dg-t dg-s" x="160" y="147.0" text-anchor="middle" dominant-baseline="central">de otra grabación</text>
+<rect class="dg-infra" x="660" y="40" width="280" height="150" rx="9"/><text class="dg-t dg-b" x="800" y="83.0" text-anchor="middle" dominant-baseline="central">Lo que oye la IA en tu video</text><text class="dg-t dg-s" x="800" y="99.0" text-anchor="middle" dominant-baseline="central">0:22  «junte lo mas ermoso»</text><text class="dg-t dg-s" x="800" y="115.0" text-anchor="middle" dominant-baseline="central">0:26  «para darte»</text><text class="dg-t dg-s" x="800" y="131.0" text-anchor="middle" dominant-baseline="central">Con errores, pero con</text><text class="dg-t dg-s" x="800" y="147.0" text-anchor="middle" dominant-baseline="central">la hora exacta</text>
+<rect class="dg-base" x="340" y="55" width="280" height="120" rx="9"/><text class="dg-t dg-b" x="480" y="91.0" text-anchor="middle" dominant-baseline="central">Se buscan las parejas</text><text class="dg-t dg-s" x="480" y="107.0" text-anchor="middle" dominant-baseline="central">palabra por palabra,</text><text class="dg-t dg-s" x="480" y="123.0" text-anchor="middle" dominant-baseline="central">aunque estén mal escritas</text><text class="dg-t dg-s" x="480" y="139.0" text-anchor="middle" dominant-baseline="central">(«ermoso» se parece a «hermoso»)</text>
+<rect class="dg-ok" x="280" y="250" width="400" height="100" rx="9"/><text class="dg-t dg-b" x="480" y="284.0" text-anchor="middle" dominant-baseline="central">La letra con la hora nueva</text><text class="dg-t dg-s" x="480" y="300.0" text-anchor="middle" dominant-baseline="central">0:22  «Junté lo más hermoso»</text><text class="dg-t dg-s" x="480" y="316.0" text-anchor="middle" dominant-baseline="central">las palabras de la letra, la hora de lo que se oye</text>
+<rect class="dg-note" x="180" y="390" width="600" height="60" rx="9"/><text class="dg-t dg-b" x="480" y="412.0" text-anchor="middle" dominant-baseline="central">Si casi nada se parece (menos de 1 de cada 3 palabras)</text><text class="dg-t dg-s" x="480" y="428.0" text-anchor="middle" dominant-baseline="central">es otra canción: no se toca</text>
+
+</svg>

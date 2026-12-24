@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="dg" viewBox="0 0 1000 1222" width="1000" height="1222" role="img" aria-labelledby="flujo-letra-titulo">
+<title id="flujo-letra-titulo">Qué letra se queda una canción (lyrics + Pipeline::fix_lyrics)</title>
+<style>
+.dg-t{font-family:system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;font-size:13px;fill:var(--dg-texto,#17222d)}
+.dg-s{font-size:11.5px;fill:var(--dg-suave,#5a6a7b)}
+.dg-b{font-weight:650}
+.dg-halo{stroke:var(--dg-fondo,#ffffff);stroke-width:5px;stroke-linejoin:round;paint-order:stroke}
+.dg-h{font-size:14px;font-weight:700}
+.dg-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px}
+.dg-l{fill:none;stroke:var(--dg-linea,#5d6e80);stroke-width:1.4}
+.dg-dash{stroke-dasharray:5 4}
+.dg-vida{stroke:var(--dg-vida,#c3ced9);stroke-width:1.2;stroke-dasharray:3 4}
+.dg-punta{fill:var(--dg-linea,#5d6e80)}
+.dg-etq{fill:var(--dg-fondo,#ffffff)}
+.dg-num{fill:var(--dg-linea,#5d6e80)}
+.dg-numt{fill:var(--dg-fondo,#ffffff);font-size:10px;font-weight:700}
+.dg-grupo{fill:var(--dg-grupo,#f3f6f9);stroke:var(--dg-grupo-b,#c9d4df);stroke-width:1;stroke-dasharray:4 4}
+.dg-tab{fill:var(--dg-grupo-b,#c9d4df)}
+.dg-base{fill:var(--dg-caja,#ffffff);stroke:var(--dg-borde,#6e7f92);stroke-width:1.3}.dg-base-b{fill:var(--dg-borde,#6e7f92)}.dg-base-s{stroke:var(--dg-borde,#6e7f92)}
+.dg-pub{fill:var(--dg-pub,#e2f4ef);stroke:var(--dg-pub-b,#23775f);stroke-width:1.3}.dg-pub-b{fill:var(--dg-pub-b,#23775f)}.dg-pub-s{stroke:var(--dg-pub-b,#23775f)}
+.dg-staff{fill:var(--dg-staff,#e6f0f9);stroke:var(--dg-staff-b,#3a78a8);stroke-width:1.3}.dg-staff-b{fill:var(--dg-staff-b,#3a78a8)}.dg-staff-s{stroke:var(--dg-staff-b,#3a78a8)}
+.dg-data{fill:var(--dg-data,#fcf0d9);stroke:var(--dg-data-b,#9a6b17);stroke-width:1.3}.dg-data-b{fill:var(--dg-data-b,#9a6b17)}.dg-data-s{stroke:var(--dg-data-b,#9a6b17)}
+.dg-infra{fill:var(--dg-infra,#eeeaf8);stroke:var(--dg-infra-b,#7558b0);stroke-width:1.3}.dg-infra-b{fill:var(--dg-infra-b,#7558b0)}.dg-infra-s{stroke:var(--dg-infra-b,#7558b0)}
+.dg-ok{fill:var(--dg-ok,#e5f4e3);stroke:var(--dg-ok-b,#3d8a37);stroke-width:1.3}.dg-ok-b{fill:var(--dg-ok-b,#3d8a37)}.dg-ok-s{stroke:var(--dg-ok-b,#3d8a37)}
+.dg-bad{fill:var(--dg-bad,#fbe6e4);stroke:var(--dg-bad-b,#b8483c);stroke-width:1.3}.dg-bad-b{fill:var(--dg-bad-b,#b8483c)}.dg-bad-s{stroke:var(--dg-bad-b,#b8483c)}
+.dg-note{fill:var(--dg-nota,#fff6d8);stroke:var(--dg-nota-b,#cba23c);stroke-width:1.3}.dg-note-b{fill:var(--dg-nota-b,#cba23c)}.dg-note-s{stroke:var(--dg-nota-b,#cba23c)}
+</style>
+<defs>
+<marker id="flujo-letra-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="dg-punta" d="M0,0 L10,5 L0,10 z"/></marker>
+<marker id="flujo-letra-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="dg-l" d="M1,1 L9,5 L1,9"/></marker>
+<marker id="flujo-letra-x" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path class="dg-l" d="M1,1 L9,9 M9,1 L1,9"/></marker>
+</defs>
+<path class="dg-l " d="M500,66 L500,96" marker-end="url(#flujo-letra-f)" />
+<path class="dg-l " d="M500,176 L500,206" marker-end="url(#flujo-letra-f)" />
+<path class="dg-l " d="M640,256 L720,256" marker-end="url(#flujo-letra-f)" />
+<path class="dg-l " d="M500,306 L500,336" marker-end="url(#flujo-letra-f)" />
+<path class="dg-l " d="M850,291 L850.0,361.0 Q850,369 842.0,369.0 L670,369" marker-end="url(#flujo-letra-f)" />
+<path class="dg-l " d="M500,402 L500,432" marker-end="url(#flujo-letra-f)" />
+<path class="dg-l " d="M305,502 L260,502" marker-end="url(#flujo-letra-f)" />
+<path class="dg-l " d="M500,572 L500,602" marker-end="url(#flujo-letra-f)" />
+<path class="dg-l " d="M500,682 L500,712" marker-end="url(#flujo-letra-f)" />
+<path class="dg-l " d="M670,772 L720,772" marker-end="url(#flujo-letra-f)" />
+<path class="dg-l " d="M500,832 L500,862" marker-end="url(#flujo-letra-f)" />
+<path class="dg-l " d="M330,912 L196.0,912.0 Q188,912 188.0,904.0 L188,537" marker-end="url(#flujo-letra-f)" />
+<path class="dg-l " d="M500,962 L500,992" marker-end="url(#flujo-letra-f)" />
+<path class="dg-l " d="M500,1072 L500,1102" marker-end="url(#flujo-letra-f)" />
+<path class="dg-l " d="M670,1152 L720,1152" marker-end="url(#flujo-letra-f)" />
+<path class="dg-l " d="M330,1152 L100.0,1152.0 Q92,1152 92.0,1144.0 L92,537" marker-end="url(#flujo-letra-f)" />
+<rect class="dg-pub" x="330" y="20" width="340" height="46" rx="23"/><text class="dg-t dg-b" x="500" y="43.0" text-anchor="middle" dominant-baseline="central">Artista y título (strip_noise)</text>
+<rect class="dg-base" x="330" y="96" width="340" height="80" rx="9"/><text class="dg-t dg-b" x="500" y="120.0" text-anchor="middle" dominant-baseline="central">LRCLIB</text><text class="dg-t dg-s" x="500" y="136.0" text-anchor="middle" dominant-baseline="central">1. /api/get: artista, canción, duración</text><text class="dg-t dg-s" x="500" y="152.0" text-anchor="middle" dominant-baseline="central">2. /api/search → pick_track</text>
+<path class="dg-base" d="M500,206 L640,256 L500,306 L360,256 z"/><text class="dg-t dg-b" x="500" y="248.0" text-anchor="middle" dominant-baseline="central">¿Hay letra</text><text class="dg-t dg-b" x="500" y="264.0" text-anchor="middle" dominant-baseline="central">sincronizada?</text>
+<rect class="dg-infra" x="720" y="221" width="260" height="70" rx="9"/><text class="dg-t dg-b" x="850" y="240.0" text-anchor="middle" dominant-baseline="central">Letra con IA</text><text class="dg-t dg-s" x="850" y="256.0" text-anchor="middle" dominant-baseline="central">Groq (whisper-large-v3)</text><text class="dg-t dg-s" x="850" y="272.0" text-anchor="middle" dominant-baseline="central">o whisper.cpp en la compu</text>
+<rect class="dg-base" x="330" y="336" width="340" height="66" rx="9"/><text class="dg-t dg-b" x="500" y="361.0" text-anchor="middle" dominant-baseline="central">Se separa la voz</text><text class="dg-t dg-s" x="500" y="377.0" text-anchor="middle" dominant-baseline="central">la canción espera a audio-separator</text>
+<path class="dg-base" d="M500,432 L695,502 L500,572 L305,502 z"/><text class="dg-t dg-b" x="500" y="486.0" text-anchor="middle" dominant-baseline="central">¿Sospechosa?</text><text class="dg-t dg-s" x="500" y="502.0" text-anchor="middle" dominant-baseline="central">otra versión: &gt; 8 s o 6 %</text><text class="dg-t dg-s" x="500" y="518.0" text-anchor="middle" dominant-baseline="central">sin tiempos · fit &lt; 0,5</text>
+<rect class="dg-ok" x="20" y="467" width="240" height="70" rx="9"/><text class="dg-t dg-b" x="140" y="494.0" text-anchor="middle" dominant-baseline="central">Queda la de LRCLIB</text><text class="dg-t dg-s" x="140" y="510.0" text-anchor="middle" dominant-baseline="central">+ desfase automático</text>
+<rect class="dg-infra" x="330" y="602" width="340" height="80" rx="9"/><text class="dg-t dg-b" x="500" y="626.0" text-anchor="middle" dominant-baseline="central">audio_lyrics</text><text class="dg-t dg-s" x="500" y="642.0" text-anchor="middle" dominant-baseline="central">Whisper oye frases en la voz</text><text class="dg-t dg-s" x="500" y="658.0" text-anchor="middle" dominant-baseline="central">fromaudio::build las corrige</text>
+<path class="dg-base" d="M500,712 L670,772 L500,832 L330,772 z"/><text class="dg-t dg-b" x="500" y="764.0" text-anchor="middle" dominant-baseline="central">¿Calza mejor?</text><text class="dg-t dg-s" x="500" y="780.0" text-anchor="middle" dominant-baseline="central">fit ≥ fit de LRCLIB + 0,1</text>
+<rect class="dg-ok" x="720" y="737" width="260" height="70" rx="9"/><text class="dg-t dg-b" x="850" y="764.0" text-anchor="middle" dominant-baseline="central">Letra sacada del audio</text><text class="dg-t dg-s" x="850" y="780.0" text-anchor="middle" dominant-baseline="central">origen «audio»</text>
+<path class="dg-base" d="M500,862 L670,912 L500,962 L330,912 z"/><text class="dg-t dg-b" x="500" y="904.0" text-anchor="middle" dominant-baseline="central">¿Es de otra</text><text class="dg-t dg-b" x="500" y="920.0" text-anchor="middle" dominant-baseline="central">versión?</text>
+<rect class="dg-infra" x="330" y="992" width="340" height="80" rx="9"/><text class="dg-t dg-b" x="500" y="1016.0" text-anchor="middle" dominant-baseline="central">resync</text><text class="dg-t dg-s" x="500" y="1032.0" text-anchor="middle" dominant-baseline="central">Whisper palabra por palabra (DTW)</text><text class="dg-t dg-s" x="500" y="1048.0" text-anchor="middle" dominant-baseline="central">+ Needleman–Wunsch</text>
+<path class="dg-base" d="M500,1102 L670,1152 L500,1202 L330,1152 z"/><text class="dg-t dg-b" x="500" y="1152.0" text-anchor="middle" dominant-baseline="central">¿matched ≥ 35 %?</text>
+<rect class="dg-ok" x="720" y="1117" width="260" height="70" rx="9"/><text class="dg-t dg-b" x="850" y="1144.0" text-anchor="middle" dominant-baseline="central">Letra resincronizada</text><text class="dg-t dg-s" x="850" y="1160.0" text-anchor="middle" dominant-baseline="central">mismas palabras, tiempos nuevos</text>
+<rect class="dg-etq" x="667.7" y="245.5" width="24.6" height="21" rx="4"/><text class="dg-t dg-s" x="680" y="256.0" text-anchor="middle" dominant-baseline="central">no</text>
+<rect class="dg-etq" x="487.7" y="310.5" width="24.6" height="21" rx="4"/><text class="dg-t dg-s" x="500" y="321.0" text-anchor="middle" dominant-baseline="central">sí</text>
+<rect class="dg-etq" x="270.2" y="491.5" width="24.6" height="21" rx="4"/><text class="dg-t dg-s" x="282.5" y="502.0" text-anchor="middle" dominant-baseline="central">no</text>
+<rect class="dg-etq" x="487.7" y="576.5" width="24.6" height="21" rx="4"/><text class="dg-t dg-s" x="500" y="587.0" text-anchor="middle" dominant-baseline="central">sí</text>
+<rect class="dg-etq" x="682.7" y="761.5" width="24.6" height="21" rx="4"/><text class="dg-t dg-s" x="695" y="772.0" text-anchor="middle" dominant-baseline="central">sí</text>
+<rect class="dg-etq" x="487.7" y="836.5" width="24.6" height="21" rx="4"/><text class="dg-t dg-s" x="500" y="847.0" text-anchor="middle" dominant-baseline="central">no</text>
+<rect class="dg-etq" x="175.7" y="714.0" width="24.6" height="21" rx="4"/><text class="dg-t dg-s" x="188" y="724.5" text-anchor="middle" dominant-baseline="central">no</text>
+<rect class="dg-etq" x="487.7" y="966.5" width="24.6" height="21" rx="4"/><text class="dg-t dg-s" x="500" y="977.0" text-anchor="middle" dominant-baseline="central">sí</text>
+<rect class="dg-etq" x="682.7" y="1141.5" width="24.6" height="21" rx="4"/><text class="dg-t dg-s" x="695" y="1152.0" text-anchor="middle" dominant-baseline="central">sí</text>
+<rect class="dg-etq" x="79.7" y="834.0" width="24.6" height="21" rx="4"/><text class="dg-t dg-s" x="92" y="844.5" text-anchor="middle" dominant-baseline="central">no</text>
+
+</svg>

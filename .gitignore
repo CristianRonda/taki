@@ -10,3 +10,6 @@ dist/
 node_modules/
 target/
 test-results/
+apps/manual/.astro/
+apps/wiki/.astro/
+apps/wiki/dist-una/

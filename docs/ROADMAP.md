@@ -1,4 +1,6 @@
-# Hoja de ruta
+---
+title: "Hoja de ruta"
+---
 
 ## v0.1
 
@@ -46,7 +48,7 @@
 - [ ] Separación de voz dentro de Taki, sin Python (Rust + ONNX Runtime + MDX-Net).
 - [x] Modo Equipos.
 - [x] Modo Trivia musical, fase 1 (plantillas, sin IA).
-- [ ] Modo Trivia, fase 2: preguntas y datos curiosos con IA.
+- [x] Modo Trivia, fase 2: preguntas y datos curiosos con IA, con tope de gasto y registro de consultas.
 - [ ] Detectar las partes del dúo desde la letra (hoy se reparten por líneas: A, B, juntos).
 - [ ] Animaciones propias para géneros sin tema (se guardan para revisar en `/api/library/genres`).
 - [ ] Panel de administración.

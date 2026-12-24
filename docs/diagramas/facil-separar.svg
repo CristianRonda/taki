@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="dg" viewBox="0 0 960 360" width="960" height="360" role="img" aria-labelledby="facil-separar-titulo">
+<title id="facil-separar-titulo">Cómo se quita la voz de una canción</title>
+<style>
+.dg-t{font-family:system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;font-size:13px;fill:var(--dg-texto,#17222d)}
+.dg-s{font-size:11.5px;fill:var(--dg-suave,#5a6a7b)}
+.dg-b{font-weight:650}
+.dg-halo{stroke:var(--dg-fondo,#ffffff);stroke-width:5px;stroke-linejoin:round;paint-order:stroke}
+.dg-h{font-size:14px;font-weight:700}
+.dg-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px}
+.dg-l{fill:none;stroke:var(--dg-linea,#5d6e80);stroke-width:1.4}
+.dg-dash{stroke-dasharray:5 4}
+.dg-vida{stroke:var(--dg-vida,#c3ced9);stroke-width:1.2;stroke-dasharray:3 4}
+.dg-punta{fill:var(--dg-linea,#5d6e80)}
+.dg-etq{fill:var(--dg-fondo,#ffffff)}
+.dg-num{fill:var(--dg-linea,#5d6e80)}
+.dg-numt{fill:var(--dg-fondo,#ffffff);font-size:10px;font-weight:700}
+.dg-grupo{fill:var(--dg-grupo,#f3f6f9);stroke:var(--dg-grupo-b,#c9d4df);stroke-width:1;stroke-dasharray:4 4}
+.dg-tab{fill:var(--dg-grupo-b,#c9d4df)}
+.dg-base{fill:var(--dg-caja,#ffffff);stroke:var(--dg-borde,#6e7f92);stroke-width:1.3}.dg-base-b{fill:var(--dg-borde,#6e7f92)}.dg-base-s{stroke:var(--dg-borde,#6e7f92)}
+.dg-pub{fill:var(--dg-pub,#e2f4ef);stroke:var(--dg-pub-b,#23775f);stroke-width:1.3}.dg-pub-b{fill:var(--dg-pub-b,#23775f)}.dg-pub-s{stroke:var(--dg-pub-b,#23775f)}
+.dg-staff{fill:var(--dg-staff,#e6f0f9);stroke:var(--dg-staff-b,#3a78a8);stroke-width:1.3}.dg-staff-b{fill:var(--dg-staff-b,#3a78a8)}.dg-staff-s{stroke:var(--dg-staff-b,#3a78a8)}
+.dg-data{fill:var(--dg-data,#fcf0d9);stroke:var(--dg-data-b,#9a6b17);stroke-width:1.3}.dg-data-b{fill:var(--dg-data-b,#9a6b17)}.dg-data-s{stroke:var(--dg-data-b,#9a6b17)}
+.dg-infra{fill:var(--dg-infra,#eeeaf8);stroke:var(--dg-infra-b,#7558b0);stroke-width:1.3}.dg-infra-b{fill:var(--dg-infra-b,#7558b0)}.dg-infra-s{stroke:var(--dg-infra-b,#7558b0)}
+.dg-ok{fill:var(--dg-ok,#e5f4e3);stroke:var(--dg-ok-b,#3d8a37);stroke-width:1.3}.dg-ok-b{fill:var(--dg-ok-b,#3d8a37)}.dg-ok-s{stroke:var(--dg-ok-b,#3d8a37)}
+.dg-bad{fill:var(--dg-bad,#fbe6e4);stroke:var(--dg-bad-b,#b8483c);stroke-width:1.3}.dg-bad-b{fill:var(--dg-bad-b,#b8483c)}.dg-bad-s{stroke:var(--dg-bad-b,#b8483c)}
+.dg-note{fill:var(--dg-nota,#fff6d8);stroke:var(--dg-nota-b,#cba23c);stroke-width:1.3}.dg-note-b{fill:var(--dg-nota-b,#cba23c)}.dg-note-s{stroke:var(--dg-nota-b,#cba23c)}
+</style>
+<defs>
+<marker id="facil-separar-f" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="dg-punta" d="M0,0 L10,5 L0,10 z"/></marker>
+<marker id="facil-separar-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path class="dg-l" d="M1,1 L9,5 L1,9"/></marker>
+<marker id="facil-separar-x" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path class="dg-l" d="M1,1 L9,9 M9,1 L1,9"/></marker>
+</defs>
+<path class="dg-l " d="M250,175 L340,175" marker-end="url(#facil-separar-f)" />
+<path class="dg-l " d="M610,151 L647.0,151.0 Q655,151 655.0,143.0 L655.0,98.0 Q655,90 663.0,90.0 L700,90" marker-end="url(#facil-separar-f)" />
+<path class="dg-l " d="M610,199 L647.0,199.0 Q655,199 655.0,207.0 L655.0,257.0 Q655,265 663.0,265.0 L700,265" marker-end="url(#facil-separar-f)" />
+<path class="dg-data" d="M20,129 a115,9 0 0 1 230,0 v92 a115,9 0 0 1 -230,0 z"/><path class="dg-data" style="fill:none" d="M20,129 a115,9 0 0 0 230,0"/><text class="dg-t dg-b" x="135" y="163.5" text-anchor="middle" dominant-baseline="central">La canción</text><text class="dg-t dg-s" x="135" y="179.5" text-anchor="middle" dominant-baseline="central">voz, guitarras, batería…</text><text class="dg-t dg-s" x="135" y="195.5" text-anchor="middle" dominant-baseline="central">todo mezclado</text>
+<rect class="dg-infra" x="340" y="115" width="270" height="120" rx="9"/><text class="dg-t dg-b" x="475" y="151.0" text-anchor="middle" dominant-baseline="central">La IA separa</text><text class="dg-t dg-s" x="475" y="167.0" text-anchor="middle" dominant-baseline="central">Aprendió con miles de canciones</text><text class="dg-t dg-s" x="475" y="183.0" text-anchor="middle" dominant-baseline="central">a reconocer qué sonido</text><text class="dg-t dg-s" x="475" y="199.0" text-anchor="middle" dominant-baseline="central">es una voz y cuál no</text>
+<rect class="dg-ok" x="700" y="30" width="240" height="120" rx="9"/><text class="dg-t dg-b" x="820" y="74.0" text-anchor="middle" dominant-baseline="central">La música sola</text><text class="dg-t dg-s" x="820" y="90.0" text-anchor="middle" dominant-baseline="central">Es lo que suena en la TV</text><text class="dg-t dg-s" x="820" y="106.0" text-anchor="middle" dominant-baseline="central">mientras tú cantas</text>
+<rect class="dg-pub" x="700" y="200" width="240" height="130" rx="9"/><text class="dg-t dg-b" x="820" y="241.0" text-anchor="middle" dominant-baseline="central">La voz sola</text><text class="dg-t dg-s" x="820" y="257.0" text-anchor="middle" dominant-baseline="central">No suena (o bajito, de guía).</text><text class="dg-t dg-s" x="820" y="273.0" text-anchor="middle" dominant-baseline="central">Sirve para saber la melodía</text><text class="dg-t dg-s" x="820" y="289.0" text-anchor="middle" dominant-baseline="central">y para revisar la letra</text>
+
+</svg>

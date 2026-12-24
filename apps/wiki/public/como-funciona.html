@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cómo funciona Taki</title>
+<meta name="claude:search" content="Explicador interactivo de cómo funciona Taki, un karaoke para la casa: el viaje de una canción desde un link hasta la TV. Se puede limpiar un título de YouTube, separar la voz de la música, correr una letra hasta que calce, alinear palabras, simular el puntaje de voz y ver cómo el celular sigue la canción. Fondo oscuro con rosa y celeste, como un tablero de karaoke.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0a14;--bg2:#141225;--card:rgba(255,255,255,.06);--line:rgba(255,255,255,.14);--ink:#f4f2ff;--soft:#cfcbe6;--muted:#a8a3c7;--pink:#ff4fa3;--cyan:#3fd8ff;--violet:#b892ff;--gold:#ffb547;--lime:#c6ff4a;--ok:#5ae6b5;--bad:#ff7a59}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(28px,3.6vw,40px);margin-bottom:10px}
+h3{font-size:20px}
+p{margin:0 0 12px;max-width:68ch}
+a{color:var(--cyan)}
+code{font:14px ui-monospace,Menlo,monospace;background:rgba(255,255,255,.08);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.alt{background:var(--bg2)}
+.lead{color:var(--soft);font-size:17px}
+.small{font-size:14px;color:var(--muted)}
+.deep{margin-top:14px;padding:12px 14px;border-left:3px solid var(--violet);background:rgba(184,146,255,.08);border-radius:0 10px 10px 0;font-size:15px;color:var(--soft)}
+.deep b{color:var(--violet)}
+nav.scroll{display:flex;gap:8px;overflow-x:auto;padding:12px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+nav.scroll a{flex:none;color:var(--soft);text-decoration:none;padding:8px 14px;border-radius:999px;border:1px solid var(--line);font-size:14px}
+nav.scroll a:hover,nav.scroll a:focus-visible{border-color:var(--pink);color:var(--ink)}
+button,.chip{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.main{background:var(--pink);border-color:var(--pink);color:#0b0a14}
+button:hover{border-color:var(--pink)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:clamp(18px,3vw,40px);align-items:start}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:clamp(16px,2.4vw,26px)}
+label{display:block;font-size:14px;color:var(--soft);margin:12px 0 4px}
+input[type=text],textarea{width:100%;font:16px Inter,sans-serif;color:var(--ink);background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+textarea{min-height:96px;resize:vertical}
+input[type=range]{width:100%;accent-color:var(--pink);height:44px}
+.check{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer;color:var(--soft)}
+.check input{width:22px;height:22px;accent-color:var(--pink)}
+.big{font:700 clamp(36px,6vw,56px)/1 "Space Grotesk",sans-serif}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-top:14px}
+.kpi{background:rgba(0,0,0,.3);border-radius:14px;padding:12px 14px}
+.kpi span{display:block;font-size:13px;color:var(--muted)}
+.kpi b{font:700 26px "Space Grotesk",sans-serif}
+.verdict{margin-top:14px;padding:12px 16px;border-radius:14px;font-weight:600}
+.v-ok{background:rgba(90,230,181,.14);color:var(--ok)}
+.v-bad{background:rgba(255,122,89,.14);color:var(--bad)}
+.v-mid{background:rgba(255,181,71,.14);color:var(--gold)}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:Inter,sans-serif}
+
+/* Viaje */
+.hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:center;margin-top:26px}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+#stage{background:radial-gradient(120% 90% at 50% 0%,#24183f,#0b0a14 70%);border:1px solid var(--line);border-radius:24px;padding:10px}
+.stepno{font:600 14px Inter,sans-serif;color:var(--pink)}
+#stepTitle{font-size:clamp(26px,3vw,34px);margin:6px 0 12px}
+.dots{display:flex;gap:6px;margin:18px 0}
+.dots button{min-height:12px;height:12px;width:28px;padding:0;border-radius:6px;background:rgba(255,255,255,.18);border:0}
+.dots button[aria-current=true]{background:var(--pink)}
+
+/* Título */
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{min-height:40px;font-weight:400;font-size:14px;padding:0 14px}
+.out{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:16px}
+.out div{background:rgba(0,0,0,.3);border-radius:14px;padding:14px}
+.out span{font-size:13px;color:var(--muted);display:block}
+.out b{font:600 22px "Space Grotesk",sans-serif;overflow-wrap:anywhere}
+.cut{color:var(--bad);text-decoration:line-through;opacity:.85}
+.keep{color:var(--ink)}
+.title-view{font-size:18px;margin-top:14px;line-height:1.6;overflow-wrap:anywhere}
+
+/* Decisión */
+.path{list-style:none;padding:0;margin:16px 0 0;display:grid;gap:8px}
+.path li{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:14px;background:rgba(0,0,0,.28);opacity:.38;transition:opacity .25s}
+.path li.on{opacity:1;outline:1px solid var(--line)}
+.path li.end{background:rgba(90,230,181,.14)}
+.path li i{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-weight:700;background:var(--violet);color:#0b0a14;font-size:14px}
+
+/* Parejas */
+.align{max-height:420px;overflow:auto;border-radius:14px;background:rgba(0,0,0,.3);margin-top:14px}
+.align table{width:100%;border-collapse:collapse;font-size:15px}
+.align td{padding:7px 12px;border-bottom:1px solid rgba(255,255,255,.06)}
+.align td:nth-child(2){text-align:center;width:120px;font-size:13px}
+.t-eq{color:var(--ok)}.t-like{color:var(--gold)}.t-miss{color:var(--bad)}.t-extra{color:var(--muted)}
+
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+
+<header class="band">
+  <div class="wrap">
+    <h1>Cómo funciona Taki</h1>
+    <p class="lead" style="margin-top:14px">Pegas un link en el celular y uno o dos minutos después la canción suena en la TV sin la voz, con la letra justo a tiempo y tu nota medida en vivo. Aquí puedes ver, y tocar, cada paso.</p>
+    <div class="hero" id="viaje">
+      <div id="stage">
+        <svg id="journey" viewBox="0 0 640 360" role="img" aria-label="El camino de una canción: celular, compu, internet, IA y TV"></svg>
+      </div>
+      <div>
+        <div class="stepno" id="stepNo">Paso 1 de 7</div>
+        <h2 id="stepTitle">Pegas el link</h2>
+        <p id="stepText" class="lead"></p>
+        <div class="deep" id="stepDeep"></div>
+        <div class="dots" id="dots"></div>
+        <div class="row">
+          <button id="prev" aria-label="Paso anterior">◀ Anterior</button>
+          <button id="next" class="main">Siguiente ▶</button>
+          <button id="play">Reproducir</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<nav class="scroll" aria-label="Secciones">
+  <a href="#titulo">¿Qué canción es?</a>
+  <a href="#voz">Quitar la voz</a>
+  <a href="#decision">¿Qué letra se queda?</a>
+  <a href="#tiempo">¿Va a tiempo?</a>
+  <a href="#parejas">Encontrar las parejas</a>
+  <a href="#puntaje">Tu puntaje</a>
+  <a href="#reloj">El reloj</a>
+</nav>
+
+<section class="band" id="titulo">
+  <div class="wrap grid2">
+    <div>
+      <h2>Del título del video al artista y la canción</h2>
+      <p class="lead">Los títulos de YouTube vienen con ruido: «(Video Oficial)», «Letra», «ft. Fulano». Para buscar la letra y el disco, Taki primero lo limpia y después lo parte en artista y canción.</p>
+      <p>Se borra todo lo que va entre paréntesis o corchetes, lo que viene después de «//» y desde la primera palabra de ruido («official», «letra», «lyrics», «ft.»…). Lo que queda se parte en el primer guion.</p>
+      <div class="deep"><b>Por dentro:</b> <code>strip_noise</code> y <code>artist_and_track</code> en <code>taki-media/src/ytdlp.rs</code>. Si el video es de un sello, YouTube Music ya trae artista y canción, y eso gana.</div>
+    </div>
+    <div class="panel">
+      <label for="ytTitle">Escribe o elige un título de YouTube</label>
+      <input type="text" id="ytTitle" value="Juanes - La Camisa Negra (Video Oficial) ft. Nadie // Letra">
+      <div class="chips" id="titleChips"></div>
+      <div class="title-view" id="titleView" aria-live="polite"></div>
+      <div class="out">
+        <div><span>Artista</span><b id="outArtist"></b></div>
+        <div><span>Canción</span><b id="outTrack"></b></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="voz">
+  <div class="wrap grid2">
+    <div>
+      <h2>Quitar la voz</h2>
+      <p class="lead">Una canción es todo mezclado en un solo sonido. Una IA (el modelo Mel-Band RoFormer) aprendió con miles de canciones a reconocer qué parte es voz, y la saca aparte.</p>
+      <p>Quedan dos pistas: <b style="color:var(--cyan)">la música sola</b>, que suena en la TV mientras cantas, y <b style="color:var(--pink)">la voz sola</b>, que no suena (o bajito, como guía) pero le sirve a Taki para saber la melodía y revisar la letra.</p>
+      <p>Si la IA no está instalada hay un truco rápido: la voz casi siempre está al centro, igual en los dos parlantes, y restar un canal del otro la apaga. Pero se cuela un poco y suena robótico.</p>
+      <div class="deep"><b>Por dentro:</b> <code>audio-separator</code> en la compu, de a una canción, ~1 minuto. El truco rápido es un filtro de ffmpeg (<code>instrumental.rs</code>).</div>
+    </div>
+    <div class="panel">
+      <svg id="waves" viewBox="0 0 600 300" role="img" aria-label="La canción mezclada se separa en voz y música"></svg>
+      <label for="sep">Separar: <b id="sepPct">0 %</b></label>
+      <input type="range" id="sep" min="0" max="100" value="0">
+      <label class="check"><input type="checkbox" id="quick"> Usar el truco rápido en vez de la IA</label>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="decision">
+  <div class="wrap grid2">
+    <div>
+      <h2>¿Qué letra se queda?</h2>
+      <p class="lead">La letra sale de una biblioteca abierta (LRCLIB). Pero puede ser de otra grabación: la del disco, cuando tu video es en vivo. Taki la comprueba con la voz y, si no calza, la arregla.</p>
+      <p>Mueve los controles y mira qué camino sigue.</p>
+      <div class="panel">
+        <label class="check"><input type="checkbox" id="dHas" checked> LRCLIB tiene la letra con tiempos</label>
+        <label for="dVideo">Duración del video: <b id="dVideoV"></b></label>
+        <input type="range" id="dVideo" min="120" max="360" value="204">
+        <label for="dLrc">Duración de la grabación de la letra: <b id="dLrcV"></b></label>
+        <input type="range" id="dLrc" min="120" max="360" value="141">
+        <label for="dFit">¿Cuántas líneas empiezan cuando arranca la voz? <b id="dFitV"></b></label>
+        <input type="range" id="dFit" min="0" max="100" value="40">
+        <label for="dAudio">Y si la IA escribe la letra escuchando el audio, calzarían: <b id="dAudioV"></b></label>
+        <input type="range" id="dAudio" min="0" max="100" value="45">
+      </div>
+    </div>
+    <div>
+      <ol class="path" id="path"></ol>
+      <div class="deep"><b>Por dentro:</b> <code>Pipeline::fix_lyrics</code>. «Otra versión» es más de 8 s o 6 % de diferencia de duración. Sospechosa si además calzan menos de la mitad de las líneas (<code>FIT_LOW = 0,5</code>). La del audio solo reemplaza si calza 10 puntos más (<code>FIT_MARGIN</code>).</div>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="tiempo">
+  <div class="wrap">
+    <h2>¿La letra va a tiempo?</h2>
+    <p class="lead">Arriba está cuándo se oye la voz; abajo, cuándo sale cada línea. Una línea calza si empieza a menos de 0,6 s de que arranque la voz. Esta letra viene corrida: muévela tú o deja que Taki calcule cuánto.</p>
+    <div class="panel" style="margin-top:18px">
+      <svg id="timeline" viewBox="0 0 1000 230" role="img" aria-label="Línea de tiempo con la voz arriba y las líneas de la letra abajo"></svg>
+      <div class="grid2" style="margin-top:6px">
+        <div>
+          <label for="shift">Correr la letra: <b id="shiftV">0,00 s</b></label>
+          <input type="range" id="shift" min="-3000" max="3000" step="50" value="0">
+          <div class="row">
+            <button id="auto" class="main">Que Taki lo calcule</button>
+            <button id="reset">Volver a 0</button>
+          </div>
+          <label class="check"><input type="checkbox" id="other"> Es una letra de otra versión (otras pausas)</label>
+          <button id="resyncBtn" hidden>Resincronizar con el audio</button>
+        </div>
+        <div>
+          <div class="kpis">
+            <div class="kpi"><span>Líneas que calzan</span><b id="fitN"></b></div>
+            <div class="kpi"><span>Qué tan bien calza</span><b id="fitPct"></b></div>
+          </div>
+          <div class="verdict" id="fitVerdict"></div>
+        </div>
+      </div>
+    </div>
+    <div class="deep"><b>Por dentro:</b> <code>taki-core/src/sync.rs</code>. Para cada línea, la distancia al arranque de voz más cercano (hasta 2 s), y se toma la <b>mediana</b>: así unas pocas líneas mal marcadas no tuercen el resultado. En la app real solo se usa para <b>adelantar</b> la letra: medido en 78 canciones, cuando decía «atrásala» se equivocaba casi siempre, porque la voz se detecta un poquito después de que empieza la palabra.</div>
+  </div>
+</section>
+
+<section class="band" id="parejas">
+  <div class="wrap grid2">
+    <div>
+      <h2>Encontrar las parejas</h2>
+      <p class="lead">Cuando la letra es de otra versión, Taki pone a la IA a escuchar la voz y escribir lo que oye, palabra por palabra y con la hora exacta. Lo que escribe tiene errores; la letra no, pero tiene otra hora.</p>
+      <p>La solución es emparejarlas como un juego de memoria, en orden: cada palabra de la letra busca su pareja en lo que se oyó, aunque esté mal escrita. Así cada línea toma la hora de su pareja. Cambia los textos y mira cómo se emparejan.</p>
+      <div class="deep"><b>Por dentro:</b> el algoritmo de Needleman–Wunsch (el mismo que compara ADN): +2 si dos palabras calzan, −1 por saltarse una. Dos palabras «se parecen» si cambiando como mucho un tercio de sus letras son iguales (distancia de Levenshtein). Si se encuentra menos del 35 % de la letra, es otra canción y no se toca.</div>
+    </div>
+    <div class="panel">
+      <label for="lyrA">La letra (bien escrita)</label>
+      <textarea id="lyrA">Junté lo más hermoso que tenía
+para darte lo mejor de mi vida
+y tú te fuiste sin decir adiós</textarea>
+      <label for="lyrB">Lo que oyó la IA (con errores)</label>
+      <textarea id="lyrB">uoh junte lo mas ermoso que tenia para darte lo mejor de mi bida y tu te fuistes sin desir adios gracias por ver</textarea>
+      <div class="kpis">
+        <div class="kpi"><span>Palabras encontradas</span><b id="nwPct"></b></div>
+        <div class="kpi"><span>Iguales · parecidas</span><b id="nwKinds"></b></div>
+      </div>
+      <div class="verdict" id="nwVerdict"></div>
+      <div class="align"><table id="nwTable"></table></div>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="puntaje">
+  <div class="wrap">
+    <h2>Cómo se mide tu voz</h2>
+    <p class="lead">El celular escucha y, 10 veces por segundo, calcula qué nota cantas (solo el número: tu voz no se graba). La compu la compara con la nota de la canción. Ajusta cómo canta esta persona y dale a «Cantar».</p>
+    <div class="grid2" style="margin-top:18px">
+      <div class="panel">
+        <svg id="pitch" viewBox="0 0 700 300" role="img" aria-label="La melodía de la canción y la nota que canta la persona"></svg>
+        <div class="row" style="margin-top:10px">
+          <button id="sing" class="main">Cantar</button>
+          <span class="big" id="liveHint" aria-live="polite" style="font-size:28px"></span>
+        </div>
+      </div>
+      <div>
+        <div class="panel">
+          <label for="spread">Qué tan desafinada canta: <b id="spreadV"></b></label>
+          <input type="range" id="spread" min="0" max="250" value="60">
+          <label for="quiet">Cuánto se queda callada: <b id="quietV"></b></label>
+          <input type="range" id="quiet" min="0" max="80" value="10">
+          <label class="check"><input type="checkbox" id="octave"> Canta una octava más abajo</label>
+        </div>
+        <div class="kpis">
+          <div class="kpi"><span>Afinado</span><b id="sTune"></b></div>
+          <div class="kpi"><span>Ritmo</span><b id="sRhythm"></b></div>
+          <div class="kpi"><span>Mejor combo</span><b id="sCombo"></b></div>
+          <div class="kpi"><span id="sScoreL">Puntaje final</span><b id="sScore" style="color:var(--pink)"></b></div>
+        </div>
+      </div>
+    </div>
+    <div class="deep"><b>Por dentro:</b> <code>taki-core/src/score.rs</code>. A menos de 35 cents (un tercio de semitono) es «¡Perfecto!», a menos de 100 cuenta como afinado. La octava no importa: un hombre puede cantar una canción de mujer una octava abajo. Puntaje = 70 % afinación + 30 % ritmo (cantar cuando hay letra) + hasta 5 % por combos, sobre 10 000.</div>
+  </div>
+</section>
+
+<section class="band" id="reloj">
+  <div class="wrap grid2">
+    <div>
+      <h2>Cómo sabe el celular por dónde va la canción</h2>
+      <p class="lead">La canción suena en la TV, no en el celular. Para resaltar la línea y comparar tu nota, el celular necesita saber en qué segundo va.</p>
+      <p>Cada segundo y medio la TV avisa «voy en el 1:05». La compu lo anota con su reloj y se lo pasa a todos. El celular suma lo que pasó desde ese aviso, como cuando alguien te dice la hora y tú sigues contando.</p>
+      <p>El wifi tarda un poquito, así que el celular va unos milisegundos atrás. Pero ese error no crece: con cada aviso nuevo se corrige. Sube la demora y compruébalo.</p>
+      <div class="deep"><b>Por dentro:</b> la TV manda <code>position</code>; cada mensaje de la sala trae la hora del servidor (<code>serverNow</code>) y el celular calcula <code>posición + (ahora + diferencia de relojes − hora del aviso)</code>.</div>
+    </div>
+    <div class="panel">
+      <svg id="clock" viewBox="0 0 600 250" role="img" aria-label="La TV avisa a la compu y la compu al celular"></svg>
+      <label for="lat">Demora del wifi (ida y vuelta): <b id="latV"></b></label>
+      <input type="range" id="lat" min="0" max="400" step="10" value="40">
+      <div class="kpis">
+        <div class="kpi"><span>En la TV</span><b id="cTv"></b></div>
+        <div class="kpi"><span>El celular cree</span><b id="cCel"></b></div>
+        <div class="kpi"><span>Diferencia</span><b id="cDiff"></b></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer class="band alt">
+  <div class="wrap">
+    <p class="small">Los ejemplos de esta página son inventados, pero las reglas y los números son los del código de Taki. El detalle técnico está en la wiki del repo: <code>docs/internals</code>.</p>
+  </div>
+</footer>
+
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const fmt = (n, d = 0) => n.toLocaleString("es-EC", { minimumFractionDigits: d, maximumFractionDigits: d });
+let seed = 7;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+const fold = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+/* ---------- El viaje ---------- */
+const places = {
+  cel: [70, 250, "Celular", "#3fd8ff"],
+  pc: [320, 250, "Compu", "#ff4fa3"],
+  net: [320, 80, "Internet", "#b892ff"],
+  ia: [560, 80, "IA", "#c6ff4a"],
+  tv: [560, 250, "TV", "#3fd8ff"],
+};
+const steps = [
+  { at: "cel", from: "cel", t: "Pegas el link", x: "En el celular pegas un link de YouTube (o buscas por nombre). Taki reconoce el video al instante, sin usar internet: solo le interesa su código de 11 letras.", d: "<code>youtube::video_id</code> entiende youtu.be, watch?v=, shorts, music.youtube.com y el código suelto. Si la canción ya está en la biblioteca, entra a la cola lista, sin bajar nada." },
+  { at: "pc", from: "cel", t: "¿Qué canción es?", x: "La compu pregunta a YouTube el título en menos de un segundo y la canción ya aparece en la cola como «preparando». Del título saca el artista y la canción.", d: "Primero oEmbed de YouTube (rápido); los datos completos (duración, etiquetas) llegan con yt-dlp junto con la descarga. Abajo puedes probar cómo se limpia un título." },
+  { at: "net", from: "pc", t: "Baja el audio", x: "Baja solo el sonido del video, no la imagen. Así pesa poco y tarda unos segundos.", d: "<code>yt-dlp -f bestaudio[ext=m4a]</code>. Si YouTube responde 403, reintenta una vez." },
+  { at: "net", from: "net", t: "Busca la letra y el disco", x: "Al mismo tiempo busca la letra con tiempos en una biblioteca abierta de letras, y el disco, el año, la portada y el género en catálogos de música.", d: "Letra: LRCLIB; si no hay, la IA la escucha (Groq o whisper.cpp). Disco: iTunes primero y MusicBrainz para completar. El año es el más antiguo: el de YouTube puede ser el de una resubida." },
+  { at: "ia", from: "net", t: "Quita la voz", x: "Una IA separa la voz de la música. La canción espera este minuto para sonar siempre limpia.", d: "<code>audio-separator</code> con Mel-Band RoFormer, de a una canción. Deja la música sola y la voz sola, y con la voz saca la melodía (una nota cada 100 ms)." },
+  { at: "pc", from: "ia", t: "Revisa la letra", x: "Con la voz sola, Taki mira si cada línea de la letra empieza cuando arranca la voz. Si no calza, la arregla escuchando el audio.", d: "<code>fix_lyrics</code>: si la letra es de otra versión o calzan menos de la mitad de las líneas, la saca del audio o la resincroniza. Más abajo puedes probarlo." },
+  { at: "tv", from: "pc", t: "¡Lista para cantar!", x: "Cuando le toca, la TV suena la música sin voz y muestra la letra a tiempo. Tu celular escucha tu voz y la compara con la melodía.", d: "Todo esto tarda uno o dos minutos. Mientras tanto la noche sigue: quien está cantando no espera." },
+];
+const J = $("journey");
+let cur = 0, timer = null;
+function drawJourney() {
+  const s = steps[cur];
+  const [ax, ay] = places[s.from], [bx, by] = places[s.at];
+  const links = [["cel", "pc"], ["pc", "net"], ["net", "ia"], ["ia", "pc"], ["pc", "tv"]];
+  J.innerHTML = `
+    <defs><radialGradient id="glow"><stop offset="0" stop-color="#ff4fa3" stop-opacity=".9"/><stop offset="1" stop-color="#ff4fa3" stop-opacity="0"/></radialGradient></defs>
+    ${links.map(([a, b]) => `<line x1="${places[a][0]}" y1="${places[a][1]}" x2="${places[b][0]}" y2="${places[b][1]}" stroke="rgba(255,255,255,.16)" stroke-width="3" stroke-dasharray="6 8"/>`).join("")}
+    <line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" stroke="#ff4fa3" stroke-width="4" stroke-linecap="round"/>
+    ${Object.entries(places).map(([k, [x, y, name, c]]) => icon(k, x, y, name, c, k === s.at)).join("")}
+    <circle r="34" fill="url(#glow)"><animateMotion dur="${reduce ? "0.01s" : "1.1s"}" fill="freeze" path="M${ax},${ay} L${bx},${by}"/></circle>
+    <g><animateMotion dur="${reduce ? "0.01s" : "1.1s"}" fill="freeze" path="M${ax},${ay - 52} L${bx},${by - 52}"/>${note()}</g>`;
+  $("stepNo").textContent = `Paso ${cur + 1} de ${steps.length}`;
+  $("stepTitle").textContent = s.t;
+  $("stepText").textContent = s.x;
+  $("stepDeep").innerHTML = "<b>Por dentro:</b> " + s.d;
+  $("dots").innerHTML = steps.map((_, i) => `<button data-i="${i}" aria-label="Paso ${i + 1}" aria-current="${i === cur}"></button>`).join("");
+  $("prev").disabled = cur === 0;
+}
+function note() {
+  return `<g transform="translate(-14,-14)"><ellipse cx="8" cy="22" rx="8" ry="6" fill="#ffb547"/><rect x="14" y="0" width="3.5" height="22" fill="#ffb547"/><path d="M17.5 0 q10 4 8 14 q-2-7-8-7z" fill="#ffb547"/></g>`;
+}
+function icon(k, x, y, name, c, on) {
+  const ring = on ? `<circle cx="${x}" cy="${y}" r="52" fill="none" stroke="${c}" stroke-width="2" opacity=".5"/>` : "";
+  const box = `fill="rgba(255,255,255,${on ? 0.12 : 0.06})" stroke="${c}" stroke-width="${on ? 3 : 2}"`;
+  let shape;
+  if (k === "cel") shape = `<rect x="${x - 20}" y="${y - 34}" width="40" height="68" rx="9" ${box}/><rect x="${x - 13}" y="${y - 25}" width="26" height="44" rx="3" fill="${c}" opacity=".35"/><circle cx="${x}" cy="${y + 26}" r="2.5" fill="${c}"/>`;
+  else if (k === "pc") shape = `<rect x="${x - 40}" y="${y - 30}" width="80" height="50" rx="6" ${box}/><rect x="${x - 32}" y="${y - 23}" width="64" height="36" rx="2" fill="${c}" opacity=".3"/><path d="M${x - 52},${y + 28} h104 l-8,8 h-88z" fill="${c}" opacity=".8"/>`;
+  else if (k === "net") shape = `<circle cx="${x}" cy="${y}" r="34" ${box}/><ellipse cx="${x}" cy="${y}" rx="14" ry="34" fill="none" stroke="${c}" stroke-width="2"/><line x1="${x - 34}" y1="${y}" x2="${x + 34}" y2="${y}" stroke="${c}" stroke-width="2"/><path d="M${x - 29},${y - 17} q29 9 58 0 M${x - 29},${y + 17} q29 -9 58 0" fill="none" stroke="${c}" stroke-width="2"/>`;
+  else if (k === "ia") shape = `<rect x="${x - 32}" y="${y - 32}" width="64" height="64" rx="14" ${box}/>${[0, 1, 2].map((i) => `<path d="M${x - 22},${y - 14 + i * 14} q11 -10 22 0 t22 0" fill="none" stroke="${i === 1 ? "#ff4fa3" : c}" stroke-width="3" stroke-linecap="round"/>`).join("")}`;
+  else shape = `<rect x="${x - 52}" y="${y - 36}" width="104" height="64" rx="8" ${box}/><rect x="${x - 44}" y="${y - 28}" width="88" height="48" rx="3" fill="#ff4fa3" opacity=".22"/><text x="${x}" y="${y - 4}" fill="#f4f2ff" font-size="12" text-anchor="middle">♪ letra a tiempo</text><path d="M${x - 16},${y + 40} h32" stroke="${c}" stroke-width="4" stroke-linecap="round"/>`;
+  return `${ring}${shape}<text x="${x}" y="${y + (k === "net" || k === "ia" ? 58 : 66)}" fill="${on ? "#f4f2ff" : "#a8a3c7"}" font-size="15" font-weight="600" text-anchor="middle">${name}</text>`;
+}
+function go(i) { cur = Math.max(0, Math.min(steps.length - 1, i)); drawJourney(); }
+$("prev").onclick = () => { stop(); go(cur - 1); };
+$("next").onclick = () => { stop(); go(cur + 1 >= steps.length ? 0 : cur + 1); };
+$("dots").onclick = (e) => { const i = e.target.dataset.i; if (i != null) { stop(); go(+i); } };
+function stop() { clearInterval(timer); timer = null; $("play").textContent = "Reproducir"; }
+$("play").onclick = () => {
+  if (timer) return stop();
+  $("play").textContent = "Pausa";
+  go(0);
+  timer = setInterval(() => (cur + 1 >= steps.length ? stop() : go(cur + 1)), 3200);
+};
+
+/* ---------- El título ---------- */
+const NOISE = [" ft.", " feat.", " ft ", " feat ", " official", " video oficial", " vídeo oficial", " audio oficial", " letra", " lyrics", " lyric video", " sub.", " sub ", " subtitulad", " traducid", " traducción"];
+function clean(title) {
+  // Devuelve [partes {t, cut}] para pintar qué se quitó, y el texto limpio.
+  const parts = [];
+  let depth = 0, buf = "", mode = false;
+  const push = (cut) => { if (buf) parts.push({ t: buf, cut }); buf = ""; };
+  for (const c of title) {
+    const opening = c === "(" || c === "[", closing = c === ")" || c === "]";
+    const inside = depth > 0 || opening;
+    if (inside !== mode) { push(mode); mode = inside; }
+    buf += c;
+    if (opening) depth++;
+    if (closing) depth = Math.max(0, depth - 1);
+    if (closing && depth === 0) { push(true); mode = false; }
+  }
+  push(mode);
+  let kept = parts.filter((p) => !p.cut).map((p) => p.t).join("");
+  // Lo que viene después de «//».
+  let cutAt = kept.length;
+  const dbl = kept.indexOf("//");
+  if (dbl > 0 && kept.slice(0, dbl).trim()) cutAt = dbl;
+  const low = kept.toLowerCase();
+  for (const n of NOISE) { const i = low.indexOf(n); if (i >= 0 && i < cutAt) cutAt = i; }
+  // Marca como cortado desde cutAt en el texto conservado.
+  let pos = 0;
+  const marked = [];
+  for (const p of parts) {
+    if (p.cut) { marked.push(p); continue; }
+    const a = pos, b = pos + p.t.length;
+    if (cutAt >= b) marked.push(p);
+    else if (cutAt <= a) marked.push({ t: p.t, cut: true });
+    else { marked.push({ t: p.t.slice(0, cutAt - a), cut: false }, { t: p.t.slice(cutAt - a), cut: true }); }
+    pos = b;
+  }
+  let out = kept.slice(0, cutAt).replace(/ \/ /g, " ").split(/\s+/).filter(Boolean).join(" ");
+  out = out.replace(/[^\p{L}\p{N})\]!?'"]+$/u, "").trim();
+  return { marked, out };
+}
+function split(clean) {
+  for (const sep of [" - ", " – ", " — ", " | "]) {
+    const i = clean.indexOf(sep);
+    if (i >= 0) return [clean.slice(0, i).trim(), clean.slice(i + sep.length).trim()];
+  }
+  const i = clean.indexOf("-");
+  if (i > 0 && clean.slice(0, i).trim() && clean.slice(i + 1).trim()) return [clean.slice(0, i).trim(), clean.slice(i + 1).trim()];
+  return ["(el nombre del canal)", clean];
+}
+const samples = ["Juanes - La Camisa Negra (Video Oficial) ft. Nadie // Letra", "Bronco – Nunca Voy a Olvidarte [En Vivo] Letra", "Bad Bunny - Tití Me Preguntó (Official Video)", "PASILLO | Julio Jaramillo - Nuestro Juramento (Audio Oficial)", "Shakira-Hips Don't Lie Lyrics"];
+$("titleChips").innerHTML = samples.map((s, i) => `<button class="chip" data-i="${i}">${esc(s.length > 34 ? s.slice(0, 32) + "…" : s)}</button>`).join("");
+$("titleChips").onclick = (e) => { const i = e.target.dataset.i; if (i != null) { $("ytTitle").value = samples[i]; drawTitle(); } };
+function drawTitle() {
+  const { marked, out } = clean($("ytTitle").value);
+  $("titleView").innerHTML = marked.map((p) => `<span class="${p.cut ? "cut" : "keep"}">${esc(p.t)}</span>`).join("") || "&nbsp;";
+  const [a, t] = split(out);
+  $("outArtist").textContent = a || "—";
+  $("outTrack").textContent = t || "—";
+}
+$("ytTitle").addEventListener("input", drawTitle);
+
+/* ---------- Quitar la voz ---------- */
+const W = $("waves");
+const N = 160;
+seed = 11;
+const music = Array.from({ length: N }, (_, i) => 0.55 * Math.sin(i / 3.1) * (0.6 + 0.4 * Math.sin(i / 17)) + 0.25 * Math.sin(i / 1.3) + 0.1 * gauss());
+const voice = Array.from({ length: N }, (_, i) => { const on = Math.sin(i / 9) > -0.2 ? 1 : 0.05; return on * (0.6 * Math.sin(i / 2.2) + 0.2 * gauss()); });
+function wave(arr, y, amp, color, op = 1) {
+  const step = 600 / (arr.length - 1);
+  const top = arr.map((v, i) => `${(i * step).toFixed(1)},${(y - Math.abs(v) * amp).toFixed(1)}`);
+  const bot = arr.map((v, i) => `${(i * step).toFixed(1)},${(y + Math.abs(v) * amp).toFixed(1)}`).reverse();
+  return `<polygon points="${top.concat(bot).join(" ")}" fill="${color}" opacity="${op}"/>`;
+}
+function drawWaves() {
+  const k = $("sep").value / 100, quick = $("quick").checked;
+  $("sepPct").textContent = fmt(k * 100) + " %";
+  const yv = 150 - 85 * k, ym = 150 + 85 * k;
+  const resid = quick ? 0.4 : 0.03;
+  const lostBass = quick ? 0.75 : 1;
+  const m = music.map((v) => v * (1 - k + k * lostBass));
+  const mixVoiceInMusic = voice.map((v) => v * resid * k);
+  W.innerHTML = `
+    ${wave(m, ym, 55, "#3fd8ff", 0.85)}
+    ${k > 0.5 ? wave(mixVoiceInMusic, ym, 55, "#ff4fa3", 0.9) : ""}
+    ${wave(voice, yv, 55, "#ff4fa3", 0.8)}
+    <text x="8" y="${yv - 62}" fill="#ff4fa3" font-size="15" font-weight="600" opacity="${k}">La voz sola</text>
+    <text x="8" y="${ym + 76}" fill="#3fd8ff" font-size="15" font-weight="600" opacity="${k}">La música sola${quick && k > 0.5 ? " (se cuela un poco de voz y se pierden graves)" : ""}</text>
+    <text x="8" y="22" fill="#f4f2ff" font-size="15" font-weight="600" opacity="${1 - k}">La canción: todo mezclado</text>`;
+}
+$("sep").addEventListener("input", drawWaves);
+$("quick").addEventListener("change", drawWaves);
+
+/* ---------- ¿Qué letra se queda? ---------- */
+function drawDecision() {
+  const has = $("dHas").checked, v = +$("dVideo").value, l = +$("dLrc").value, fit = $("dFit").value / 100, au = $("dAudio").value / 100;
+  const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  $("dVideoV").textContent = mmss(v);
+  $("dLrcV").textContent = mmss(l);
+  $("dFitV").textContent = fmt(fit * 100) + " %";
+  $("dAudioV").textContent = fmt(au * 100) + " %";
+  const other = Math.abs(l - v) > Math.max(8, v * 0.06);
+  const items = [];
+  const add = (txt, on, end) => items.push({ txt, on, end });
+  add("Se busca la letra en LRCLIB", true);
+  if (!has) {
+    add("No tiene: la IA escucha la canción y escribe la letra con sus tiempos", true);
+    add("Se separa la voz y se revisa igual", true);
+  } else add(`La encontró. Diferencia de duración: ${Math.abs(l - v)} s ${other ? "→ es de <b>otra versión</b>" : "→ la misma grabación"}`, true);
+  const synced = has;
+  const sus = !synced || other || fit < 0.5;
+  add(sus ? `Es sospechosa${!synced ? " (sin tiempos confiables)" : other ? " (otra versión)" : ""}${synced ? ` y calzan ${fmt(fit * 100)} % de las líneas` : ""}` : `Calzan ${fmt(fit * 100)} % de las líneas: está bien`, true);
+  if (!sus) { add("✅ Se queda la de LRCLIB (con el corrimiento automático si hace falta)", true, true); return render(items); }
+  add("La IA escucha la voz sola y arma la letra, corregida con la de LRCLIB", true);
+  const better = !synced || au >= fit + 0.1 || (other && au >= fit);
+  if (better) { add(`La del audio calza ${fmt(au * 100)} % ${synced ? `(contra ${fmt(fit * 100)} %)` : ""}: ✅ se queda la letra sacada del audio`, true, true); return render(items); }
+  add(`La del audio no calza claramente mejor (${fmt(au * 100)} % contra ${fmt(fit * 100)} %)`, true);
+  if (other) add("✅ Se resincroniza: las palabras de LRCLIB con la hora del audio (si se encuentra al menos el 35 % de las palabras)", true, true);
+  else add("Se queda la que había y se marca para revisar a mano", true, true);
+  render(items);
+  function render(list) { $("path").innerHTML = list.map((x, i) => `<li class="on${x.end ? " end" : ""}"><i>${i + 1}</i><span>${x.txt}</span></li>`).join(""); }
+}
+["dHas", "dVideo", "dLrc", "dFit", "dAudio"].forEach((id) => $(id).addEventListener("input", drawDecision));
+
+/* ---------- ¿Va a tiempo? ---------- */
+const T = $("timeline");
+const SPAN = 42000;
+seed = 3;
+const onsets = Array.from({ length: 10 }, (_, i) => 2200 + i * 3800 + Math.round(gauss() * 300));
+const voiceLen = onsets.map(() => 1900 + Math.round(rnd() * 900));
+const goodLines = onsets.map((o) => o + 1200 + Math.round(gauss() * 150));
+const otherLines = onsets.map((_, i) => 1500 + i * 2900 + Math.round(gauss() * 250));
+let resynced = false;
+const FIT_MS = 600, MAX_SHIFT = 2000;
+const lines = () => (resynced ? onsets.map((o) => o + 80) : $("other").checked ? otherLines : goodLines);
+function estimate(ls) {
+  const diffs = ls.map((t) => { const near = onsets.reduce((a, o) => (Math.abs(o - t) < Math.abs(a - t) ? o : a)); return near - t; }).filter((d) => Math.abs(d) <= MAX_SHIFT).sort((a, b) => a - b);
+  if (diffs.length < 8) return null;
+  const r = Math.round(diffs[Math.floor(diffs.length / 2)] / 50) * 50;
+  return Math.abs(r) >= 150 ? r : 0;
+}
+function drawTime() {
+  const off = +$("shift").value;
+  $("shiftV").textContent = (off >= 0 ? "+" : "−") + fmt(Math.abs(off) / 1000, 2) + " s";
+  const ls = lines().map((t) => t + (resynced ? 0 : off));
+  const X = (ms) => 20 + (ms / SPAN) * 960;
+  const hits = ls.map((t) => onsets.some((o) => Math.abs(o - t) <= FIT_MS));
+  const n = hits.filter(Boolean).length;
+  T.innerHTML = `
+    <text x="20" y="22" fill="#ff4fa3" font-size="17" font-weight="600">Se oye la voz</text>
+    ${onsets.map((o, i) => `<rect x="${X(o)}" y="34" width="${X(o + voiceLen[i]) - X(o)}" height="34" rx="8" fill="#ff4fa3" opacity=".75"/><rect x="${X(o - FIT_MS)}" y="76" width="${X(o + FIT_MS) - X(o - FIT_MS)}" height="70" fill="#ff4fa3" opacity=".07"/>`).join("")}
+    ${ls.map((t, i) => `<line x1="${X(t)}" y1="76" x2="${X(t)}" y2="150" stroke="${hits[i] ? "#5ae6b5" : "#ff7a59"}" stroke-width="2" stroke-dasharray="${hits[i] ? "0" : "4 4"}"/><rect x="${X(t) - 30}" y="150" width="60" height="30" rx="8" fill="${hits[i] ? "#5ae6b5" : "#ff7a59"}"/><text x="${X(t)}" y="170" text-anchor="middle" font-size="13" font-weight="600" fill="#0b0a14">línea ${i + 1}</text>`).join("")}
+    <text x="20" y="212" fill="#a8a3c7" font-size="16">Sale la línea · la franja rosada suave es la zona en la que cuenta como «a tiempo» (±0,6 s)</text>`;
+  $("fitN").textContent = `${n} de ${ls.length}`;
+  $("fitPct").textContent = fmt((n / ls.length) * 100) + " %";
+  const v = $("fitVerdict");
+  if (resynced) { v.className = "verdict v-ok"; v.textContent = "Resincronizada: cada línea tomó la hora en que se oye su primera palabra."; }
+  else if (n / ls.length >= 0.6) { v.className = "verdict v-ok"; v.textContent = "La letra calza: así se canta cómodo."; }
+  else if ($("other").checked) { v.className = "verdict v-bad"; v.textContent = "Ningún corrimiento la arregla: las pausas son de otra grabación. Hay que resincronizarla con el audio."; }
+  else if (n / ls.length < 0.5) { v.className = "verdict v-bad"; v.textContent = "Menos de la mitad calzan: Taki la consideraría sospechosa."; }
+  else { v.className = "verdict v-mid"; v.textContent = "Casi: un poco más y calza."; }
+  $("resyncBtn").hidden = !$("other").checked || resynced;
+}
+$("shift").addEventListener("input", () => { resynced = false; drawTime(); });
+$("auto").onclick = () => { resynced = false; const base = lines(); const e = estimate(base.map((t) => t + 0)); animateTo(e ?? 0); };
+$("reset").onclick = () => { resynced = false; animateTo(0); };
+$("other").addEventListener("change", () => { resynced = false; $("shift").value = 0; drawTime(); });
+$("resyncBtn").onclick = () => { resynced = true; $("shift").value = 0; drawTime(); };
+function animateTo(target) {
+  const s = $("shift"), from = +s.value, t0 = performance.now(), dur = reduce ? 1 : 600;
+  const tick = (now) => { const k = Math.min(1, (now - t0) / dur); s.value = Math.round((from + (target - from) * (1 - (1 - k) ** 3)) / 50) * 50; drawTime(); if (k < 1) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+}
+
+/* ---------- Encontrar las parejas ---------- */
+const words = (s) => fold(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+function lev(a, b) {
+  const B = [...b];
+  let prev = Array.from({ length: B.length + 1 }, (_, j) => j);
+  [...a].forEach((ca, i) => {
+    const row = [i + 1];
+    B.forEach((cb, j) => row.push(Math.min(prev[j] + (ca === cb ? 0 : 1), prev[j + 1] + 1, row[j] + 1)));
+    prev = row;
+  });
+  return prev[B.length];
+}
+function similar(a, b) {
+  if (a === b) return "eq";
+  if ([...a].length < 3 || [...b].length < 3) return null;
+  return lev(a, b) / Math.max([...a].length, [...b].length) <= 0.34 ? "like" : null;
+}
+function align(L, H) {
+  const n = L.length, m = H.length;
+  const dp = Array.from({ length: n + 1 }, (_, i) => Array.from({ length: m + 1 }, (_, j) => (j === 0 ? -i : 0)));
+  for (let i = 0; i <= n; i++) dp[i][0] = -i;
+  for (let j = 0; j <= m; j++) dp[0][j] = 0;
+  for (let i = 1; i <= n; i++) for (let j = 1; j <= m; j++) {
+    const d = dp[i - 1][j - 1] + (similar(L[i - 1], H[j - 1]) ? 2 : -1);
+    dp[i][j] = Math.max(d, dp[i - 1][j] - 1, dp[i][j - 1] - 1);
+  }
+  let j = 0;
+  for (let k = 0; k <= m; k++) if (dp[n][k] > dp[n][j]) j = k;
+  const ops = [];
+  for (let k = m; k > j; k--) ops.push({ h: H[k - 1], kind: "extra" });
+  let i = n;
+  while (i > 0 && j > 0) {
+    const hit = similar(L[i - 1], H[j - 1]);
+    if (dp[i][j] === dp[i - 1][j - 1] + (hit ? 2 : -1)) { ops.push(hit ? { l: L[i - 1], h: H[j - 1], kind: hit } : { l: L[i - 1], h: H[j - 1], kind: "diff" }); i--; j--; }
+    else if (dp[i][j] === dp[i - 1][j] - 1) { ops.push({ l: L[i - 1], kind: "miss" }); i--; }
+    else { ops.push({ h: H[j - 1], kind: "extra" }); j--; }
+  }
+  while (i > 0) { ops.push({ l: L[i - 1], kind: "miss" }); i--; }
+  while (j > 0) { ops.push({ h: H[j - 1], kind: "extra" }); j--; }
+  return ops.reverse();
+}
+const label = { eq: ["igual", "t-eq"], like: ["parecida", "t-like"], diff: ["no calza", "t-miss"], miss: ["no se oyó", "t-miss"], extra: ["sobra", "t-extra"] };
+function drawNW() {
+  const L = words($("lyrA").value), H = words($("lyrB").value);
+  const ops = align(L, H);
+  const eq = ops.filter((o) => o.kind === "eq").length, like = ops.filter((o) => o.kind === "like").length;
+  const pct = L.length ? (eq + like) / L.length : 0;
+  $("nwPct").textContent = fmt(pct * 100) + " %";
+  $("nwKinds").textContent = `${eq} · ${like}`;
+  const v = $("nwVerdict");
+  if (!L.length) { v.className = "verdict v-mid"; v.textContent = "Escribe una letra."; }
+  else if (pct >= 0.35) { v.className = "verdict v-ok"; v.textContent = "Se encontró más del 35 %: es esta canción y la letra se resincroniza."; }
+  else { v.className = "verdict v-bad"; v.textContent = "Menos del 35 %: parece otra canción, mejor no tocarla."; }
+  $("nwTable").innerHTML = `<tbody>${ops.map((o) => `<tr><td>${esc(o.l ?? "")}</td><td class="${label[o.kind][1]}">${o.kind === "eq" || o.kind === "like" ? "⟷ " : ""}${label[o.kind][0]}</td><td class="${o.kind === "extra" ? "t-extra" : ""}">${esc(o.h ?? "")}</td></tr>`).join("")}</tbody>`;
+}
+["lyrA", "lyrB"].forEach((id) => $(id).addEventListener("input", drawNW));
+
+/* ---------- Tu puntaje ---------- */
+const P = $("pitch");
+const FR = 100, FRAMES = 120;
+const melody = [6400, 6400, 6700, 6900, 6900, 6700, 6400, 6200, 6400, 6700, 7100, 6900];
+const target = Array.from({ length: FRAMES }, (_, f) => { const b = Math.floor(f / 10), inBeat = f % 10; return inBeat < 8 ? melody[b % melody.length] : null; });
+const inLine = target.map((t, f) => t != null || f % 10 >= 8);
+let sung = [], score = null;
+function simulate() {
+  seed = 5;
+  const spread = +$("spread").value, quiet = $("quiet").value / 100, oct = $("octave").checked ? -1200 : 0;
+  sung = target.map((t, f) => {
+    const silent = rnd() < quiet;
+    if (silent || !inLine[f]) return null;
+    const base = t ?? melody[Math.floor(f / 10) % melody.length];
+    return Math.round(base + oct + gauss() * spread + 15 * Math.sin(f / 1.5));
+  });
+  score = run(FRAMES);
+}
+const interval = (s, t) => { let d = (((s - t) % 1200) + 1200) % 1200; return d > 600 ? d - 1200 : d; };
+function run(upto) {
+  let both = 0, tune = 0, lines = 0, voiced = 0, runN = 0, combo = 0, best = 0, pts = 0;
+  const hints = [];
+  for (let f = 0; f < upto; f++) {
+    const c = sung[f], t = target[f], il = inLine[f];
+    let gained = 0, hint = "";
+    if (il) { lines++; if (c != null) voiced++; }
+    if (c != null && t != null) {
+      both++;
+      const d = interval(c, t);
+      if (Math.abs(d) <= 100) {
+        tune++; runN++; gained = Math.abs(d) <= 35 ? 25 : 15; hint = Math.abs(d) <= 35 ? "¡Perfecto!" : "Bien";
+        if (runN % 10 === 0) { combo++; best = Math.max(best, combo); gained += 50 * Math.min(combo, 10); }
+      } else { runN = 0; combo = 0; hint = d < 0 ? "Sube ↑" : "Baja ↓"; }
+    } else if (c == null && il) { hint = "No se te escucha"; runN = 0; }
+    else if (c != null && il) { runN++; gained = 5; }
+    pts = Math.min(10000, pts + gained);
+    hints.push(hint);
+  }
+  const rhythm = lines ? voiced / lines : 0, tuning = both ? tune / both : 0;
+  const raw = both ? 0.7 * tuning + 0.3 * rhythm + Math.min(0.05, best * 0.01) : 0.9 * rhythm;
+  return { tuning, rhythm, best, final: Math.round(Math.max(0, Math.min(1, raw)) * 10000), hints, pts };
+}
+let head = FRAMES;
+function drawPitch() {
+  const lo = Math.min(...melody) - 300 - ($("octave").checked ? 1200 : 0), hi = Math.max(...melody) + 300;
+  const X = (f) => 40 + (f / FRAMES) * 650, Y = (c) => 280 - ((c - lo) / (hi - lo)) * 260;
+  let tg = "";
+  target.forEach((t, f) => { if (t != null) tg += `<rect x="${X(f)}" y="${Y(t + 100)}" width="${X(f + 1) - X(f) + 0.5}" height="${Y(t - 100) - Y(t + 100)}" fill="#3fd8ff" opacity=".22"/><line x1="${X(f)}" x2="${X(f + 1)}" y1="${Y(t)}" y2="${Y(t)}" stroke="#3fd8ff" stroke-width="3"/>`; });
+  let path = "", dots = "";
+  for (let f = 0; f < head; f++) {
+    const c = sung[f];
+    if (c == null) { path += " "; continue; }
+    const t = target[f];
+    const ok = t != null && Math.abs(interval(c, t)) <= 100;
+    dots += `<circle cx="${X(f + 0.5)}" cy="${Y(c)}" r="3.4" fill="${t == null ? "#a8a3c7" : ok ? "#ff4fa3" : "#ff7a59"}"/>`;
+  }
+  P.innerHTML = `${tg}${dots}
+    <line x1="${X(head)}" x2="${X(head)}" y1="10" y2="285" stroke="#f4f2ff" stroke-width="${head < FRAMES ? 2 : 0}"/>
+    <text x="40" y="20" font-size="17" fill="#3fd8ff">— la melodía (y su zona afinada)</text>
+    <text x="40" y="297" font-size="17" fill="#ff4fa3">● lo que canta: rosado afinado, naranja fuera</text>`;
+  const r = head >= FRAMES ? score : run(head);
+  $("sTune").textContent = fmt(r.tuning * 100) + " %";
+  $("sRhythm").textContent = fmt(r.rhythm * 100) + " %";
+  $("sCombo").textContent = "×" + r.best;
+  $("sScore").textContent = head >= FRAMES ? fmt(r.final) : fmt(r.pts);
+  $("sScoreL").textContent = head >= FRAMES ? "Puntaje final" : "Puntos en vivo";
+  $("liveHint").textContent = head < FRAMES ? r.hints[head - 1] || "" : "";
+  $("spreadV").textContent = `± ${fmt(+$("spread").value)} cents`;
+  $("quietV").textContent = fmt(+$("quiet").value) + " % del tiempo";
+}
+let singing = null;
+$("sing").onclick = () => {
+  cancelAnimationFrame(singing);
+  const t0 = performance.now();
+  const tick = (now) => { head = Math.min(FRAMES, Math.max(1, Math.floor((now - t0) / FR))); drawPitch(); if (head < FRAMES) singing = requestAnimationFrame(tick); };
+  if (reduce) { head = FRAMES; drawPitch(); } else singing = requestAnimationFrame(tick);
+};
+["spread", "quiet", "octave"].forEach((id) => $(id).addEventListener("input", () => { cancelAnimationFrame(singing); head = FRAMES; simulate(); drawPitch(); }));
+
+/* ---------- El reloj ---------- */
+const C = $("clock");
+let songStart = performance.now() - 64200, lastPos = null, msgs = [];
+const songNow = (now) => now - songStart;
+let nextSend = performance.now();
+function clockFrame(now) {
+  const lat = +$("lat").value / 2;
+  $("latV").textContent = fmt(lat * 2) + " ms";
+  if (now >= nextSend) {
+    msgs.push({ pos: songNow(now), sent: now, lat });
+    nextSend = now + 1500;
+  }
+  // La compu recibe tras la ida; el celular, tras la vuelta.
+  for (const m of msgs) {
+    if (!m.at && now >= m.sent + m.lat) m.at = now; // hora del servidor
+    if (m.at && !m.got && now >= m.at + m.lat) { m.got = now; lastPos = { pos: m.pos, at: m.at, offset: -m.lat }; }
+  }
+  msgs = msgs.filter((m) => now - m.sent < 1400);
+  const real = songNow(now);
+  const est = lastPos ? lastPos.pos + (now + lastPos.offset - lastPos.at) : null;
+  const f = (ms) => { const s = ms / 1000; return `${Math.floor(s / 60)}:${(s % 60).toFixed(2).padStart(5, "0").replace(".", ",")}`; };
+  $("cTv").textContent = f(real);
+  $("cCel").textContent = est == null ? "…" : f(est);
+  $("cDiff").textContent = est == null ? "…" : (real - est >= 0 ? "−" : "+") + fmt(Math.abs(real - est) / 1000, 2) + " s";
+  // La animación va más lenta que el wifi (si no, no se ve); los números usan la demora real.
+  const HOP = 700;
+  const pos = (m) => { const k = Math.min(2, (now - m.sent) / HOP); return [80 + 220 * k, 120]; };
+  C.innerHTML = `
+    <line x1="80" y1="120" x2="520" y2="120" stroke="rgba(255,255,255,.18)" stroke-width="3" stroke-dasharray="6 8"/>
+    ${dev(80, "TV", "#3fd8ff", f(real))}${dev(300, "Compu", "#ff4fa3", "anota la hora")}${dev(520, "Celular", "#3fd8ff", est == null ? "esperando…" : f(est))}
+    ${reduce ? "" : msgs.map((m) => { const [x, y] = pos(m); return `<g transform="translate(${x},${y - 40})"><rect x="-38" y="-14" width="76" height="26" rx="13" fill="#ffb547"/><text y="4" text-anchor="middle" font-size="12" font-weight="600" fill="#0b0a14">«voy en ${f(m.pos).split(",")[0]}»</text></g>`; }).join("")}`;
+  requestAnimationFrame(clockFrame);
+}
+function dev(x, name, c, sub) {
+  return `<rect x="${x - 50}" y="90" width="100" height="60" rx="12" fill="rgba(255,255,255,.08)" stroke="${c}" stroke-width="2"/><text x="${x}" y="125" text-anchor="middle" font-size="16" font-weight="600" fill="#f4f2ff">${name}</text><text x="${x}" y="178" text-anchor="middle" font-size="14" fill="#cfcbe6">${sub}</text>`;
+}
+
+/* ---------- Arranque ---------- */
+function start() {
+  drawJourney(); drawTitle(); drawWaves(); drawDecision(); drawTime(); drawNW(); simulate(); drawPitch();
+  requestAnimationFrame(clockFrame);
+}
+start();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

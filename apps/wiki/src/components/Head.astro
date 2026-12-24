@@ -1,0 +1,10 @@
+---
+// El <head> de Starlight más el script que amplía los diagramas (src/scripts/ampliar.ts).
+import Default from "@astrojs/starlight/components/Head.astro";
+---
+
+<Default><slot /></Default>
+
+<script>
+  import "../scripts/ampliar.ts";
+</script>

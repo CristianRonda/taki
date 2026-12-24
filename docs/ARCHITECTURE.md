@@ -1,21 +1,14 @@
-# Arquitectura
+---
+title: "Arquitectura"
+---
 
-```
- Celulares (navegador)          Compu conectada a la TV
- ┌──────────────┐         ┌──────────────────────────────────────────┐
- │ /join /phone │◀──WS───▶│ taki-server (axum, 7777 y HTTPS 7443)    │
- └──────────────┘  HTTP   │  ├─ /ws        sala en vivo (JSON)        │
-                          │  ├─ /api/*     Doctor, logs, biblioteca…  │
- ┌──────────────┐         │  ├─ /media/*   audio (con Range)          │
- │ /tv  (ventana│◀──WS───▶│  └─ /*         web compilada (apps/web)   │
- │ Tauri o nav.)│         │                                          │
- └──────────────┘         │ taki-core   reglas (Room)                │
-                          │ taki-media  yt-dlp · LRCLIB · MusicBrainz ·
-                          │             Groq/whisper · YIN · SQLite  │
-                          │ taki-doctor revisiones + scripts/install │
-                          │ taki-logging logs + reporte              │
-                          └──────────────────────────────────────────┘
-```
+![Las piezas de Taki y cómo se conectan](diagramas/arquitectura.svg)
+
+El servidor (`taki-server`, axum) escucha en el 7777 y en HTTPS en el 7443 (para el
+micrófono de los celulares): `/ws` es la sala en vivo, `/api/*` el Doctor, los logs
+y la biblioteca, `/media/*` el audio (con `Range`) y el resto la web compilada
+(`apps/web`). El detalle de cada algoritmo está en las páginas de
+[Taki por dentro](README.md).
 
 ## Principios
 
@@ -43,15 +36,16 @@
 4. `Pipeline::lookup`: metadatos (biblioteca o `yt-dlp --dump-single-json`).
 5. Entra a la cola como `preparing` y en segundo plano `Pipeline::prepare`:
    descarga (con %); a la vez letra (LRCLIB → Groq → whisper.cpp) y género/año
-   (YouTube → MusicBrainz); pista sin voz: con IA si el Doctor instaló la
+   (YouTube → iTunes → MusicBrainz); pista sin voz: con IA si el Doctor instaló la
    separación (`separate.rs`: `audio-separator` + Mel-Band RoFormer, deja
-   `<id>.instrumental.m4a` y `<id>.vocals.m4a`), si no con el filtro rápido de
-   ffmpeg; melodía de referencia con YIN, de la voz separada si existe
+   `<id>.instrumental-ai.m4a` y `<id>.vocals.m4a`), si no con el filtro rápido de
+   ffmpeg (`<id>.instrumental.m4a`); melodía de referencia con YIN, de la voz separada si existe
    (`<id>.vocals.melody2.json`) o de la mezcla (`<id>.melody2.json`). La letra se
    alinea sola con los arranques de la voz separada (`taki_core::sync`; el
    desfase queda en `songs.lyrics_offset_ms` y se corrige a mano con
    `nudgeLyrics`). Las canciones guardadas antes de instalar la separación se
    separan solas en segundo plano. Si algo secundario falla sigue igual y lo deja en el log.
+   Paso a paso en [De un link a una canción lista](internals/song-pipeline.md).
 6. `ready` → si la noche empezó y no suena nada, `UpNext` con 20 s para
    «¡Estoy listo!». Si no responde, baja **un** puesto (solo una vez) y pasa el siguiente.
 7. `Playing`: la TV pide `/api/songs/{id}` (letra + audio) y `/melody` (guía de
@@ -201,6 +195,25 @@ la sala sigue en `Lobby`. Los equipos se arman con la misma pantalla de Equipos
 (`taki-server/src/trivia.rs`) y guarda el banco en SQLite. Diseño completo en
 [`MODO-TRIVIA.md`](MODO-TRIVIA.md).
 
+La IA (Groq) vive aparte: reglas puras en `taki-core/src/ai.rs`, llamadas y
+registro de consultas en `taki-media/src/ai.rs` (`AppState.ai`), generadores en
+`taki-media/src/trivia_ai.rs` y la tanda en segundo plano en
+`taki-server/src/ai.rs`. Cada llamada pasa por `Ai::ready`, que revisa clave y
+tope del mes antes de gastar.
+
+## Pantallas de espera
+
+Cada modo tiene su espera en la TV (`apps/web/src/tv/wait/`), sacada del canvas «Taki · Pantallas de espera»:
+
+- **Libre**: vinilo o ecualizador, al azar en cada espera, mientras se prepara la canción que sigue.
+- **Batalla**: reflectores mientras se vota; marquesina con cuenta regresiva antes de cada batalla.
+- **Equipos**: las tarjetas respiran por turnos mientras se arman.
+- **Trivia**: signos flotando o la ruleta con datos de la biblioteca, al azar.
+
+Suena bajito la pista sin voz de una canción de la biblioteca (`GET /api/wait-music?prefer=…&not=…&chorus=…`): primero las sugeridas (la fila, la que se acaba de cantar), si no una al azar. Al 15 % (20 % mientras se vota), con fade de 2 s al entrar y 1,5 s al salir. Nunca la misma en dos esperas seguidas. Los datos de la ruleta salen de la base, sin IA (`GET /api/wait-facts`). Todo se mueve con transform y opacidad; con «reducir movimiento» queda quieto.
+
+En el celular: «Te toca después de…» con un vinilo, estrellas mientras llegan los votos, signos flotando en la trivia y tu equipo que respira.
+
 ## Permisos
 
 | Acción | Quién |
@@ -239,17 +252,24 @@ Docker y la prueba e2e.
 | `TAKI_DEMO_DELAY_MS` | Cuánto tarda la «descarga» en modo demo. |
 | `TAKI_HTTPS_PORT` | Puerto HTTPS para el micrófono de los celulares (7443). |
 | `TAKI_GROQ_KEY` | Key de Groq sin llavero (Docker, pruebas). Normalmente se guarda desde el Doctor. |
-| `TAKI_GROQ_URL`, `TAKI_MUSICBRAINZ_URL` | Cambiar esos servicios (pruebas). |
+| `TAKI_GROQ_URL`, `TAKI_MUSICBRAINZ_URL`, `TAKI_ITUNES_URL`, `TAKI_LRCLIB_URL`, `TAKI_WIKI_URL` | Cambiar esos servicios (pruebas). |
+| `TAKI_BIN_DIR` | Dónde están los programas del Doctor (por defecto `<datos>/bin`). |
+| `TAKI_SEPARATOR_MODEL` | Otro modelo para `install-separator.sh` (por defecto `vocals_mel_band_roformer.ckpt`). |
+| `TAKI_FAKE_AI`, `TAKI_DEMO_SONGS` | Modo demo: IA de mentira y cuántas canciones de muestra. |
+| `TAKI_SYNC_DIR` | Canciones reales para medir la sincronía (`cargo test -- --ignored`). |
 
 ## Carpeta de datos
 
 ```
 Taki/
-├── bin/        yt-dlp, ffmpeg y whisper.cpp (+ ggml-base.bin) del Doctor
-├── songs/      audio bajado (<id>.m4a), pista sin voz y <id>.melody.json
-├── tls/        certificado HTTPS propio (se rehace si cambia la IP)
-├── demo/       biblioteca aparte del modo demo
-├── logs/       taki.log.AAAA-MM-DD (JSON, 14 días) y crash-*.txt
-└── taki.db     biblioteca SQLite v2: canciones (género, año, récord),
-                jugadores (canciones, mejor voz) y ajustes (último anfitrión)
+├── bin/          yt-dlp, ffmpeg, whisper.cpp (+ modelo ggml) y separator/
+│                 (audio-separator, su Python, models/ y el modelo ECAPA)
+├── songs/        por canción: <id>.m4a, .instrumental(-ai).m4a, .vocals.m4a,
+│                 .melody2.json, .vocals.melody2.json, .cover.jpg
+│   └── prefetch/ descargas por adelantado de una carga grande
+├── tls/          certificado HTTPS propio (se rehace si cambia la IP)
+├── demo/         biblioteca aparte del modo demo
+├── logs/         taki.log.AAAA-MM-DD (JSON, 14 días) y crash-*.txt
+└── taki.db       biblioteca SQLite: canciones (letra, desfase, revisión, género,
+                  año, récord), personas, géneros, preguntas y ajustes
 ```

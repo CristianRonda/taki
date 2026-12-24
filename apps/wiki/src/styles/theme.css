@@ -1,0 +1,151 @@
+/* Los colores y la letra de Taki (packages/design-tokens, la misma fuente que la app).
+   La wiki es solo oscura, como la app y el manual (components/ThemeProvider.astro). */
+@import "@taki/design-tokens/tokens.css";
+
+:root {
+  --sl-font: var(--font-sans);
+  --sl-color-accent-low: color-mix(in srgb, var(--brand) 22%, var(--surface-0));
+  --sl-color-accent: var(--brand);
+  --sl-color-accent-high: color-mix(in srgb, var(--brand) 55%, white);
+  --sl-color-black: var(--surface-0);
+  --badge-fondo: color-mix(in srgb, var(--brand) 22%, var(--surface-0));
+  --badge-texto: color-mix(in srgb, var(--brand) 55%, white);
+}
+h1,
+h2,
+h3,
+.site-title {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+/* Diagramas (docs/diagramas/*.svg, generados por diagramas/*.mjs): van incrustados en la
+   página (plugins/remark-docs.ts), así que toman estas variables. Sin ellas (el SVG
+   abierto en el editor) usan sus valores por defecto, los del tema claro. */
+/* La wiki tiene tablas y diagramas anchos: más ancho de lectura que el de Starlight. */
+:root {
+  --sl-content-width: 60rem;
+}
+
+.diagrama {
+  margin-block: 1.5rem;
+  overflow-x: auto;
+  --dg-fondo: var(--sl-color-bg);
+}
+/* Se ajusta al ancho de la página pero nunca baja del 80 % de su tamaño (la letra queda
+   legible): si no cabe, se desplaza dentro de su caja. */
+.diagrama svg {
+  display: block;
+  width: 100%;
+  max-width: var(--dg-ancho);
+  min-width: calc(var(--dg-ancho) * 0.8);
+  height: auto;
+  margin-inline: auto;
+}
+.diagrama figcaption {
+  position: sticky;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+  font-size: var(--sl-text-sm);
+  color: var(--sl-color-gray-3);
+}
+.diagrama-ampliar {
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 999px;
+  padding: 0.1rem 0.7rem;
+  background: transparent;
+  color: var(--sl-color-text-accent);
+  font: inherit;
+  cursor: pointer;
+}
+.diagrama-ampliar:hover {
+  background: var(--sl-color-accent-low);
+}
+.diagrama-ampliar:focus-visible {
+  outline: 2px solid var(--sl-color-accent);
+  outline-offset: 2px;
+}
+/* El diagrama a tamaño real (src/scripts/ampliar.ts). */
+.diagrama-dialogo {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: 96vw;
+  max-width: none;
+  height: 92vh;
+  max-height: none;
+  padding: 0;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.75rem;
+  background: var(--sl-color-bg);
+  overflow: auto;
+}
+.diagrama-dialogo::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+.diagrama-dialogo svg {
+  display: block;
+  width: var(--dg-ancho);
+  max-width: none;
+  height: auto;
+  margin: 1rem auto;
+}
+.diagrama-dialogo .diagrama-cerrar {
+  position: sticky;
+  top: 0.75rem;
+  left: calc(100% - 7rem);
+  margin: 0.75rem;
+}
+:root[data-theme="dark"] .diagrama,
+:root[data-theme="dark"] .diagrama-dialogo {
+  --dg-texto: var(--ink);
+  --dg-suave: var(--ink-muted);
+  --dg-linea: var(--ink-faint);
+  --dg-vida: color-mix(in srgb, var(--ink-faint) 45%, var(--surface-0));
+  --dg-cabecera: var(--surface-0);
+  --dg-caja: color-mix(in srgb, var(--ink) 8%, var(--surface-0));
+  --dg-borde: var(--ink-faint);
+  /* pub: celulares y TV · staff: servidor · data: disco · infra: herramientas de afuera */
+  --dg-pub: color-mix(in srgb, var(--brand-2) 16%, var(--surface-0));
+  --dg-pub-b: var(--brand-2);
+  --dg-staff: color-mix(in srgb, var(--brand) 16%, var(--surface-0));
+  --dg-staff-b: var(--brand);
+  --dg-data: color-mix(in srgb, var(--gold) 16%, var(--surface-0));
+  --dg-data-b: var(--gold);
+  --dg-infra: color-mix(in srgb, var(--brand-3) 18%, var(--surface-0));
+  --dg-infra-b: var(--brand-3);
+  --dg-ok: color-mix(in srgb, var(--success) 16%, var(--surface-0));
+  --dg-ok-b: var(--success);
+  --dg-bad: color-mix(in srgb, var(--coral) 16%, var(--surface-0));
+  --dg-bad-b: var(--coral);
+  --dg-nota: color-mix(in srgb, var(--lime) 10%, var(--surface-0));
+  --dg-nota-b: color-mix(in srgb, var(--lime) 70%, var(--surface-0));
+  --dg-grupo: color-mix(in srgb, var(--ink) 4%, var(--surface-0));
+  --dg-grupo-b: color-mix(in srgb, var(--ink-faint) 50%, var(--surface-0));
+}
+
+.cover-badge {
+  display: inline-block;
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  font-size: var(--sl-text-xs);
+  font-weight: 600;
+  background: var(--badge-fondo);
+  color: var(--badge-texto);
+}
+
+/* Tablas de constantes: el número a la derecha y en monoespaciada. */
+.sl-markdown-content td code {
+  white-space: nowrap;
+}
+/* Código en los títulos («El filtro rápido: instrumental.rs»): sin la caja de fondo. */
+.sl-markdown-content :is(h2, h3) code {
+  background: none;
+  padding: 0;
+  font-size: 0.9em;
+  color: var(--sl-color-accent-high);
+}

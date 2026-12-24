@@ -1,0 +1,66 @@
+/* Los colores y la letra de Taki (packages/design-tokens, la misma fuente que la app).
+   El manual es solo oscuro, como la app (components/ThemeProvider.astro). */
+@import "@taki/design-tokens/tokens.css";
+
+:root {
+  --sl-font: var(--font-sans);
+  --sl-color-accent-low: color-mix(in srgb, var(--brand) 22%, var(--surface-0));
+  --sl-color-accent: var(--brand);
+  --sl-color-accent-high: color-mix(in srgb, var(--brand) 55%, white);
+  --sl-color-black: var(--surface-0);
+}
+h1,
+h2,
+h3,
+.site-title {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+/* Capturas: un borde suave para separarlas del fondo. Las del celular, angostas y centradas. */
+.sl-markdown-content img {
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.75rem;
+}
+.sl-markdown-content img[src*="cel-"] {
+  display: block;
+  max-width: min(100%, 340px);
+  margin-inline: auto;
+  border-radius: 1.5rem;
+}
+
+/* Términos del glosario (plugins/rehype-glossary.ts): subrayado punteado y
+   la definición en un globo al pasar el mouse, tocar o llegar con Tab. */
+.glosario {
+  position: relative;
+  border-bottom: 1px dotted var(--sl-color-accent);
+  cursor: help;
+}
+.glosario:focus-visible {
+  outline: 2px solid var(--sl-color-accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.glosario-def {
+  display: none;
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  bottom: calc(100% + 0.4rem);
+  width: max-content;
+  max-width: min(20rem, calc(100vw - 2.5rem));
+  padding: 0.55rem 0.75rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.5rem;
+  background: var(--sl-color-bg-nav);
+  color: var(--sl-color-text);
+  font-size: var(--sl-text-sm);
+  font-weight: 400;
+  line-height: 1.45;
+  box-shadow: var(--sl-shadow-md);
+  pointer-events: none;
+}
+.glosario:hover .glosario-def,
+.glosario:focus .glosario-def {
+  display: block;
+}

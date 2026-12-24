@@ -1,4 +1,6 @@
-# Logs y debugging
+---
+title: "Logs y debugging"
+---
 
 ## Para quien usa Taki
 

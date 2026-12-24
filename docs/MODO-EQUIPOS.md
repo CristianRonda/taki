@@ -1,4 +1,6 @@
-# Modo Equipos
+---
+title: "Modo Equipos"
+---
 
 Equipos que compiten cantando la misma canción, ronda por ronda. Las
 pantallas están diseñadas en el canvas «Taki · Modo Equipos (flujo)»

@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Taki wiki técnica</title>
+<meta name="claude:search" content="Wiki técnica de Taki, un karaoke para la casa, en una sola página: cómo funciona por dentro el camino de una canción, la letra y su sincronía, la separación de voz, el puntaje y las herramientas. Se navega con un menú lateral y un buscador, con diagramas de flujo y secuencia. Fondo oscuro con rosa y celeste, como una documentación de desarrolladores.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0a14;--side:#110f1e;--card:rgba(255,255,255,.06);--line:rgba(255,255,255,.12);--ink:#f4f2ff;--soft:#cfcbe6;--muted:#a8a3c7;--pink:#ff4fa3;--cyan:#3fd8ff;--violet:#b892ff}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,h4{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.15}
+a{color:var(--cyan)}
+button,input{font:inherit}
+header{position:sticky;top:0;z-index:10;display:flex;gap:14px;align-items:center;padding:10px max(16px,2vw);background:rgba(11,10,20,.94);border-bottom:1px solid var(--line);backdrop-filter:blur(8px)}
+header .brand{font:700 20px "Space Grotesk",sans-serif;color:var(--pink);text-decoration:none;white-space:nowrap}
+#q{flex:1;max-width:420px;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--ink);font-size:16px}
+#menuBtn{display:none;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.layout{display:grid;grid-template-columns:270px minmax(0,1fr) 230px;min-height:calc(100% - 65px)}
+nav#side{background:var(--side);border-right:1px solid var(--line);padding:18px 14px 40px;position:sticky;top:65px;height:calc(100vh - 65px);overflow:auto}
+nav#side h4{margin:18px 10px 6px;font-size:15px;color:var(--ink)}
+nav#side a{display:block;padding:7px 10px;border-radius:8px;color:var(--soft);text-decoration:none;font-size:15px}
+nav#side a:hover{background:var(--card)}
+nav#side a[aria-current=page]{background:var(--pink);color:#0b0a14;font-weight:600}
+main{padding:28px max(16px,4vw) 80px;max-width:920px;width:100%}
+aside#toc{position:sticky;top:65px;height:calc(100vh - 65px);overflow:auto;padding:28px 16px;border-left:1px solid var(--line);font-size:14px}
+aside#toc b{display:block;margin-bottom:8px;font-family:"Space Grotesk",sans-serif;font-size:16px}
+aside#toc a{display:block;padding:4px 0;color:var(--muted);text-decoration:none}
+aside#toc a.h3{padding-left:14px}
+aside#toc a:hover{color:var(--ink)}
+@media(max-width:1180px){.layout{grid-template-columns:250px minmax(0,1fr)}aside#toc{display:none}}
+@media(max-width:820px){.layout{grid-template-columns:minmax(0,1fr)}#menuBtn{display:block}nav#side{display:none;position:fixed;inset:65px 0 0 0;height:auto;z-index:9}body.menu nav#side{display:block}header .brand span{display:none}}
+.doc h1{font-size:clamp(32px,4.5vw,46px);margin:0 0 22px}
+.doc h2{font-size:28px;margin:44px 0 12px;padding-top:6px}
+.doc h3{font-size:21px;margin:30px 0 10px}
+.doc h4{font-size:17px;margin:24px 0 8px}
+.doc p,.doc li{color:var(--soft)}
+.doc strong{color:var(--ink)}
+.doc code{font:14px ui-monospace,Menlo,monospace;background:rgba(255,255,255,.08);padding:1px 6px;border-radius:6px;color:var(--ink);overflow-wrap:anywhere}
+.doc pre{background:#16142a;border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow-x:auto}
+.doc pre code{background:none;padding:0;overflow-wrap:normal;white-space:pre}
+.doc .scroll{overflow-x:auto;margin:16px 0}
+.doc table{border-collapse:collapse;width:100%;font-size:15px}
+.doc th,.doc td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.doc th{color:var(--ink);font-weight:600}
+.doc td code{white-space:nowrap}
+.doc blockquote{margin:16px 0;padding:10px 16px;border-left:3px solid var(--violet);background:rgba(184,146,255,.08);border-radius:0 10px 10px 0}
+.cover-badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:13px;font-weight:600;background:#3a1530;color:#ffa6d1;margin:0 4px 4px 0}
+.cta{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:18px 0 6px;padding:16px 18px;border-radius:16px;background:linear-gradient(90deg,rgba(255,79,163,.18),rgba(63,216,255,.12));border:1px solid var(--line)}
+.cta a{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:999px;background:var(--pink);color:#0b0a14;font-weight:600;text-decoration:none}
+figure.diagrama{margin:24px 0;overflow-x:auto;--dg-fondo:var(--bg)}
+figure.diagrama svg{display:block;width:100%;max-width:var(--w);min-width:calc(var(--w) * .75);height:auto;margin:0 auto}
+figure.diagrama figcaption{display:flex;justify-content:center;gap:12px;align-items:baseline;margin-top:8px;font-size:14px;color:var(--muted);position:sticky;left:0}
+.amp{min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--pink);cursor:pointer}
+.amp:hover{background:rgba(255,79,163,.12)}
+dialog{width:96vw;max-width:none;height:92vh;max-height:none;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);overflow:auto}
+dialog::backdrop{background:rgba(0,0,0,.7)}
+dialog svg{display:block;width:var(--w);max-width:none;height:auto;margin:16px auto}
+dialog .close{position:sticky;top:12px;left:calc(100% - 110px);margin:12px}
+.diagrama,dialog{--dg-texto:#f4f2ff;--dg-suave:#a8a3c7;--dg-linea:#8c87ad;--dg-vida:#3c3954;--dg-cabecera:#0b0a14;--dg-caja:#1a1924;--dg-borde:#8c87ad;--dg-pub:#11283a;--dg-pub-b:#3fd8ff;--dg-staff:#341530;--dg-staff-b:#ff4fa3;--dg-data:#33261b;--dg-data-b:#ffb547;--dg-infra:#2b2240;--dg-infra-b:#b892ff;--dg-ok:#16302d;--dg-ok-b:#5ae6b5;--dg-bad:#33191b;--dg-bad-b:#ff7a59;--dg-nota:#1f2516;--dg-nota-b:#9bc23e;--dg-grupo:#14131e;--dg-grupo-b:#3c3954}
+.pager{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:56px}
+.pager a{display:block;padding:14px 16px;border:1px solid var(--line);border-radius:14px;text-decoration:none;color:var(--ink)}
+.pager a span{display:block;font-size:13px;color:var(--muted)}
+.pager a:hover{border-color:var(--pink)}
+.pager .next{text-align:right}
+.results a{display:block;padding:14px 16px;margin-bottom:10px;border:1px solid var(--line);border-radius:14px;text-decoration:none;color:var(--ink)}
+.results a span{display:block;font-size:14px;color:var(--muted);margin-top:4px}
+.results mark{background:rgba(255,79,163,.35);color:var(--ink);border-radius:3px}
+a:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+</style>
+</head>
+<body>
+<header>
+  <button id="menuBtn" aria-expanded="false" aria-controls="side">Menú</button>
+  <a class="brand" href="#inicio">Taki <span>· wiki técnica</span></a>
+  <input id="q" type="search" placeholder="Buscar en la wiki" aria-label="Buscar en la wiki">
+</header>
+<div class="layout">
+  <nav id="side" aria-label="Páginas"></nav>
+  <main><article class="doc" id="doc"><h1>Taki por dentro</h1><p>Cargando la wiki…</p></article></main>
+  <aside id="toc" aria-label="En esta página"></aside>
+</div>
+<dialog id="dlg"><button class="amp close" id="dlgClose">Cerrar</button><div id="dlgBody"></div></dialog>
+
+<script>window.WIKI = /*DATOS*/null;</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script>
+{
+const W = window.WIKI;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const fold = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const slug = (s) => fold(s.replace(/`/g, "")).replace(/[^a-z0-9 _-]/g, "").trim().replace(/ /g, "-").replace(/_/g, "-");
+const pid = (file) => (file === "README.md" ? "inicio" : file.replace(/\.md$/, "").toLowerCase().replace(/\//g, "-"));
+const dir = (file) => (file.includes("/") ? file.slice(0, file.lastIndexOf("/") + 1) : "");
+const norm = (path) => { const out = []; for (const p of path.split("/")) { if (p === "..") out.pop(); else if (p && p !== ".") out.push(p); } return out.join("/"); };
+const byId = Object.fromEntries(W.pages.map((p) => [pid(p.file), p]));
+const order = W.pages.map((p) => pid(p.file));
+
+let headings = [];
+marked.use({
+  gfm: true,
+  renderer: {
+    heading(text, level, raw) {
+      const id = slug(raw);
+      if (level <= 3) headings.push({ id, text: raw.replace(/`/g, ""), level });
+      return `<h${level} id="${id}">${text}</h${level}>`;
+    },
+    image(href, title, text) {
+      const name = (href || "").split("/").pop();
+      const svg = W.svgs[name];
+      if (!svg) return `<span>${esc(text)}</span>`;
+      const w = /width="(\d+)"/.exec(svg)?.[1] ?? "900";
+      return `<figure class="diagrama" style="--w:${w}px">${svg}<figcaption><span>${esc(text)}</span><button class="amp" data-svg="${esc(name)}">Ampliar</button></figcaption></figure>`;
+    },
+    table(header, body) { return `<div class="scroll"><table><thead>${header}</thead><tbody>${body}</tbody></table></div>`; },
+  },
+});
+
+// Menú
+$("side").innerHTML = (() => {
+  let html = "", last = "";
+  for (const p of W.pages) {
+    if (p.section !== last) { html += `<h4>${esc(p.section)}</h4>`; last = p.section; }
+    html += `<a href="#${pid(p.file)}" data-p="${pid(p.file)}">${esc(p.title)}</a>`;
+  }
+  return html;
+})();
+
+function render(id, anchor) {
+  const page = byId[id] ?? byId.inicio;
+  const curId = pid(page.file);
+  headings = [];
+  let html = `<h1>${esc(page.title)}</h1>` + marked.parse(page.md);
+  const doc = $("doc");
+  doc.innerHTML = html;
+  if (curId === "inicio" || curId === "how-it-works") {
+    const cta = document.createElement("div");
+    cta.className = "cta";
+    cta.innerHTML = `<span>¿Prefieres tocar y probar? Hay una versión interactiva de cómo funciona.</span><a href="${esc(W.explicador)}">Abrir el explicador</a>`;
+    doc.querySelector("h1").after(cta);
+  }
+  // Enlaces entre páginas y diagramas.
+  for (const a of doc.querySelectorAll("a[href]")) {
+    const href = a.getAttribute("href");
+    if (/^https?:/.test(href)) { a.target = "_blank"; a.rel = "noopener"; continue; }
+    if (href.includes("como-funciona.html")) { a.href = W.explicador; continue; }
+    const m = /^([^#]*\.md)?(?:#(.*))?$/.exec(href);
+    if (!m) continue;
+    const target = m[1] ? pid(norm(dir(page.file) + m[1])) : curId;
+    if (!byId[target]) { a.replaceWith(...a.childNodes); continue; }
+    a.href = `#${target}${m[2] ? "--" + slug(decodeURIComponent(m[2])) : ""}`;
+  }
+  // Un diagrama solo en su párrafo: saca la figura del <p>.
+  for (const p of doc.querySelectorAll("p > figure.diagrama")) if (p.parentElement.childNodes.length === 1) p.parentElement.replaceWith(p);
+  // Índice de la página.
+  const toc = headings.filter((h) => h.level > 1);
+  $("toc").innerHTML = toc.length ? `<b>En esta página</b>` + toc.map((h) => `<a class="h${h.level}" href="#${curId}--${h.id}">${esc(h.text)}</a>`).join("") : "";
+  // Anterior y siguiente.
+  const i = order.indexOf(curId);
+  const prev = byId[order[i - 1]], next = byId[order[i + 1]];
+  doc.insertAdjacentHTML("beforeend", `<nav class="pager">${prev ? `<a href="#${pid(prev.file)}"><span>Anterior</span>${esc(prev.title)}</a>` : "<span></span>"}${next ? `<a class="next" href="#${pid(next.file)}"><span>Siguiente</span>${esc(next.title)}</a>` : ""}</nav>`);
+  for (const a of $("side").querySelectorAll("a")) a.toggleAttribute("aria-current", a.dataset.p === curId), a.dataset.p === curId && a.setAttribute("aria-current", "page");
+  document.title = `${page.title} · Taki wiki técnica`;
+  document.body.classList.remove("menu");
+  const el = anchor && document.getElementById(anchor);
+  if (el) el.scrollIntoView(); else window.scrollTo(0, 0);
+}
+
+function search(q) {
+  const words = fold(q).split(/\s+/).filter((w) => w.length > 1);
+  const hits = [];
+  for (const p of W.pages) {
+    const text = p.md.replace(/[#*`|>\[\]()!-]/g, " ").replace(/\s+/g, " ");
+    const f = fold(text), ft = fold(p.title);
+    if (!words.every((w) => f.includes(w) || ft.includes(w))) continue;
+    const at = Math.max(0, f.indexOf(words[0]) - 60);
+    let snip = esc(text.slice(at, at + 180));
+    hits.push({ p, snip, score: words.filter((w) => ft.includes(w)).length });
+  }
+  hits.sort((a, b) => b.score - a.score);
+  const mark = (s) => words.reduce((acc, w) => acc.replace(new RegExp(`(${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi"), "<mark>$1</mark>"), s);
+  $("doc").innerHTML = `<h1>Buscar: ${esc(q)}</h1><div class="results">${hits.map((h) => `<a href="#${pid(h.p.file)}">${esc(h.p.title)}<span>…${mark(h.snip)}…</span></a>`).join("") || "<p>No encontré nada. Prueba con otra palabra.</p>"}</div>`;
+  $("toc").innerHTML = "";
+}
+
+function route() {
+  const h = location.hash.slice(1);
+  const [id, anchor] = h.split("--");
+  $("q").value = "";
+  render(id || "inicio", anchor);
+}
+addEventListener("hashchange", route);
+let t;
+$("q").addEventListener("input", (e) => { clearTimeout(t); const v = e.target.value.trim(); t = setTimeout(() => (v.length > 1 ? search(v) : route()), 180); });
+$("menuBtn").onclick = () => { const on = document.body.classList.toggle("menu"); $("menuBtn").setAttribute("aria-expanded", on); };
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".amp[data-svg]");
+  if (!b) return;
+  const svg = W.svgs[b.dataset.svg];
+  $("dlg").style.setProperty("--w", (/width="(\d+)"/.exec(svg)?.[1] ?? "900") + "px");
+  $("dlgBody").innerHTML = svg;
+  $("dlg").showModal();
+});
+$("dlgClose").onclick = () => $("dlg").close();
+route();
+}
+</script>
+</body>
+</html>

@@ -1,12 +1,15 @@
-# Modo Trivia
+---
+title: "Modo Trivia"
+---
 
 Preguntas con las canciones de tu biblioteca: suena un pedacito, sale una
 pregunta y cada uno responde en su celular. Las pantallas están diseñadas en el
 canvas «Taki · Modo Trivia (flujo)»; este documento dice qué hace cada parte y
 cómo se arma por dentro. Si algo de aquí no calza con el canvas, manda el canvas.
 
-Fase 1 (esta): solo preguntas de plantilla, sin IA. La fase 2 suma preguntas y
-datos curiosos con IA (Groq), la elección de modelo y el tope de gasto.
+Fase 1: preguntas de plantilla, sin IA. Fase 2: preguntas y datos curiosos con
+IA (Groq), la elección de modelo por tarea, el tope de gasto y el registro de
+cada consulta. Sin clave de Groq todo sigue funcionando con plantillas.
 
 ## Reglas
 
@@ -98,6 +101,122 @@ datos curiosos con IA (Groq), la elección de modelo y el tope de gasto.
   admin en `apps/web/src/admin/TriviaBank.tsx`, textos y cálculos compartidos
   en `apps/web/src/lib/trivia.ts`.
 
+### Cuando cambia la letra
+
+La letra cambia al editarla, sincronizarla, sacarla del audio, elegir otra
+versión o correrla. Lo que depende de ella se pone al día solo:
+
+- **Tiempos**: al jugarse (y al verse en el banco) cada pregunta pasa por
+  `trivia::retime`. Ahí se recalculan el pedazo de «Completa la letra», el coro
+  de «Solo voz», «Año», «Dato curioso», «Verdadero o falso» y lo que suena al
+  revelar. Con la letra corrida suena igual que si se armara hoy.
+- **«Completa la letra»** que ya no encuentra su línea, o cuya línea ya no
+  sigue con la respuesta, se vuelve a armar con la letra nueva. Cuenta como
+  nueva. Si la letra ya no da para una, se borra del banco.
+- **«Letra contada raro»** cuya línea ya no está se olvida, junto con su
+  pregunta, y la cola de la IA la vuelve a pedir. Si la línea sigue, se
+  conserva y no se gasta otra consulta. Las que no tenían una línea buena se
+  vuelven a intentar si la letra nueva sí la tiene (`trivia::retold_is_stale`).
+- **Cuándo**: apenas cambia desde el administrador (`trivia::lyrics_changed`) y,
+  antes de armar cualquier partida, para todas las canciones
+  (`follow_lyrics` dentro de `ensure_bank`). Eso cubre lo que cambia sin
+  pasar por el editor, como «Arreglar todas» o una importación.
+- **Partida en curso**: las preguntas de esa canción que todavía no salen toman
+  la letra nueva. La que está en pantalla no se toca.
+- **No se tocan**: las editadas a mano y las descartadas. Tampoco las opciones
+  falsas de «Completa la letra», que son líneas de otras canciones.
+
+## IA (fase 2)
+
+La IA nunca inventa la respuesta: solo transforma algo cuya respuesta ya
+sabemos (el título en emojis, una línea de la letra «contada raro») o resume un
+texto de Wikipedia citando la frase exacta.
+
+- **Tipos nuevos**: `Emoji`, `Retold` (letra contada raro) y `Fact` (dato
+  curioso como verdadero o falso). En la respuesta, la TV muestra la tarjeta
+  «Dato curioso»; si no está aprobado dice «Según Wikipedia».
+- **Datos curiosos**: se busca la página de la canción (o del disco) en
+  Wikipedia en español, que debe nombrar al artista. La IA devuelve hasta 3
+  datos, cada uno con su cita; `find_quote` comprueba que la cita esté en el
+  texto (si ninguna está, la consulta se marca como fallida). Se revisan en el
+  admin («Datos curiosos»): aprobar, corregir, descartar o deshacer. Editar o
+  descartar borra la pregunta que salió de ese dato.
+- **Reglas puras** (`taki-core/src/ai.rs`): costos (`text_cost`, `audio_cost`),
+  tope (`can_spend`), tabla de precios de Groq (`parse_price_table`), prompts y
+  lectores de respuestas, búsqueda de la cita.
+- **Groq y registro** (`taki-media/src/ai.rs`, esquema v11): tablas
+  `ai_requests` (cada consulta con tokens, costo, duración y por qué falló),
+  `ai_models`, `trivia_facts` y `trivia_ai`. Ajustes en `ai.settings`: modelo
+  por tarea, dónde se saca la letra (`local` por defecto, con whisper.cpp; o
+  `groq`), tope al mes (US$ 2; en 0 la IA se apaga) y los interruptores.
+  «Actualizar modelos» lee `/openai/v1/models` y los precios de
+  `console.groq.com/docs/models.md`.
+- **Generadores** (`taki-media/src/trivia_ai.rs`) y **segundo plano**
+  (`taki-server/src/ai.rs`): cada `TAKI_AI_TICK_S` (120 s) arma lo que falta,
+  solo si nadie está cantando y queda saldo. Una canción que falló descansa una
+  hora antes de reintentarse.
+- **Admin**: «Trivia e IA» (`AiPanel.tsx`), «Datos curiosos»
+  (`FactsReview.tsx`), el detalle de una consulta (`AiRequestDetail.tsx`) y el
+  selector de modelo (`ModelPicker.tsx`). Rutas en `/api/admin/ai/*` y
+  `/api/admin/trivia/facts`.
+
+### La cola y los límites de Groq
+
+Todo lo que se le pide a Groq pasa por una sola cola (`taki-server/src/ai_queue.rs`),
+de una consulta a la vez. Lo que pide el administrador («Generar con IA» en
+«Canciones», en «Trivia de esta canción» o en la del artista) va primero; lo de
+segundo plano (canciones sin datos, artistas sin buscar, emojis y letra contada que
+faltan) va después, intercalado.
+
+- Groq dice en cada respuesta lo que queda: `x-ratelimit-*-tokens` es **por minuto**
+  y `x-ratelimit-*-requests` **por día**. Se guarda en `Ai.rate` (`taki-media/src/ai.rs`).
+- Antes de cada consulta se estima lo que gasta (`tokens_needed`). Si no alcanza, espera
+  a que se renueve (hasta 65 s) o deja la cola en pausa hasta esa hora.
+- Si igual llega un 429, **toda la cola** espera lo que diga `retry-after`. Si se acabó
+  lo del día (`is_daily` en `taki-core/src/ai.rs`), sigue mañana. El trabajo no se pierde:
+  un error con `retry` deja el ítem en la cola.
+- Nunca corre mientras alguien canta, ni pasa del tope de gasto.
+- **Tandas**: emojis y letra contada van **juntos** en una consulta, hasta `BATCH` (20)
+  canciones (`trivia_batch_prompt`: cada canción pide solo lo que le falta). Los datos
+  curiosos van de a `FACTS_BATCH` (3) (`facts_batch_prompt`). Primero entra lo pedido por
+  el administrador y la tanda se completa con lo de segundo plano. Cada respuesta se valida
+  por separado. Groq cuenta consultas por día (100 en el plan gratis con `gpt-oss-20b`).
+- **Lo curioso, sin IA** (`taki_core::extract::pick_sentences`): el artículo se parte en
+  oraciones, cada una gana puntos por años, cifras y palabras como «primer», «récord»,
+  «inspiró» o «premio», o por nombrar la canción o al artista, y se saltan las listas,
+  créditos y referencias. A la IA van solo las mejores, tal cual (≈1.800 caracteres por
+  canción, 2.600 por artista), así que la cita se sigue comprobando contra el texto.
+- **Goteo y reserva** (`background_pace`): con más de la mitad de las consultas del día, lo
+  automático va sin freno; con menos, una cada `86400 / límite` s (lo que Groq tarda en
+  renovar una), y el último 20 % queda para lo que pida el administrador.
+- **Parecidas**: en la tanda de emojis, el modelo recibe hasta 60 títulos de la
+  biblioteca y elige para cada canción 3 que podrían confundirse con esos emojis. Se
+  guardan en `trivia_ai.extra` (uno por línea) y la plantilla las usa como opciones
+  falsas. Si alguna ya no está en la biblioteca, se completa con las de siempre.
+- Si Wikipedia falla, la cola también espera (1 min si fue un 429, 2 min si fue la red).
+  «Intentar ahora» quita la espera; cambiar de modelo también, porque Groq pone el límite
+  a cada modelo. Lo que pide el administrador se guarda en `settings.ai.queue` y no se
+  pierde al reiniciar.
+- `GET /api/admin/ai/queue` devuelve el estado (`run`, `wait`, `day`, `sing`, `paused`,
+  `off` o `empty`), lo que espera y lo que queda en Groq. `POST` sirve para encolar,
+  `/drop` para quitar algo y `/pause` para pausar.
+
+### Por canción y por artista
+
+- En «Canciones», la columna «Trivia» muestra lo que tiene cada canción. Viene de
+  `trivia_per_song`: preguntas, datos (y cuántos por revisar), emojis y letra contada.
+  El filtro `?trivia=none|nofacts|review` deja solo las que no tienen nada, las que no
+  tienen datos o las que tienen datos por revisar. Las casillas sirven para mandar varias
+  canciones a la cola.
+- «Preguntas» abre «Trivia de esta canción» (`GET /api/admin/trivia/song/{id}`). Muestra
+  el banco filtrado (`?song=`), los datos curiosos (`?song=`) y «Generar con IA», donde
+  se puede rehacer lo que ya tiene (`redo`).
+- Datos del artista: salen de su página en Wikipedia y se guardan con
+  `song_id = "artist:<nombre plegado>"` (esquema v12, columna `artist`). Salen en la
+  respuesta de cualquier canción suya que no tenga dato propio, y como pregunta en una
+  sola de sus canciones. «Trivia del artista» (`GET /api/admin/trivia/artist?name=`)
+  resume sus canciones y deja completarlas con la IA.
+
 ## Probar sin internet
 
 ```bash
@@ -107,3 +226,7 @@ TAKI_DEMO_SONGS=24 bash scripts/dev.sh --demo
 Con la biblioteca demo vacía, `TAKI_DEMO_SONGS` la llena con canciones
 inventadas (artistas, años y géneros variados). La prueba e2e
 `apps/web/e2e/trivia.spec.ts` usa lo mismo.
+
+Con `TAKI_FAKE_AI=1` responde una IA de mentira (sin red ni costo real), con
+una Wikipedia inventada y una falla de «límite por minuto» cada 9 consultas,
+para ver cómo se ven los errores. `TAKI_AI_TICK_S=20` acelera el segundo plano.

@@ -1,4 +1,6 @@
-# Repertorio para Taki
+---
+title: "Repertorio para Taki"
+---
 
 Canciones que se cantan en Ecuador, para cargar con **Biblioteca → «Agregar canciones»**: copia el bloque de links del final (o el de una sección) y pégalo.
 

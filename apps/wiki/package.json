@@ -1,0 +1,25 @@
+{
+  "name": "wiki",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Wiki técnica de Taki: cómo funciona por dentro (lee los .md de docs/)",
+  "scripts": {
+    "dev": "astro dev --port 4332",
+    "build": "astro build",
+    "preview": "astro preview --port 4332",
+    "typecheck": "astro sync && tsc --noEmit",
+    "diagramas": "node diagramas/generar.mjs"
+  },
+  "dependencies": {
+    "@astrojs/starlight": "0.37.7",
+    "@fontsource/inter": "^5.1.0",
+    "@fontsource/space-grotesk": "^5.1.0",
+    "@taki/design-tokens": "workspace:*",
+    "astro": "5.18.2",
+    "sharp": "0.34.5"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}
