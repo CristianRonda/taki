@@ -16,8 +16,8 @@ TV. Los celulares de quienes cantan no instalan nada: entran escaneando un QR.
 
 ## 1. Baja el instalador
 
-Entra a la página de descargas de Taki y, en la última versión, baja el archivo de tu
-sistema:
+Entra a la [página de descargas de Taki](https://github.com/CristianRonda/taki-descargas/releases/latest)
+y, en **Assets**, baja el archivo de tu sistema:
 
 | Tu compu                         | Baja                        |
 | -------------------------------- | --------------------------- |

@@ -26,7 +26,6 @@ Todos los cambios importantes de Taki. El formato sigue
   audio está mal u otra cosa) y, si quiere, la salta de una vez. En la biblioteca
   queda en rojo como «Informada», primero en la pestaña «Letras», con quién lo dijo;
   se quita con «Ya está bien», y lo de la letra se olvida solo cuando la letra cambia.
-
 - **El admin en el celular**: barra arriba con el menú, buscar y feedback; el menú
   se abre encima y se cierra al elegir; todo a lo ancho de la pantalla, y la ficha
   de una canción a pantalla completa.

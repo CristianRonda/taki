@@ -77,3 +77,71 @@ jobs:
             Guía completa de instalación: [docs/INSTALACION.md](https://github.com/${{ github.repository }}/blob/${{ env.TAG }}/docs/INSTALACION.md).
           releaseDraft: false
           prerelease: false
+
+  # Publica los instaladores en el repo público CristianRonda/taki-descargas (el código
+  # sigue privado). Necesita el secreto PUBLIC_RELEASES_TOKEN: un token de GitHub con
+  # permiso «Contents: Read and write» solo sobre ese repo. Sin el secreto, se salta.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      PUBLIC_REPO: CristianRonda/taki-descargas
+      HAS_TOKEN: ${{ secrets.PUBLIC_RELEASES_TOKEN != '' }}
+    steps:
+      - if: env.HAS_TOKEN != 'true'
+        run: echo "::notice::Sin PUBLIC_RELEASES_TOKEN; no se publica en $PUBLIC_REPO."
+      - if: env.HAS_TOKEN == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - if: env.HAS_TOKEN == 'true'
+        name: Bajar los instaladores de este Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir dl
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D dl -p '*.dmg' -p '*.exe' -p '*.deb' -p '*.AppImage'
+          (cd dl && sha256sum * > SHA256SUMS.txt)
+      - if: env.HAS_TOKEN == 'true'
+        name: Notas de la versión (del CHANGELOG)
+        run: |
+          shopt -s nullglob
+          V="${TAG#v}"
+          awk -v v="$V" '$0 ~ "^## \\[?"v"\\]?" {on=1; next} on && /^## / {exit} on && /^\[/ {exit} on {print}' CHANGELOG.md > changes.md
+          B="https://github.com/$PUBLIC_REPO"
+          {
+            echo "## Descargar"
+            echo
+            echo "| Tu compu | Instalador |"
+            echo "| --- | --- |"
+            for f in dl/*.dmg; do echo "| Mac (Apple Silicon e Intel) | [\`$(basename "$f")\`]($B/releases/download/$TAG/$(basename "$f")) |"; done
+            for f in dl/*.exe; do echo "| Windows 10 u 11 | [\`$(basename "$f")\`]($B/releases/download/$TAG/$(basename "$f")) |"; done
+            for f in dl/*.deb; do echo "| Linux (Ubuntu, Debian) | [\`$(basename "$f")\`]($B/releases/download/$TAG/$(basename "$f")) |"; done
+            for f in dl/*.AppImage; do echo "| Linux (cualquiera) | [\`$(basename "$f")\`]($B/releases/download/$TAG/$(basename "$f")) |"; done
+            echo
+            echo "Cómo instalarlo, con los avisos de cada sistema (la app todavía no está firmada): [guía de instalación]($B/blob/main/INSTALACION.md)."
+            echo
+            cat changes.md
+            echo
+            echo "---"
+            echo
+            echo "<details><summary>Comprobar las descargas (SHA-256)</summary>"
+            echo
+            echo '```text'
+            cat dl/SHA256SUMS.txt
+            echo '```'
+            echo
+            echo "</details>"
+          } > notes.md
+      - if: env.HAS_TOKEN == 'true'
+        name: Crear el Release en el repo público
+        env:
+          GH_TOKEN: ${{ secrets.PUBLIC_RELEASES_TOKEN }}
+        run: |
+          if gh release view "$TAG" -R "$PUBLIC_REPO" > /dev/null 2>&1; then
+            gh release upload "$TAG" -R "$PUBLIC_REPO" dl/* --clobber
+            gh release edit "$TAG" -R "$PUBLIC_REPO" --notes-file notes.md
+          else
+            gh release create "$TAG" -R "$PUBLIC_REPO" --title "Taki ${TAG#v}" --notes-file notes.md --latest dl/*
+          fi

@@ -11,7 +11,8 @@ En **la compu** que va conectada a la TV. Los celulares no instalan nada: entran
 
 ## Baja el instalador
 
-En la página de descargas de Taki, en la última versión, baja el archivo de tu compu:
+En la [página de descargas de Taki](https://github.com/CristianRonda/taki-descargas/releases/latest),
+en **Assets**, baja el archivo de tu compu:
 
 | Tu compu                         | Baja                        |
 | -------------------------------- | --------------------------- |

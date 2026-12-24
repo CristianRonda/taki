@@ -30,7 +30,7 @@ _Taki_ es «canción» en kichwa.
 [![Astro](https://img.shields.io/badge/Astro_Starlight-5.18-BC52EE?style=flat-square&logo=astro&logoColor=white)](https://starlight.astro.build)
 [![Playwright](https://img.shields.io/badge/Playwright-1.63-2EAD33?style=flat-square&logo=playwright&logoColor=white)](https://playwright.dev)
 
-[Instalar Taki](docs/INSTALACION.md) · [Manual de usuario](docs/MANUAL.md) · [Cómo funciona por dentro](docs/README.md) · [Arquitectura](docs/ARCHITECTURE.md) · [Hoja de ruta](docs/ROADMAP.md)
+[**Bajar Taki**](https://github.com/CristianRonda/taki-descargas/releases/latest) · [Instalar Taki](docs/INSTALACION.md) · [Manual de usuario](docs/MANUAL.md) · [Cómo funciona por dentro](docs/README.md) · [Arquitectura](docs/ARCHITECTURE.md) · [Hoja de ruta](docs/ROADMAP.md)
 
 </div>
 
