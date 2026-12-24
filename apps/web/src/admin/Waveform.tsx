@@ -17,6 +17,8 @@ type Props = {
   selected: number | null;
   current: number | null;
   follow: boolean;
+  /** Alto de la onda grande (en el celular, con la vista horizontal, es más alta). */
+  height?: number;
   onSeek: (ms: number) => void;
   onSelect: (key: number) => void;
   onMove: (key: number, ms: number) => void;
@@ -25,7 +27,7 @@ type Props = {
 const ZOOMS = [5_000, 10_000, 20_000, 40_000];
 /** Hasta dónde se puede acercar con el gesto (los botones van por ZOOMS). */
 const MIN_WINDOW = 1_500;
-const MAIN_H = 150;
+const DEFAULT_MAIN_H = 150;
 const OVERVIEW_H = 34;
 
 /** Picos ya calculados por archivo (abrir el editor otra vez es instantáneo). */
@@ -51,7 +53,8 @@ export async function loadPeaks(url: string): Promise<Float32Array> {
 
 const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || "#888";
 
-export function Waveform({ url, nowMs, durationMs, marks, selected, current, follow, onSeek, onSelect, onMove }: Props) {
+export function Waveform({ url, nowMs, durationMs, marks, selected, current, follow, height, onSeek, onSelect, onMove }: Props) {
+  const MAIN_H = height ?? DEFAULT_MAIN_H;
   const [peaks, setPeaks] = useState<Float32Array | null>(null);
   const [err, setErr] = useState(false);
   const [windowMs, setWindowMs] = useState(ZOOMS[1]);
@@ -61,6 +64,9 @@ export function Waveform({ url, nowMs, durationMs, marks, selected, current, fol
   const main = useRef<HTMLCanvasElement>(null);
   const over = useRef<HTMLCanvasElement>(null);
   const drag = useRef<{ key: number | null; moved: boolean; x0: number; start0: number } | null>(null);
+  // Dedos sobre la onda (x de cada uno) y el pellizco en curso.
+  const fingers = useRef(new Map<number, number>());
+  const pinch = useRef<{ d: number; size: number; anchor: number } | null>(null);
 
   const maxWindow = Math.max(ZOOMS[ZOOMS.length - 1], durationMs || 0);
   const msPerPx = windowMs / width;
@@ -205,11 +211,24 @@ export function Waveform({ url, nowMs, durationMs, marks, selected, current, fol
       g.fillStyle = colors.now;
       g.fillRect(Math.round(nowMs / per), 0, 2, OVERVIEW_H);
     }
-  }, [peaks, nowMs, marks, selected, current, start, windowMs, msPerPx, width, durationMs, colors]);
+  }, [peaks, nowMs, marks, selected, current, start, windowMs, msPerPx, width, durationMs, colors, MAIN_H]);
 
   const xOf = (e: React.PointerEvent) => e.clientX - e.currentTarget.getBoundingClientRect().left;
+  const spread = () => {
+    const [a, b] = [...fingers.current.values()];
+    return { d: Math.max(20, Math.abs(a - b)), mid: (a + b) / 2 };
+  };
   const down = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const x = xOf(e);
+    if (e.pointerType === "touch") fingers.current.set(e.pointerId, x);
+    // Dos dedos: pellizcar para acercar o alejar (el instante entre los dedos se queda ahí).
+    if (fingers.current.size === 2) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      drag.current = null;
+      const { d, mid } = spread();
+      pinch.current = { d, size: windowMs, anchor: start + mid * msPerPx };
+      return;
+    }
     const key = hitMarker(marks, x, start, msPerPx);
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { key, moved: false, x0: x, start0: start };
@@ -218,6 +237,15 @@ export function Waveform({ url, nowMs, durationMs, marks, selected, current, fol
   const move = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const d = drag.current;
     const x = xOf(e);
+    if (fingers.current.has(e.pointerId)) fingers.current.set(e.pointerId, x);
+    const p = pinch.current;
+    if (p && fingers.current.size === 2) {
+      const { d: now, mid } = spread();
+      const size = Math.max(MIN_WINDOW, Math.min(maxWindow, (p.size * p.d) / now));
+      setWindowMs(size);
+      setStart(clampStart(p.anchor - mid * (size / width), size, durationMs));
+      return;
+    }
     // Cursor: una mano sobre las marcas.
     e.currentTarget.style.cursor = d?.key != null || hitMarker(marks, x, start, msPerPx) != null ? "ew-resize" : "pointer";
     if (!d || Math.abs(x - d.x0) < 3) return;
@@ -226,6 +254,13 @@ export function Waveform({ url, nowMs, durationMs, marks, selected, current, fol
     else setStart(clampStart(d.start0 - (x - d.x0) * msPerPx, windowMs, durationMs));
   };
   const up = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    fingers.current.delete(e.pointerId);
+    if (pinch.current) {
+      // Hasta soltar los dos dedos no se toca ni se arrastra nada.
+      if (fingers.current.size === 0) pinch.current = null;
+      drag.current = null;
+      return;
+    }
     const d = drag.current;
     drag.current = null;
     if (d && !d.moved && d.key == null) onSeek(Math.round(start + xOf(e) * msPerPx));
@@ -274,6 +309,7 @@ export function Waveform({ url, nowMs, durationMs, marks, selected, current, fol
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
+        onPointerCancel={up}
         role="img"
         aria-label="Forma de onda: toca para ir a ese momento, arrastra una marca para mover su línea"
       />
@@ -292,7 +328,7 @@ export function Waveform({ url, nowMs, durationMs, marks, selected, current, fol
             {err ? "No se pudo dibujar el sonido" : "Dibujando el sonido…"}
           </span>
         ) : (
-          <HelpTip text="Arrastra una marca para mover su línea · arrastra el fondo para recorrer · pellizca (o Ctrl + rueda) para acercar" />
+          <HelpTip text="Arrastra una marca para mover su línea · arrastra el fondo para recorrer · pellizca con dos dedos (o Ctrl + rueda) para acercar" />
         )}
         <span className="grow" />
         <button

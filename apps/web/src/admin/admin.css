@@ -3365,3 +3365,265 @@ body.dragging-line * {
     display: none;
   }
 }
+
+/* ---------- Editor de letra en el celular: una sola onda (horizontal o vertical) ---------- */
+.head-break,
+.view-switch,
+.more-btn {
+  display: none;
+}
+.lyrics-editor.on-phone {
+  height: 100dvh;
+  padding: calc(8px + env(safe-area-inset-top)) 12px calc(8px + env(safe-area-inset-bottom));
+  gap: 8px;
+}
+/* Arriba: título, Guardar y Cerrar. Debajo, las herramientas en una fila. */
+.on-phone .editor-head {
+  gap: 6px;
+  row-gap: 8px;
+}
+.on-phone .editor-head > .col {
+  order: 0;
+  flex: 1 1 0;
+}
+.on-phone .editor-head > .col .eyebrow {
+  display: none;
+}
+.on-phone .editor-head > .col b {
+  font-size: 17px !important;
+}
+.on-phone .editor-head > .btn {
+  order: 1;
+}
+.on-phone .head-break {
+  display: block;
+  order: 2;
+  flex-basis: 100%;
+  height: 0;
+}
+.on-phone .editor-head > .tool-btn {
+  order: 3;
+  width: 42px;
+  height: 42px;
+}
+.on-phone .editor-head > .tool-sep,
+.on-phone .kb-btn,
+.on-phone .keys-pop {
+  display: none;
+}
+.on-phone .editor-player {
+  gap: 8px;
+  padding-bottom: 8px;
+}
+/* La barra del reproductor: ▶, el reloj y el interruptor; debajo, lo demás. */
+.on-phone .editor-bar {
+  gap: 8px;
+  row-gap: 8px;
+}
+.on-phone .editor-bar > .grow,
+.on-phone .editor-bar > .tool-sep {
+  display: none;
+}
+.on-phone .editor-clock {
+  min-width: 0;
+  font-size: 14px;
+}
+/* Lo que se usa poco (velocidad, seguir, voz o canción, correr toda la letra), detrás de «Más». */
+.on-phone .editor-bar:not(.more-open) > .speed,
+.on-phone .editor-bar:not(.more-open) > .tool-btn:not(.play-btn):not(.more-btn),
+.on-phone .editor-bar:not(.more-open) > .tool-group,
+.on-phone .editor-bar:not(.more-open) > .nudge-all {
+  display: none;
+}
+.on-phone .more-btn {
+  display: inline-grid;
+  margin-left: auto;
+  order: 1;
+  width: 42px;
+  height: 42px;
+}
+.on-phone .editor-bar > .speed,
+.on-phone .editor-bar > .tool-btn:not(.play-btn):not(.more-btn),
+.on-phone .editor-bar > .tool-group,
+.on-phone .editor-bar > .nudge-all {
+  order: 3;
+}
+.on-phone .view-switch {
+  order: 2;
+  flex: 1 1 100%;
+  display: flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.view-switch button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--ink-soft);
+  font: 600 13px var(--font-sans);
+  cursor: pointer;
+}
+.view-switch button[aria-checked="true"] {
+  background: var(--ink);
+  color: var(--surface-0);
+}
+.on-phone .speed {
+  flex: 1 1 160px;
+}
+.on-phone .nudge-all:not(.side) {
+  flex: 1 1 100%;
+  justify-content: space-between;
+}
+.on-phone .nudge-all button {
+  flex: 1;
+  height: 34px;
+}
+/* Los botones de acercar y alejar, grandes para el dedo. */
+.on-phone .waveform .btn-sm {
+  min-width: 48px;
+  min-height: 44px;
+  font-size: 20px;
+}
+.on-phone .editor-body {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.on-phone .editor-foot {
+  padding-top: 8px;
+}
+.on-phone .editor-foot .btn {
+  min-height: 48px;
+}
+
+/* Vista horizontal: la onda grande arriba y, debajo, voces y mover líneas. */
+.view-h .editor-body {
+  display: block;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.view-h .tl-scroll,
+.view-h .side-scale {
+  display: none;
+}
+.view-h .editor-side {
+  overflow: visible;
+  padding: 2px 0;
+}
+
+/* Vista vertical: la línea de tiempo llena la pantalla; debajo, mover las elegidas. */
+.view-v .editor-player .waveform,
+.view-v .side-voices,
+.view-v .side-move > b {
+  display: none;
+}
+.view-v .editor-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.view-v .tl-scroll {
+  flex: 1;
+  min-height: 0;
+  touch-action: pan-y;
+}
+.view-v .editor-side {
+  flex: none;
+  overflow: visible;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+}
+.view-v .side-move {
+  flex: 1 1 100%;
+  gap: 6px !important;
+}
+/* Sin línea elegida no hay nada que correr: más espacio para la letra. */
+.view-v:not(.has-sel) .side-move,
+.view-v:not(.has-sel) .editor-side > span {
+  display: none;
+}
+/* Acercar y alejar: flotando abajo a la derecha de la línea de tiempo. */
+.view-v .editor-side {
+  order: 2;
+}
+.view-v .side-scale {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  z-index: 4;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 4px !important;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--surface-solid);
+  box-shadow: var(--glass-shadow);
+}
+.view-v .side-scale .muted {
+  min-width: 0 !important;
+  font-size: 12px;
+}
+.view-v .side-scale > b {
+  display: none;
+}
+.view-v .side-scale .btn {
+  min-width: 48px;
+  min-height: 40px;
+  font-size: 20px;
+}
+.on-phone .side-move .nudge-all {
+  display: flex;
+}
+.on-phone .side-move .nudge-all button {
+  flex: 1;
+}
+/* Las líneas: agarradera grande, el tiempo más angosto y sin el ▶ (tocar la regla salta ahí). */
+.on-phone .editor-lines {
+  right: 2px;
+}
+.on-phone .editor-lines li {
+  grid-template-columns: 26px 64px minmax(0, 1fr) 30px;
+  gap: 4px;
+  padding: 0 2px;
+  touch-action: pan-y;
+}
+.on-phone .editor-lines li.voiced {
+  grid-template-columns: 26px 64px 34px minmax(0, 1fr) 30px;
+}
+.on-phone .editor-lines li > .icon-btn {
+  display: none;
+}
+.on-phone .editor-lines li .grip {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  font-size: 18px;
+  touch-action: none;
+}
+.on-phone .editor-lines .field {
+  padding: 0 7px;
+  font-size: 14px;
+}
+.on-phone .editor-lines .time {
+  font-size: 13px;
+}
+.on-phone .voice-chip {
+  padding: 0;
+  justify-content: center;
+}
+.on-phone .voice-chip .ellipsis {
+  display: none;
+}

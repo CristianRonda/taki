@@ -183,3 +183,65 @@ test("en el admin cada canción dice qué trivia tiene y abre la suya", async ({
   await expect(page.getByTestId("ai-queue-state")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("en el celular el editor de letra muestra una onda a la vez y se acerca pellizcando", async ({ browser, baseURL }) => {
+  const ctx = await browser.newContext({ ...devices["iPhone 14"], baseURL });
+  const page = await ctx.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  await page.goto("/admin/canciones");
+  await page
+    .locator(".st-row")
+    .first()
+    .getByRole("button", { name: /Editar la letra/ })
+    .click();
+  const editor = page.getByTestId("lyrics-editor");
+  await expect(editor).toBeVisible();
+
+  // Dos dedos: se abren para acercar.
+  const cdp = await ctx.newCDPSession(page);
+  const spread = async (cx: number, cy: number, from: number, to: number, axis: "x" | "y") => {
+    const pts = (d: number) =>
+      axis === "x"
+        ? [
+            { x: cx - d / 2, y: cy, id: 1 },
+            { x: cx + d / 2, y: cy, id: 2 },
+          ]
+        : [
+            { x: cx, y: cy - d / 2, id: 1 },
+            { x: cx, y: cy + d / 2, id: 2 },
+          ];
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pts(from) });
+    for (let i = 1; i <= 6; i++)
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pts(from + ((to - from) * i) / 6) });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  };
+
+  // Horizontal: solo la onda acostada.
+  await page.getByTestId("editor-view").getByRole("radio", { name: "Horizontal" }).click();
+  await expect(editor.locator(".waveform")).toBeVisible();
+  await expect(editor.locator(".tl-scroll")).toBeHidden();
+  const wave = (await editor.locator(".waveform canvas").first().boundingBox())!;
+  await expect(editor.locator(".waveform .muted")).toHaveText("10 s");
+  await spread(wave.x + wave.width / 2, wave.y + wave.height / 2, 80, 240, "x");
+  await expect(editor.locator(".waveform .muted")).not.toHaveText("10 s");
+
+  // Vertical: solo la línea de tiempo, y se recuerda al volver a abrir.
+  await page.getByTestId("editor-view").getByRole("radio", { name: "Vertical" }).click();
+  await expect(editor.locator(".waveform")).toBeHidden();
+  const tl = (await editor.locator(".tl-scroll").boundingBox())!;
+  await expect(editor.locator(".side-scale .muted")).toHaveText("40 px/s");
+  await spread(tl.x + 50, tl.y + tl.height / 2, 60, 200, "y");
+  await expect(editor.locator(".side-scale .muted")).not.toHaveText("40 px/s");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await editor.getByRole("button", { name: "Cerrar", exact: true }).click();
+  await page
+    .locator(".st-row")
+    .first()
+    .getByRole("button", { name: /Editar la letra/ })
+    .click();
+  await expect(page.getByTestId("editor-view").getByRole("radio", { name: "Vertical" })).toHaveAttribute("aria-checked", "true");
+  expect(errors).toEqual([]);
+  await ctx.close();
+});

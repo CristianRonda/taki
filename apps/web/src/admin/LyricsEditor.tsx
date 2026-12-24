@@ -18,7 +18,26 @@ import { PickLyricsDialog } from "./LyricsTools";
 import { Waveform } from "./Waveform";
 import { nextStep } from "./wavePeaks";
 import { Icon } from "../ui/bits";
-import { FOLLOW, KEYBOARD, LIST, MIC, NOTE, PAUSE, PLAY, REDO, SAVE, SEARCH, SHIFT, UNDO, VOICES, WAVE } from "./icons";
+import {
+  FOLLOW,
+  KEYBOARD,
+  LIST,
+  MIC,
+  NOTE,
+  PAUSE,
+  PLAY,
+  REDO,
+  SAVE,
+  SEARCH,
+  SHIFT,
+  UNDO,
+  VOICES,
+  WAVE,
+  TUNE_ICON,
+  WAVE_H_ICON,
+  WAVE_V_ICON,
+} from "./icons";
+import { usePhone } from "./usePhone";
 import { SpeedSlider } from "./SpeedSlider";
 import { HelpTip } from "./HelpTip";
 
@@ -52,12 +71,18 @@ const SCALES = [12, 24, 40, 64, 100];
 const MIN_PX_S = 6;
 const MAX_PX_S = 240;
 /** La columna de la izquierda: los minutos, la onda vertical y las guías hasta cada línea. */
-const LABEL_W = 44;
-const WAVE_W = 120;
-const RULER_W = LABEL_W + WAVE_W;
-const LINK_W = 36;
-const LINES_LEFT = RULER_W + LINK_W + 4;
+type Geo = { LABEL_W: number; WAVE_W: number; RULER_W: number; LINK_W: number; LINES_LEFT: number };
+/** En el celular la columna es más angosta: la letra necesita el ancho. */
+function geoOf(phone: boolean): Geo {
+  const LABEL_W = phone ? 34 : 44;
+  const WAVE_W = phone ? 48 : 120;
+  const LINK_W = phone ? 12 : 36;
+  const RULER_W = LABEL_W + WAVE_W;
+  return { LABEL_W, WAVE_W, RULER_W, LINK_W, LINES_LEFT: RULER_W + LINK_W + 4 };
+}
 const PAD = 24;
+/** En el celular se ve una sola onda: la horizontal o la vertical (se recuerda). */
+const VIEW_KEY = "taki.editor.view";
 
 type SongData = { lyrics: LyricLine[]; audioUrl: string; vocalsUrl: string | null };
 
@@ -90,6 +115,14 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
   const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
   const [askClose, setAskClose] = useState(false);
   const [picking, setPicking] = useState(false);
+  const phone = usePhone();
+  const geo = geoOf(phone);
+  const [view, setViewState] = useState<"h" | "v">(() => (localStorage.getItem(VIEW_KEY) === "h" ? "h" : "v"));
+  const [more, setMore] = useState(false);
+  const setView = (v: "h" | "v") => {
+    localStorage.setItem(VIEW_KEY, v);
+    setViewState(v);
+  };
   /** La letra cambió en el servidor (sincronizar, elegir otra): al cerrar, que se vea. */
   const serverChanged = useRef(false);
   const audio = useRef<HTMLAudioElement>(null);
@@ -113,8 +146,35 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
       anchor.current = { ms: ((el.scrollTop + y - PAD) / px) * 1000, y };
       setPxPerS(Math.max(MIN_PX_S, Math.min(MAX_PX_S, px * Math.exp(-e.deltaY * 0.01))));
     };
+    // En el celular: pellizcar con dos dedos. El instante entre los dedos se queda ahí.
+    let pinch: { d: number; px: number } | null = null;
+    const dist = (t: TouchList) => Math.max(20, Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY));
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) pinch = { d: dist(e.touches), px: pxRef2.current };
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!pinch || e.touches.length !== 2) return;
+      e.preventDefault();
+      const y = (e.touches[0].clientY + e.touches[1].clientY) / 2 - el.getBoundingClientRect().top;
+      const px = pxRef2.current;
+      anchor.current = { ms: ((el.scrollTop + y - PAD) / px) * 1000, y };
+      setPxPerS(Math.max(MIN_PX_S, Math.min(MAX_PX_S, (pinch.px * dist(e.touches)) / pinch.d)));
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) pinch = null;
+    };
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchmove", onTouchMove, { passive: false });
+    el.addEventListener("touchend", onTouchEnd);
+    el.addEventListener("touchcancel", onTouchEnd);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchmove", onTouchMove);
+      el.removeEventListener("touchend", onTouchEnd);
+      el.removeEventListener("touchcancel", onTouchEnd);
+    };
     // El scroll aparece cuando ya hay letra.
   }, [rows != null]);
   useLayoutEffect(() => {
@@ -607,8 +667,10 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
     <Shell
       onClose={close}
       title={title}
+      className={phone ? `on-phone view-${view}${sel.size ? " has-sel" : ""}` : ""}
       tools={
         <>
+          <span className="head-break" aria-hidden="true" />
           <button
             type="button"
             className="tool-btn tip-below"
@@ -621,7 +683,7 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
           </button>
           <button
             type="button"
-            className="tool-btn tip-below"
+            className="tool-btn tip-below kb-btn"
             onClick={() => setKeys((v) => !v)}
             aria-pressed={keys}
             data-tip="Teclado"
@@ -713,7 +775,7 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
             onTimeUpdate={(e) => !playing && setNow(e.currentTarget.currentTime * 1000)}
           />
         )}
-        <div className="row editor-bar">
+        <div className={`row editor-bar${more ? " more-open" : ""}`}>
           <button
             type="button"
             className="tool-btn primary play-btn"
@@ -726,6 +788,28 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
           <span className="editor-clock">
             {fmtLineTime(now)} / {fmtLineTime(durationMs)}
           </span>
+          {phone && (
+            <button
+              type="button"
+              className="tool-btn more-btn"
+              aria-expanded={more}
+              aria-pressed={more}
+              onClick={() => setMore(!more)}
+              aria-label="Más controles: velocidad, seguir la canción y correr toda la letra"
+            >
+              <Icon d={TUNE_ICON} size={18} />
+            </button>
+          )}
+          {phone && (
+            <div className="view-switch" role="radiogroup" aria-label="Cómo se ve la onda" data-testid="editor-view">
+              {(["h", "v"] as const).map((v) => (
+                <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => setView(v)}>
+                  <Icon d={v === "h" ? WAVE_H_ICON : WAVE_V_ICON} size={16} />
+                  {v === "h" ? "Horizontal" : "Vertical"}
+                </button>
+              ))}
+            </div>
+          )}
           <SpeedSlider value={rate} onChange={setRate} />
           <span className="tool-sep" />
           <button
@@ -785,6 +869,7 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
             selected={focus}
             current={current}
             follow={follow}
+            height={phone && view === "h" ? 240 : undefined}
             onSeek={seekTo}
             onSelect={(k) => act.select(k)}
             onMove={(key, tMs) => {
@@ -867,15 +952,24 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
                 scroller={scroller}
                 pxPerMs={pxPerMs}
                 pad={PAD}
-                left={LABEL_W}
-                width={WAVE_W}
+                left={geo.LABEL_W}
+                width={geo.WAVE_W}
                 nowMs={now}
               />
             )}
-            <AddHere pxPerMs={pxPerMs} onAdd={(ms) => act.addAt(ms)}>
-              <Ruler height={height} pxPerMs={pxPerMs} rows={list} ys={ys} sel={sel} current={current} onSeek={(ms) => seekTo(ms)} />
+            <AddHere geo={geo} pxPerMs={pxPerMs} onAdd={(ms) => act.addAt(ms)}>
+              <Ruler
+                geo={geo}
+                height={height}
+                pxPerMs={pxPerMs}
+                rows={list}
+                ys={ys}
+                sel={sel}
+                current={current}
+                onSeek={(ms) => seekTo(ms)}
+              />
             </AddHere>
-            <ol className="editor-lines" style={{ left: LINES_LEFT }} aria-label="Líneas de la letra">
+            <ol className="editor-lines" style={{ left: geo.LINES_LEFT }} aria-label="Líneas de la letra">
               {list.map((r, i) => (
                 <LineRow
                   key={r.key}
@@ -901,7 +995,7 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
         </div>
 
         <aside className="editor-side" aria-label="Mover líneas">
-          <section className="col" style={{ gap: 8 }} data-testid="editor-voices">
+          <section className="col side-voices" style={{ gap: 8 }} data-testid="editor-voices">
             <b className="row" style={{ gap: 6 }}>
               <Icon d={VOICES} size={16} />
               <span className="grow">Voces</span>
@@ -953,7 +1047,7 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
               </button>
             )}
           </section>
-          <section className="col" style={{ gap: 8 }}>
+          <section className="col side-move" style={{ gap: 8 }}>
             <b className="row" style={{ gap: 6 }}>
               <span className="grow">{many ? `${sel.size} líneas elegidas` : sel.size ? "1 línea elegida" : "Ninguna línea elegida"}</span>
               <HelpTip text="Arrastra una línea hacia arriba o abajo para cambiar su tiempo. Con Ctrl (⌘ en la Mac) o ⌥ mientras arrastras, se mueven también todas las de abajo." />
@@ -984,7 +1078,7 @@ export function LyricsEditor({ songId, title, onClose }: { songId: string; title
               />
             </label>
           </section>
-          <section className="col" style={{ gap: 8 }}>
+          <section className="col side-scale" style={{ gap: 8 }}>
             <b>Escala</b>
             <div className="row" style={{ gap: 6 }}>
               <button
@@ -1071,7 +1165,8 @@ type RowActions = {
  * «+» para crear una línea justo ahí. El estado vive aquí: moverse por la onda
  * no vuelve a dibujar el editor.
  */
-function AddHere({ pxPerMs, onAdd, children }: { pxPerMs: number; onAdd: (ms: number) => void; children: React.ReactNode }) {
+function AddHere({ geo, pxPerMs, onAdd, children }: { geo: Geo; pxPerMs: number; onAdd: (ms: number) => void; children: React.ReactNode }) {
+  const { RULER_W, LINK_W } = geo;
   const [y, setY] = useState<number | null>(null);
   const ms = y == null ? 0 : Math.max(0, (y - PAD) / pxPerMs);
   return (
@@ -1110,6 +1205,7 @@ function AddHere({ pxPerMs, onAdd, children }: { pxPerMs: number; onAdd: (ms: nu
 
 /** La regla de tiempo vertical y las guías que unen cada línea con su instante. */
 const Ruler = memo(function Ruler({
+  geo,
   height,
   pxPerMs,
   rows,
@@ -1118,6 +1214,7 @@ const Ruler = memo(function Ruler({
   current,
   onSeek,
 }: {
+  geo: Geo;
   height: number;
   pxPerMs: number;
   rows: Row[];
@@ -1126,6 +1223,7 @@ const Ruler = memo(function Ruler({
   current: number | null;
   onSeek: (ms: number) => void;
 }) {
+  const { LABEL_W, RULER_W, LINK_W } = geo;
   const pxPerS = pxPerMs * 1000;
   const every = pxPerS >= 40 ? 5 : pxPerS >= 20 ? 10 : 30;
   const ticks: React.ReactNode[] = [];
@@ -1255,6 +1353,9 @@ const LineRow = memo(function LineRow({
       style={{ transform: `translateY(${y}px)` }}
       onPointerDown={(e) => {
         if (e.button !== 0 || interactive(e.target)) return;
+        // Con el dedo, la línea se arrastra solo desde la agarradera: en el resto
+        // se desliza la lista (si no, en el celular no habría cómo recorrerla).
+        if (e.pointerType === "touch" && !(e.target as HTMLElement).closest(".grip")) return;
         e.preventDefault();
         act.dragStart(r.key, e);
       }}
@@ -1345,9 +1446,11 @@ function Shell({
   title,
   onClose,
   tools,
+  className = "",
   children,
 }: {
   title: string;
+  className?: string;
   onClose: () => void;
   tools?: React.ReactNode;
   children: React.ReactNode;
@@ -1367,7 +1470,7 @@ function Shell({
   // panel y no contra la pantalla.
   return createPortal(
     <div className="sheet-bg admin-sheet editor-full">
-      <section className="lyrics-editor" role="dialog" aria-label="Editar letra" data-testid="lyrics-editor">
+      <section className={`lyrics-editor ${className}`} role="dialog" aria-label="Editar letra" data-testid="lyrics-editor">
         <header className="row editor-head">
           <div className="col grow" style={{ gap: 2, minWidth: 0 }}>
             <span className="eyebrow">Editar letra</span>

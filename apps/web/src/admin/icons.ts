@@ -1,6 +1,11 @@
 // Los trazos de los íconos del admin (para <Icon d={…} />), en un solo lugar.
 export const CLOCK = "M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0";
 export const WAVE = "M3 12h2M7 8v8M11 4v16M15 8v8M19 11v2";
+/** La onda acostada y la onda parada (el interruptor del editor en el celular). */
+export const WAVE_H_ICON = "M3 12h2M7 9v6M11 5v14M15 8v8M19 10v4M21 12h1";
+/** Ajustes (deslizadores). */
+export const TUNE_ICON = "M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4";
+export const WAVE_V_ICON = "M12 3v2M9 7h6M5 11h14M8 15h8M10 19h4M12 21v1";
 export const PENCIL = "M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4";
 export const LIST = "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01";
 export const MORE = "M5 12h.01M12 12h.01M19 12h.01";

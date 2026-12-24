@@ -44,6 +44,7 @@ import { placeToUrl, urlToPlace, type AdminPlace, type Step, type View } from ".
 import { Palette, type PaletteHit } from "./Palette";
 import { SEARCH } from "./icons";
 import { FeedbackButton } from "../ui/Feedback";
+import { usePhone } from "./usePhone";
 
 type Counts = { all: number; serious: number; lyrics: number; data: number };
 
@@ -94,19 +95,6 @@ const CHEVRON = "M9 6l6 6-6 6";
 const TV_ICON = "M3 5h18v12H3zM8 21h8M12 17v4";
 const COLLAPSE_ICON = "M15 6l-6 6 6 6";
 const MENU_ICON = "M4 7h16M4 12h16M4 17h16";
-const PHONE_MQ = "(max-width: 760px)";
-
-/** La pantalla es de celular (el admin cambia de diseño). */
-function usePhone() {
-  const [phone, setPhone] = useState(() => matchMedia(PHONE_MQ).matches);
-  useEffect(() => {
-    const mq = matchMedia(PHONE_MQ);
-    const on = () => setPhone(mq.matches);
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, []);
-  return phone;
-}
 /** El menú de la izquierda, angosto o ancho: se recuerda en esta compu. */
 const NAV_KEY = "taki.admin.navMini";
 
