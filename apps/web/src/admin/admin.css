@@ -3164,3 +3164,204 @@ body.dragging-line * {
 .admin-top .admin-feedback {
   order: 9;
 }
+
+/* ---------- Celular: barra arriba, menú que se abre encima y todo a lo ancho ---------- */
+.admin-mbar {
+  display: none;
+}
+@media (max-width: 760px) {
+  .admin,
+  .admin.nav-mini {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-mbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    padding-top: calc(8px + env(safe-area-inset-top));
+    background: linear-gradient(var(--surface-1), var(--surface-1)), var(--surface-0);
+    border-bottom: 1px solid var(--line);
+  }
+  .mbar-btn {
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .mbar-btn:active {
+    background: var(--surface-2);
+  }
+  .admin-nav {
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(300px, 86vw);
+    height: 100dvh;
+    overflow-y: auto;
+    z-index: 40;
+    padding: calc(18px + env(safe-area-inset-top)) 14px calc(18px + env(safe-area-inset-bottom));
+    background: linear-gradient(var(--surface-1), var(--surface-1)), var(--surface-0);
+    transform: translateX(-102%);
+    transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+    box-shadow: 12px 0 40px rgb(0 0 0 / 40%);
+  }
+  .nav-open .admin-nav {
+    transform: none;
+  }
+  .admin-nav .nav-collapse,
+  .admin-nav .nav-search kbd {
+    display: none;
+  }
+  .admin-nav button {
+    min-height: 44px;
+  }
+  .admin-nav-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    background: color-mix(in srgb, var(--surface-0) 60%, transparent);
+    backdrop-filter: blur(4px);
+  }
+  .admin-main {
+    padding: 16px 14px 40px;
+    gap: 16px;
+  }
+  .admin-top {
+    gap: 10px;
+  }
+  .admin-top h1 {
+    min-width: 0;
+    font-size: 24px;
+    flex-basis: 100%;
+    order: 0;
+    flex-wrap: wrap;
+  }
+  .admin-top input {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+  /* El feedback va en la barra de arriba. */
+  .admin-top .admin-feedback {
+    display: none;
+  }
+  .mbar-end {
+    display: flex;
+    gap: 2px;
+  }
+  .admin {
+    align-content: start;
+  }
+  .group-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .group-tile {
+    padding: 6px;
+  }
+  /* La fila de canción: portada, nombre y ▶ arriba; estado y botones abajo. */
+  .song-table,
+  .song-table.no-album,
+  .song-table.with-trivia,
+  .song-table.with-trivia.no-album {
+    --st-cols: 40px minmax(0, 1fr) auto;
+  }
+  .st-row,
+  .song-table.no-album .st-row,
+  .song-table.with-trivia .st-row,
+  .song-table.with-trivia.no-album .st-row {
+    grid-template-areas: "cover what time" "row2 row2 row2" "player player player";
+    gap: 6px 10px;
+  }
+  .st-row > .st-play {
+    grid-area: time;
+    justify-self: end;
+    opacity: 1;
+  }
+  .st-row > .st-sel,
+  .st-row > .st-n,
+  .st-row > .st-album,
+  .st-row > .st-trivia,
+  .st-row > .st-time {
+    display: none;
+  }
+  /* Estado a la izquierda y botones a la derecha, en la segunda fila entera
+     (si la columna del ▶ los midiera, le quitaría el espacio al título). */
+  .st-row > .st-light {
+    grid-area: 2 / 1 / 3 / -1;
+    justify-self: start;
+    align-self: center;
+    min-width: 0;
+    max-width: 45%;
+  }
+  .st-row > .st-actions {
+    grid-area: 2 / 1 / 3 / -1;
+    justify-self: end;
+  }
+  .st-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  /* La ficha de la canción: pantalla completa, sobre la barra de arriba. */
+  .admin .song-panel {
+    width: 100vw;
+    height: 100dvh;
+    z-index: 45;
+    border-left: 0;
+    padding: calc(12px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  }
+  .admin .song-panel > .row:first-child {
+    position: sticky;
+    top: calc(-12px - env(safe-area-inset-top));
+    z-index: 2;
+    margin: 0 -16px;
+    padding: 6px 16px;
+    background: var(--surface-solid);
+    border-bottom: 1px solid var(--line);
+  }
+  .admin .song-panel > .row:first-child .btn {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 18px;
+  }
+  /* En el celular no hay teclado: sin las teclas de ayuda de la búsqueda. */
+  .admin .find-help {
+    display: none;
+  }
+  /* Los selectores en una línea: si no caben, se deslizan de lado. */
+  .admin-main .segmented {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .admin-main .segmented::-webkit-scrollbar {
+    display: none;
+  }
+  .admin-main .segmented button {
+    white-space: nowrap;
+    flex: none;
+    padding: 8px 14px;
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .admin-nav {
+    transition: none;
+  }
+}
+/* Pantallas táctiles: sin tooltips (no hay mouse que los muestre y, aunque
+   invisibles, ensanchaban la página más allá de la pantalla). */
+@media (hover: none), (max-width: 760px) {
+  [data-tip]::after,
+  .admin-nav [data-tip]::after {
+    content: none;
+    display: none;
+  }
+}

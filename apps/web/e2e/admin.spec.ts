@@ -452,3 +452,47 @@ test("la carga de canciones se puede detener y seguir", async ({ page }) => {
   await expect(panel.getByTestId("import-counter")).toHaveText(/^(\d+) de \1$/, { timeout: 40_000 });
   await expect(panel.locator(".import-list li.stopped")).toHaveCount(0);
 });
+
+test("en el celular el admin cabe en la pantalla y el menú se abre y se cierra", async ({ browser, baseURL }) => {
+  const ctx = await browser.newContext({ ...devices["iPhone 14"], baseURL });
+  const page = await ctx.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const fits = async () => {
+    await page.waitForTimeout(300);
+    const [w, sw] = await page.evaluate(() => [innerWidth, document.documentElement.scrollWidth]);
+    expect(sw, `la página mide ${sw} px en una pantalla de ${w}`).toBeLessThanOrEqual(w);
+  };
+
+  for (const slug of ["canciones", "artistas", "agregar", "exportar", "personas", "ia", "preguntas"]) {
+    await page.goto(`/admin/${slug}`);
+    await expect(page.locator(".admin-top h1")).toBeVisible();
+    await fits();
+  }
+
+  // El menú está guardado a un lado y se abre con el botón de la barra
+  const menu = page.locator(".admin-nav");
+  await expect(menu).not.toBeInViewport();
+  await page.getByTestId("admin-menu").click();
+  await expect(menu).toBeInViewport();
+  await page.keyboard.press("Escape");
+  await expect(menu).not.toBeInViewport();
+
+  // Elegir una sección lo cierra solo
+  await page.getByTestId("admin-menu").click();
+  await nav(page, "Artistas");
+  await expect(page.locator(".admin-top h1")).toHaveText(/Artistas/);
+  await expect(menu).not.toBeInViewport();
+
+  // Tocar afuera también lo cierra
+  await page.getByTestId("admin-menu").click();
+  await page.mouse.click(380, 400);
+  await expect(menu).not.toBeInViewport();
+
+  // El feedback está en la barra de arriba
+  await page.getByTestId("feedback-open-mbar").click();
+  await expect(page.getByTestId("feedback")).toBeVisible();
+
+  expect(errors).toEqual([]);
+  await ctx.close();
+});

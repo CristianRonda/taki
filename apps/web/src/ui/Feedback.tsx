@@ -18,16 +18,24 @@ export function FeedbackButton({
   where,
   className = "btn btn-sm",
   label = "Opinar o reportar un error",
+  testId = "feedback-open",
 }: {
   where: string;
   className?: string;
   label?: string;
+  testId?: string;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className={`${className} fb-btn`} onClick={() => setOpen(true)} data-testid="feedback-open">
-        <Icon d={CHAT} size={16} width={2.2} />
+      <button
+        type="button"
+        className={`${className} fb-btn`}
+        onClick={() => setOpen(true)}
+        aria-label={label || "Opinar o reportar un error"}
+        data-testid={testId}
+      >
+        <Icon d={CHAT} size={label ? 16 : 20} width={2.2} />
         {label}
       </button>
       {open && <FeedbackSheet where={where} onClose={() => setOpen(false)} />}

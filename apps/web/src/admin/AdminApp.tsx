@@ -93,6 +93,20 @@ const GROUPS_KEY = "taki.admin.navOpen";
 const CHEVRON = "M9 6l6 6-6 6";
 const TV_ICON = "M3 5h18v12H3zM8 21h8M12 17v4";
 const COLLAPSE_ICON = "M15 6l-6 6 6 6";
+const MENU_ICON = "M4 7h16M4 12h16M4 17h16";
+const PHONE_MQ = "(max-width: 760px)";
+
+/** La pantalla es de celular (el admin cambia de diseño). */
+function usePhone() {
+  const [phone, setPhone] = useState(() => matchMedia(PHONE_MQ).matches);
+  useEffect(() => {
+    const mq = matchMedia(PHONE_MQ);
+    const on = () => setPhone(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return phone;
+}
 /** El menú de la izquierda, angosto o ancho: se recuerda en esta compu. */
 const NAV_KEY = "taki.admin.navMini";
 
@@ -238,7 +252,18 @@ export function AdminApp() {
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   });
-  const [mini, setMini] = useState(() => localStorage.getItem(NAV_KEY) === "1");
+  const [miniPref, setMini] = useState(() => localStorage.getItem(NAV_KEY) === "1");
+  // En el celular el menú angosto (solo íconos) no se usa: se abre completo encima.
+  const phone = usePhone();
+  const mini = miniPref && !phone;
+  // En el celular el menú se abre encima, con el botón de la barra de arriba.
+  const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => {
+    if (!navOpen) return;
+    const k = (e: KeyboardEvent) => e.key === "Escape" && setNavOpen(false);
+    addEventListener("keydown", k);
+    return () => removeEventListener("keydown", k);
+  }, [navOpen]);
   const [openGroups, setOpenGroups] = useState<Set<string>>(() => {
     try {
       return new Set(JSON.parse(localStorage.getItem(GROUPS_KEY) ?? '["songs"]') as string[]);
@@ -434,6 +459,7 @@ export function AdminApp() {
     }
   };
   const go = (v: View) => {
+    setNavOpen(false);
     setView(v);
     setBulkMsg(null);
     setFactFocus(null);
@@ -505,7 +531,29 @@ export function AdminApp() {
     null;
 
   return (
-    <div className={`admin${mini ? " nav-mini" : ""}`}>
+    <div className={`admin${mini ? " nav-mini" : ""}${navOpen ? " nav-open" : ""}`}>
+      <header className="admin-mbar">
+        <button
+          type="button"
+          className="mbar-btn"
+          onClick={() => setNavOpen(true)}
+          aria-label="Abrir el menú"
+          aria-expanded={navOpen}
+          data-testid="admin-menu"
+        >
+          <Icon d={MENU_ICON} size={22} />
+        </button>
+        <a href="/" aria-label="Inicio" className="mbar-logo">
+          <Logo size={26} />
+        </a>
+        <div className="mbar-end">
+          <FeedbackButton where={`admin-${view}`} className="mbar-btn" label="" testId="feedback-open-mbar" />
+          <button type="button" className="mbar-btn" onClick={() => setPalette(true)} aria-label="Buscar">
+            <Icon d={SEARCH} size={20} />
+          </button>
+        </div>
+      </header>
+      {navOpen && <div className="admin-nav-bg" onClick={() => setNavOpen(false)} aria-hidden="true" />}
       <ActivityBubble place="admin" />
       {/* Fuera de la lista: recargarla (p. ej. al sincronizar) no cierra el editor. */}
       <LyricsEditorHost />
