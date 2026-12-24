@@ -4,6 +4,14 @@ Todos los cambios importantes de Taki. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [versionado semántico](https://semver.org/lang/es/).
 
+## Sin publicar
+
+### Arreglos
+
+- **La app de Mac ya no se cierra de golpe si no puede arrancar** (por ejemplo, si
+  otro Taki ya usa el puerto 7777): muestra la ventana con el error y dónde están los
+  logs. Si el puerto está ocupado, dice que cierres el otro Taki y vuelvas a abrir.
+
 ## [0.2.2] · 2026-12-24
 
 ### Nuevo

@@ -125,9 +125,7 @@ pub async fn start(cfg: Config) -> anyhow::Result<Running> {
         }
     }
 
-    let listener = tokio::net::TcpListener::bind(("0.0.0.0", cfg.port))
-        .await
-        .map_err(|e| anyhow::anyhow!("no pude abrir el puerto {}: {e}", cfg.port))?;
+    let listener = tokio::net::TcpListener::bind(("0.0.0.0", cfg.port)).await.map_err(|e| bind_error(cfg.port, &e))?;
     let addr = listener.local_addr()?;
     state.set_port(addr.port());
     let app = api::router(state.clone());
@@ -150,6 +148,18 @@ pub async fn start(cfg: Config) -> anyhow::Result<Running> {
         }
     });
     Ok(Running { addr, state, task })
+}
+
+/// El caso común es otro Taki abierto (la app y `taki serve` a la vez): se dice qué
+/// hacer en vez del texto del sistema, que es lo que ve la persona en la ventana.
+fn bind_error(port: u16, e: &std::io::Error) -> anyhow::Error {
+    if e.kind() == std::io::ErrorKind::AddrInUse {
+        anyhow::anyhow!(
+            "Otro programa ya usa el puerto {port}. Si Taki ya está abierto (o corre `taki serve`), ciérralo y vuelve a abrir Taki."
+        )
+    } else {
+        anyhow::anyhow!("no pude abrir el puerto {port}: {e}")
+    }
 }
 
 /// Abre el puerto HTTPS. Si no se puede, Taki sigue sin micrófono en el celular.
@@ -200,5 +210,24 @@ mod tests {
         assert_eq!(real.songs_dir(), PathBuf::from("/datos/songs"));
         assert_ne!(demo.db_path(), real.db_path());
         assert!(!demo.songs_dir().starts_with(real.songs_dir()));
+    }
+}
+
+#[cfg(test)]
+mod bind_error_tests {
+    use super::bind_error;
+
+    #[test]
+    fn port_in_use_says_what_to_do() {
+        let e = std::io::Error::from(std::io::ErrorKind::AddrInUse);
+        let msg = format!("{:#}", bind_error(7777, &e));
+        assert!(msg.contains("Otro programa ya usa el puerto 7777"), "{msg}");
+        assert!(msg.contains("ciérralo"), "{msg}");
+    }
+
+    #[test]
+    fn other_errors_keep_the_system_detail() {
+        let e = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        assert!(format!("{:#}", bind_error(80, &e)).starts_with("no pude abrir el puerto 80"));
     }
 }
