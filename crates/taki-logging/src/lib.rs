@@ -11,11 +11,13 @@
 mod buffer;
 mod files;
 mod layer;
+mod metric;
 mod report;
 mod system;
 
 pub use buffer::{LogBuffer, LogEntry, LogQuery};
 pub use files::{format_json_line, tail_from_disk};
+pub use metric::{metric, set_metric_sink, Metric};
 pub use report::{report, ReportContext};
 pub use system::{system_info, SystemInfo};
 

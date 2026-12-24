@@ -1594,3 +1594,46 @@ kbd {
     linear-gradient(color-mix(in srgb, var(--rc) 10%, transparent), color-mix(in srgb, var(--rc) 10%, transparent)),
     color-mix(in srgb, var(--surface-0) 62%, transparent);
 }
+
+/* términos de Taki en el Doctor */
+.terms-ask {
+  border-color: color-mix(in srgb, var(--gold) 45%, transparent);
+  background: color-mix(in srgb, var(--gold) 6%, var(--surface-1));
+  margin-bottom: 20px;
+  gap: 14px;
+}
+.terms-points {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 18px;
+  line-height: 1.45;
+}
+.terms-ok {
+  gap: 12px;
+}
+.terms-text {
+  max-height: 320px;
+  overflow: auto;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 4px 20px 12px;
+  font-size: 16px;
+  line-height: 1.55;
+}
+.terms-text h3 {
+  font-size: 20px;
+  margin: 14px 0 6px;
+}
+.terms-text h4 {
+  font-size: 17px;
+  margin: 14px 0 4px;
+}
+.terms-text p,
+.terms-text ul,
+.terms-text ol {
+  margin: 6px 0;
+}

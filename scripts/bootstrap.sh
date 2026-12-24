@@ -33,7 +33,12 @@ echo "→ Navegador para las pruebas de punta a punta (Playwright)…"
 (cd apps/web && ./node_modules/.bin/playwright install chromium) || echo "⚠ No se pudo instalar el navegador de pruebas; check.sh --quick igual funciona."
 
 echo "→ Doctor (instala yt-dlp y ffmpeg si faltan)…"
-if ! TAKI_DATA_DIR="$PWD/.data" cargo run -q -p taki-server -- doctor --fix-all; then
+echo "  Para instalar hay que aceptar los términos de Taki y su política de privacidad"
+echo "  (docs/legal/terminos.md y docs/legal/privacidad.md), con el registro de uso en PostHog."
+ACCEPT=""
+read -r -p "  ¿Los aceptas? [s/N] " yes || true
+case "$yes" in s|S|si|sí|Sí|SI) ACCEPT="--accept-terms" ;; esac
+if ! TAKI_DATA_DIR="$PWD/.data" cargo run -q -p taki-server -- doctor $ACCEPT --fix-all; then
   echo
   echo "⚠ El Doctor no pudo dejar todo listo (mira arriba). Sin yt-dlp, «dev.sh» sin --demo no baja canciones."
 fi

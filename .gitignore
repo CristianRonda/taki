@@ -13,3 +13,7 @@ test-results/
 apps/manual/.astro/
 apps/wiki/.astro/
 apps/wiki/dist-una/
+
+# Claves locales (PostHog, etc.): nunca al repo.
+.env
+.env.*

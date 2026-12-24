@@ -34,4 +34,10 @@ export async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
   }
 }
 
-export const postJson = <T>(url: string) => getJson<T>(url, { method: "POST" });
+export const postJson = <T>(url: string, body?: unknown) =>
+  getJson<T>(
+    url,
+    body === undefined
+      ? { method: "POST" }
+      : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) },
+  );

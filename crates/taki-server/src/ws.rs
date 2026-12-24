@@ -175,6 +175,8 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
             match res {
                 Ok((p, token)) => {
                     tracing::info!(conn = conn.id, player = %p.name, color = %p.color, "entró a la sala");
+                    let players = st.room().players().iter().filter(|x| !x.removed).count();
+                    st.telemetry.capture("player_joined", serde_json::json!({ "players": players }));
                     if let Err(e) = st.library.remember_player(&p.name, &p.color, p.character) {
                         tracing::warn!(error = %e, "no se pudo guardar el jugador");
                     }
@@ -225,6 +227,7 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
                     let res = st.room().add_item(conn.actor().unwrap(), s.song, ItemStatus::Ready, partner.as_deref());
                     match res {
                         Ok(item_id) => {
+                            st.telemetry.capture("song_added", serde_json::json!({ "source": "library", "duet": partner.is_some() }));
                             st.room().advance(now);
                             conn.send(&ServerMsg::Added { item_id, title });
                             st.broadcast_room();
@@ -376,6 +379,10 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
         }
         ClientMsg::OpenRoom => {
             let Some(a) = owned_actor(conn) else { return };
+            if !st.terms.ok() {
+                tracing::warn!("intentaron abrir la sala sin aceptar los términos");
+                return conn.error("terms", crate::terms::NOT_ACCEPTED);
+            }
             room_op(st, conn, |r| r.open_room(a.as_actor()));
         }
         ClientMsg::Vote { singer, stars } => {
@@ -432,6 +439,7 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
                 return conn.error("report_failed", "No pudimos marcar la canción. Inténtalo otra vez.");
             }
             tracing::info!(song = %song_id, reason = reason.as_str(), by = %by, skip, "informaron un problema con la canción");
+            st.telemetry.capture("song_reported", serde_json::json!({ "reason": reason.as_str(), "skip": skip }));
             // Si es la que suena y se pidió, se salta ya.
             if skip {
                 let playing = {
@@ -458,6 +466,16 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
         ClientMsg::EndNight => {
             let Some(a) = owned_actor(conn) else { return };
             tracing::info!("el anfitrión terminó la noche");
+            let props = {
+                let room = st.room();
+                serde_json::json!({
+                    "songs": room.history().iter().filter(|h| !h.skipped).count(),
+                    "skipped": room.history().iter().filter(|h| h.skipped).count(),
+                    "players": room.players().iter().filter(|p| !p.removed).count(),
+                    "mode": room.settings().mode,
+                })
+            };
+            st.telemetry.capture("night_ended", props);
             room_op(st, conn, |r| r.end_night(a.as_actor(), now));
         }
         ClientMsg::SetStage { view } => {
@@ -550,6 +568,10 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
         ClientMsg::TriviaStart { settings } => {
             let Some(a) = owned_actor(conn) else { return };
             tracing::info!(?settings, "trivia: armar");
+            st.telemetry.capture(
+                "trivia_started",
+                serde_json::json!({ "versus": settings.versus, "questions": settings.length, "secs": settings.secs, "filter": settings.filter }),
+            );
             room_op(st, conn, |r| r.trivia_start(a.as_actor(), settings, now));
             crate::trivia::spawn_build_if_needed(st);
         }
@@ -714,6 +736,7 @@ async fn add_song(st: &Arc<AppState>, conn: &Conn, url: &str, partner: Option<St
     match res {
         Ok(item_id) => {
             tracing::info!(video = %id, %title, cached, duo = partner.is_some(), "canción agregada a la cola");
+            st.telemetry.capture("song_added", serde_json::json!({ "source": "youtube", "cached": cached, "duet": partner.is_some() }));
             conn.send(&ServerMsg::Added { item_id: item_id.clone(), title });
             if cached {
                 st.room().advance(now_ms());

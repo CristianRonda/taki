@@ -22,6 +22,8 @@ mod jobs;
 mod people;
 mod review;
 mod state;
+mod telemetry;
+pub mod terms;
 mod tls;
 mod trivia;
 mod wait;
@@ -110,7 +112,8 @@ pub async fn start(cfg: Config) -> anyhow::Result<Running> {
     if state.imports.pending() {
         crate::import::spawn(&state);
     }
-    if cfg.auto_update && !cfg.demo {
+    // Sin los términos aceptados no se instala ni se actualiza nada.
+    if cfg.auto_update && !cfg.demo && state.terms.ok() {
         if let Some(c) = report.get("ytdlp").filter(|c| c.fix.is_some() && c.status != taki_doctor::Status::Ok) {
             tracing::info!(detail = %c.detail, "actualizando yt-dlp antes de empezar");
             match taki_doctor::run_fix(&state.doctor_ctx(false), "install-ytdlp").await {
@@ -129,6 +132,8 @@ pub async fn start(cfg: Config) -> anyhow::Result<Running> {
     state.set_port(addr.port());
     let app = api::router(state.clone());
     state.spawn_ticker();
+    telemetry::spawn(&state);
+    state.telemetry.capture("app_started", serde_json::json!({ "library_songs": state.info().library_songs, "$set": { "app_version": env!("CARGO_PKG_VERSION"), "os": std::env::consts::OS } }));
     crate::ai_queue::spawn(&state);
     if cfg.port != 0 {
         start_https(&state, app.clone()).await;

@@ -43,6 +43,9 @@ enum Cmd {
         /// Salida en JSON.
         #[arg(long)]
         json: bool,
+        /// Acepta los términos de uso y la política de privacidad (docs/legal/).
+        #[arg(long)]
+        accept_terms: bool,
         #[arg(long, env = "TAKI_DEMO", value_parser = clap::builder::FalseyValueParser::new())]
         demo: bool,
         #[arg(long, env = "TAKI_PORT", default_value_t = 7777)]
@@ -92,8 +95,21 @@ async fn main() -> anyhow::Result<()> {
             }
             Ok(())
         }
-        Cmd::Doctor { fix, fix_all, json, demo, port } => {
+        Cmd::Doctor { fix, fix_all, json, demo, port, accept_terms } => {
             taki_logging::init_for_tests();
+            let terms = taki_server::terms::Terms::load((!demo).then(|| paths.data.join("terms.json")));
+            if accept_terms {
+                terms.accept(taki_server::terms::VERSION)?;
+                eprintln!("✓ Términos de Taki aceptados (versión {}).", taki_server::terms::VERSION);
+            }
+            if (fix.is_some() || fix_all) && !terms.ok() {
+                eprintln!(
+                    "Para instalar algo primero acepta los términos de Taki y su política de privacidad\n\
+                     (docs/legal/terminos.md y docs/legal/privacidad.md, o en el Doctor de la TV).\n\
+                     Incluyen el registro de uso y de errores con PostHog. Para aceptarlos aquí: taki doctor --accept-terms --fix-all"
+                );
+                std::process::exit(2);
+            }
             let http = reqwest::Client::builder().user_agent("Taki-Doctor").build()?;
             let ctx = taki_doctor::DoctorCtx { paths, http, demo, port, https_port: None, server_running: false };
             let mut fixes = vec![];

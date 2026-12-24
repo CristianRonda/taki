@@ -29,6 +29,8 @@ pub fn router(st: Arc<AppState>) -> Router {
         .route("/doctor/run", post(doctor_run))
         .route("/doctor/fix/{id}", post(doctor_fix))
         .route("/doctor/fix-all", post(doctor_fix_all))
+        .route("/terms", get(terms_get))
+        .route("/terms/accept", post(terms_accept))
         .route("/logs", get(logs_get).post(logs_post))
         .route("/logs/stream", get(logs_stream))
         .route("/debug/report", get(debug_report))
@@ -129,20 +131,70 @@ async fn doctor_run(State(st): St) -> Json<Value> {
 }
 
 /// Los arreglos instalan programas en esta compu: solo se piden desde ella,
-/// no desde cualquier celular del WiFi.
-fn fix_here(addr: SocketAddr) -> Option<Response> {
-    if addr.ip().is_loopback() {
-        return None;
+/// no desde cualquier celular del WiFi, y con los términos aceptados.
+fn fix_here(st: &AppState, addr: SocketAddr) -> Option<Response> {
+    if !addr.ip().is_loopback() {
+        tracing::warn!(%addr, "pidieron un arreglo del Doctor desde otro equipo");
+        return Some(
+            (StatusCode::FORBIDDEN, Json(json!({ "error": "Los arreglos se hacen desde la compu donde corre Taki" }))).into_response(),
+        );
     }
-    tracing::warn!(%addr, "pidieron un arreglo del Doctor desde otro equipo");
-    Some((StatusCode::FORBIDDEN, Json(json!({ "error": "Los arreglos se hacen desde la compu donde corre Taki" }))).into_response())
+    if !st.terms.ok() {
+        tracing::warn!("pidieron un arreglo del Doctor sin aceptar los términos");
+        return Some((StatusCode::FORBIDDEN, Json(json!({ "error": crate::terms::NOT_ACCEPTED, "code": "terms" }))).into_response());
+    }
+    None
+}
+
+/// Los términos y la privacidad, y si ya se aceptaron.
+async fn terms_get(State(st): St) -> Json<Value> {
+    let a = st.terms.accepted();
+    Json(json!({
+        "version": crate::terms::VERSION,
+        "accepted": st.terms.ok(),
+        "acceptedAt": a.filter(|a| a.version == crate::terms::VERSION).map(|a| a.at),
+        "installId": st.telemetry.install_id,
+        "terms": crate::terms::TERMS_MD,
+        "privacy": crate::terms::PRIVACY_MD,
+    }))
+}
+
+#[derive(Deserialize)]
+struct AcceptBody {
+    version: String,
+}
+
+/// Acepta los términos. Solo desde la compu donde corre Taki.
+async fn terms_accept(State(st): St, ConnectInfo(addr): ConnectInfo<SocketAddr>, Json(b): Json<AcceptBody>) -> Response {
+    if !addr.ip().is_loopback() {
+        tracing::warn!(%addr, "intentaron aceptar los términos desde otro equipo");
+        return (StatusCode::FORBIDDEN, Json(json!({ "error": "Los términos se aceptan desde la compu donde corre Taki" })))
+            .into_response();
+    }
+    match st.terms.accept(&b.version) {
+        Ok(a) => {
+            st.telemetry.capture("terms_accepted", json!({ "version": a.version, "$set": { "terms_version": a.version } }));
+            st.telemetry.capture("app_started", json!({ "library_songs": st.info().library_songs, "first": true }));
+            Json(json!({ "accepted": true, "acceptedAt": a.at })).into_response()
+        }
+        Err(e) => {
+            tracing::error!(error = %format!("{e:#}"), "no se pudieron aceptar los términos");
+            let msg = if b.version != crate::terms::VERSION {
+                "Los términos cambiaron. Recarga la página y léelos otra vez."
+            } else {
+                "No pudimos guardar que aceptaste. Inténtalo otra vez."
+            };
+            (StatusCode::CONFLICT, Json(json!({ "error": msg }))).into_response()
+        }
+    }
 }
 
 async fn doctor_fix(State(st): St, ConnectInfo(addr): ConnectInfo<SocketAddr>, Path(id): Path<String>) -> ApiResult<Response> {
-    if let Some(r) = fix_here(addr) {
+    if let Some(r) = fix_here(&st, addr) {
         return Ok(r);
     }
     let out = taki_doctor::run_fix(&st.doctor_ctx(true), &id).await?;
+    st.telemetry.capture("doctor_fix", json!({ "fix": id, "ok": out.ok, "all": false }));
     if out.ok && id == "install-separator" {
         st.spawn_separate_library();
     }
@@ -151,14 +203,16 @@ async fn doctor_fix(State(st): St, ConnectInfo(addr): ConnectInfo<SocketAddr>, P
 }
 
 async fn doctor_fix_all(State(st): St, ConnectInfo(addr): ConnectInfo<SocketAddr>) -> ApiResult<Response> {
-    if let Some(r) = fix_here(addr) {
+    if let Some(r) = fix_here(&st, addr) {
         return Ok(r);
     }
     let before = st.run_doctor(true).await;
     let mut outcomes = vec![];
     for c in before.checks.iter().filter(|c| matches!(c.status, taki_doctor::Status::Warn | taki_doctor::Status::Error)) {
         if let Some(f) = &c.fix {
-            outcomes.push(taki_doctor::run_fix(&st.doctor_ctx(true), &f.id).await?);
+            let o = taki_doctor::run_fix(&st.doctor_ctx(true), &f.id).await?;
+            st.telemetry.capture("doctor_fix", json!({ "fix": f.id, "ok": o.ok, "all": true }));
+            outcomes.push(o);
         }
     }
     let report = st.run_doctor(true).await;

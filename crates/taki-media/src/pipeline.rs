@@ -126,6 +126,11 @@ pub trait MediaSource: Send + Sync {
     }
 }
 
+/// Una letra sacada del audio (transcrita): por dónde, si salió y cuánto tardó.
+fn lyrics_metric(via: &str, ok: bool, t: Instant) {
+    taki_logging::metric("lyrics_transcribed", serde_json::json!({ "via": via, "ok": ok, "seconds": t.elapsed().as_secs() }));
+}
+
 pub struct YoutubeSource {
     /// Para sacar la letra con Groq (si el administrador lo eligió) y anotar su costo.
     pub ai: Option<Arc<crate::ai::Ai>>,
@@ -161,11 +166,15 @@ impl YoutubeSource {
             match ai.transcribe((&meta.id, &meta.title), audio, meta.duration_s as f64).await {
                 Ok(l) => {
                     tracing::info!(id = %meta.id, ms = t.elapsed().as_millis() as u64, found = l.is_some(), "letra sacada con Groq");
+                    lyrics_metric("groq", l.is_some(), t);
                     if l.is_some() {
                         return Ok(l);
                     }
                 }
-                Err(e) => tracing::warn!(id = %meta.id, error = %format!("{e:#}"), "Groq no pudo sacar la letra; pruebo en esta compu"),
+                Err(e) => {
+                    tracing::warn!(id = %meta.id, error = %format!("{e:#}"), "Groq no pudo sacar la letra; pruebo en esta compu");
+                    lyrics_metric("groq", false, t);
+                }
             }
         }
         let (Some(w), Some(ff)) = (LocalWhisper::find(&self.paths.bin()), self.ffmpeg()) else {
@@ -173,8 +182,9 @@ impl YoutubeSource {
             return Ok(None);
         };
         let t = Instant::now();
-        let l = w.transcribe(&ff, audio).await?;
+        let l = w.transcribe(&ff, audio).await.inspect_err(|_| lyrics_metric("whisper", false, t))?;
         tracing::info!(id = %meta.id, ms = t.elapsed().as_millis() as u64, found = l.is_some(), "letra sacada con whisper.cpp");
+        lyrics_metric("whisper", l.is_some(), t);
         Ok(l)
     }
 }
@@ -237,7 +247,10 @@ impl MediaSource for YoutubeSource {
     }
     async fn lyrics(&self, meta: &Meta, audio: &Path) -> anyhow::Result<Option<Lyrics>> {
         match self.lrclib.find(&meta.artist, &meta.title, meta.duration_s).await {
-            Ok(Some(l)) if l.synced => return Ok(Some(l)),
+            Ok(Some(l)) if l.synced => {
+                taki_logging::metric("lyrics_found", serde_json::json!({ "via": "lrclib", "synced": true }));
+                return Ok(Some(l));
+            }
             Ok(found) => {
                 // Sin letra o sin tiempos: la IA puede dar una sincronizada.
                 if let Some(ai) = self.lyrics_with_ai(meta, audio).await? {
@@ -298,8 +311,14 @@ impl MediaSource for YoutubeSource {
     async fn separate(&self, audio: &Path, background: bool) -> anyhow::Result<Option<(PathBuf, PathBuf)>> {
         let (Some(sep), Some(ff)) = (Separator::find(&self.paths.bin()), self.ffmpeg()) else { return Ok(None) };
         let t = Instant::now();
-        let out = sep.separate(&ff, audio, background).await?;
+        let out = sep.separate(&ff, audio, background).await.inspect_err(|_| {
+            taki_logging::metric("voice_separated", serde_json::json!({ "ok": false, "background": background }));
+        })?;
         tracing::info!(audio = %audio.display(), model = sep.model(), ms = t.elapsed().as_millis() as u64, "voz separada con IA");
+        taki_logging::metric(
+            "voice_separated",
+            serde_json::json!({ "ok": true, "background": background, "seconds": t.elapsed().as_secs(), "model": sep.model() }),
+        );
         Ok(Some(out))
     }
     async fn compact(&self, file: &Path, duration_s: u32, track: separate::Track) -> anyhow::Result<u64> {

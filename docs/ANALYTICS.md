@@ -1,0 +1,104 @@
+# Registro de uso (PostHog)
+
+Taki manda a PostHog (región EE. UU., `us.i.posthog.com`) **eventos de uso** y
+**avisos y errores de los logs**. Solo después de aceptar los términos
+(`docs/legal/`), y sin nombres de personas, títulos, letras, audio ni rutas.
+Código: `crates/taki-server/src/telemetry.rs` y `terms.rs`.
+
+## La clave
+
+Es la *Project API key* del proyecto (empieza con `phc_`). Se busca en este orden:
+
+1. `POSTHOG_API_KEY` o `TAKI_POSTHOG_KEY` en el entorno.
+2. La que se metió al compilar: el workflow de la versión la toma del secreto
+   `POSTHOG_API_KEY` de GitHub.
+3. En desarrollo (build `debug`), el `.env` de la raíz del repo: `POSTHOG_API_KEY=phc_…`.
+   El `.env` está en `.gitignore`: **nunca se commitea**.
+
+Va apagado cuando no hay clave, en las pruebas, con `TAKI_TELEMETRY=0` y en el modo
+demo (para probarlo en el demo: `TAKI_TELEMETRY=1`). `TAKI_POSTHOG_HOST` cambia el servidor.
+
+Prueba real contra el proyecto (manda un `taki_test` y un aviso de log):
+
+```bash
+POSTHOG_API_KEY="$(grep '^POSTHOG_API_KEY=' .env | cut -d= -f2-)" \
+  cargo test -p taki-server --lib -- posthog_real --ignored
+```
+
+## Quién es quién
+
+- Cada **compu** es una persona de PostHog: `distinct_id` es un código al azar que
+  se crea la primera vez (`<datos>/install-id`). Sale en el Doctor, en «Términos de Taki»,
+  para pedir que se borren sus datos.
+- Las personas de la sala **no** se identifican: solo se cuentan (`players`).
+- Todos los eventos llevan `app_version`, `os`, `arch`, `build` (`debug`/`release`) y
+  `demo`. **Filtra `build = release`** en los tableros para no mezclar el desarrollo.
+
+## Eventos
+
+| Evento | Cuándo | Propiedades |
+|---|---|---|
+| `terms_accepted` | Se aceptaron los términos | `version` |
+| `app_started` | Abrió Taki (con términos aceptados) | `library_songs` |
+| `night_opened` | El anfitrión abrió la sala | `mode` (`free`, `battle`, `teams`, `trivia`), `categories`, `scoring`, `voting`, `players` |
+| `night_started` | Empezó a sonar la primera canción | `mode`, `players` |
+| `player_joined` | Alguien entró a la sala | `players` (cuántos hay) |
+| `song_added` | Se agregó una canción a la cola | `source` (`youtube`/`library`), `cached`, `duet` |
+| `song_sung` | Terminó (o se saltó) una canción que sonó | `mode`, `battle`, `duet`, `singers`, `skipped`, `genre`, `duration_s`, `synced_lyrics`, `reactions`, `reactions_fire/clap/dale/boo`, `players` |
+| `lyrics_found` | La letra salió de LRCLIB | `via`, `synced` |
+| `lyrics_transcribed` | Se sacó la letra del audio | `via` (`groq`/`whisper`), `ok`, `seconds` |
+| `voice_separated` | Se separó la voz con IA | `ok`, `background`, `seconds`, `model` |
+| `trivia_started` | Se armó una trivia | `versus`, `questions`, `secs`, `filter` |
+| `trivia_finished` | La trivia llegó al final | `questions`, `total`, `teams`, `versus` |
+| `awards_started` | Empezaron Los Premios | `players`, `songs` |
+| `song_reported` | Se informó una canción con problemas | `reason`, `skip` |
+| `night_ended` | El anfitrión terminó la noche | `songs`, `skipped`, `players`, `mode` |
+| `doctor_fix` | Se usó un arreglo del Doctor | `fix`, `ok`, `all` |
+| `room_heartbeat` | Cada minuto mientras hay alguien conectado | `players`, `phase`, `mode`, `open`, `songs_sung` |
+
+Los avisos y errores van a **PostHog Logs** (`service.name = taki`), con
+`taki.install_id` y `service.version`. Antes de salir se quitan los campos con
+nombres, títulos, rutas o claves, y en el texto se tapan la carpeta del usuario,
+las IP y los correos.
+
+## Tablero sugerido
+
+Crea un tablero «Taki» con estos *insights* (todos con el filtro `build = release`):
+
+- **Compus activas** (Trends): `app_started`, *Unique users*, por día, semana y mes.
+- **Personas cantando ahora** (SQL): la suma del último latido de cada compu en los
+  últimos 2 minutos.
+
+  ```sql
+  SELECT sum(players) AS personas, count() AS salas
+  FROM (
+    SELECT distinct_id, argMax(toInt(properties.players), timestamp) AS players
+    FROM events
+    WHERE event = 'room_heartbeat' AND timestamp > now() - INTERVAL 2 MINUTE
+    GROUP BY distinct_id
+  )
+  ```
+
+- **Máximo de personas a la vez por día** (SQL):
+
+  ```sql
+  SELECT day, max(personas) AS pico
+  FROM (
+    SELECT toDate(timestamp) AS day, toStartOfMinute(timestamp) AS minute,
+           sum(toInt(properties.players)) AS personas
+    FROM events
+    WHERE event = 'room_heartbeat' AND timestamp > now() - INTERVAL 30 DAY
+    GROUP BY day, minute
+  )
+  GROUP BY day ORDER BY day
+  ```
+
+- **Canciones cantadas** (Trends): `song_sung` con `skipped = false`, *Total count*.
+- **Letras transcritas** (Trends): `lyrics_transcribed`, desglosado por `via` y `ok`.
+- **Modos más usados** (Trends, gráfico de torta): `night_opened` desglosado por `mode`;
+  y `song_sung` desglosado por `mode`.
+- **Géneros** (Trends): `song_sung` desglosado por `genre`.
+- **Arreglos del Doctor que fallan** (Trends): `doctor_fix` con `ok = false`, por `fix`.
+
+En los ajustes del proyecto de PostHog activa **«Discard client IP data»**: la
+política de privacidad dice que no se guarda la IP.

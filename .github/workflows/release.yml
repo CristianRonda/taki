@@ -48,6 +48,8 @@ jobs:
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Se mete en el ejecutable al compilar (registro de uso en PostHog; ver docs/ANALYTICS.md).
+          POSTHOG_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
         with:
           projectPath: apps/desktop
           tauriScript: bunx tauri

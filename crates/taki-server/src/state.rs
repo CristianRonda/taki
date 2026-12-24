@@ -60,6 +60,10 @@ pub struct AppState {
     pub trivia_rec: Mutex<Option<(i64, usize)>>,
     /// La IA (Groq): consultas, costo, tope y modelos.
     pub ai: Arc<taki_media::ai::Ai>,
+    /// Términos de uso: sin aceptarlos no se instala nada ni se abre la sala.
+    pub terms: Arc<crate::terms::Terms>,
+    /// Registro de uso y de errores en PostHog.
+    pub telemetry: crate::telemetry::Telemetry,
 }
 
 pub fn now_ms() -> u64 {
@@ -119,7 +123,19 @@ impl AppState {
         room.set_trivia_secs(
             library.setting(crate::trivia::SECS_KEY).ok().flatten().and_then(|v| v.parse().ok()).unwrap_or(taki_core::trivia::DEFAULT_SECS),
         );
+        // En el demo los términos vienen aceptados, salvo con TAKI_ASK_TERMS=1 (la e2e de los términos).
+        let ask = !cfg.demo || std::env::var("TAKI_ASK_TERMS").is_ok_and(|v| v == "1");
+        let terms_file = if cfg.demo { cfg.paths.data.join("demo").join("terms.json") } else { cfg.paths.data.join("terms.json") };
+        let terms = Arc::new(crate::terms::Terms::load(ask.then_some(terms_file)));
+        let telemetry = crate::telemetry::Telemetry::new(
+            crate::telemetry::sink_from_env(cfg.demo),
+            terms.clone(),
+            crate::telemetry::install_id(&cfg.paths.data.join("install-id")),
+            cfg.demo,
+        );
         Ok(Arc::new(Self {
+            terms,
+            telemetry,
             port: AtomicU16::new(cfg.port),
             https_port: AtomicU16::new(0),
             last_host: Mutex::new(library.setting("last_host").ok().flatten()),
@@ -206,6 +222,10 @@ impl AppState {
     /// Manda la sala actualizada a todos.
     pub fn broadcast_room(&self) {
         let view = self.room().view(now_ms());
+        {
+            let room = self.room();
+            self.telemetry.observe(&room);
+        }
         self.send(Audience::All, &ServerMsg::Room { room: view });
         self.persist();
         crate::trivia::persist_results(self);

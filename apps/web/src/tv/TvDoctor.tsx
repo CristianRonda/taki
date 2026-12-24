@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { errorText, getJson, postJson } from "../lib/api";
 import { log } from "../lib/logger";
 import { Logo } from "../ui/common";
+import { TvTerms, useTerms } from "./TvTerms";
 
 const ICON = { ok: "✓", warn: "!", error: "✕", info: "i" } as const;
 
@@ -12,6 +13,9 @@ export function TvDoctor({ onOpen }: { onOpen: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [out, setOut] = useState<FixOutcome | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const terms = useTerms();
+  // Sin aceptar los términos no se instala nada ni se abre la sala.
+  const agreed = !!terms.info?.accepted;
 
   const load = async (fresh: boolean) => {
     setBusy("check");
@@ -27,7 +31,7 @@ export function TvDoctor({ onOpen }: { onOpen: () => void }) {
   useEffect(() => void load(false), []);
 
   const fix = async (c: Check) => {
-    if (!c.fix) return;
+    if (!c.fix || !agreed) return;
     setBusy(c.fix.id);
     setOut(null);
     log("info", `Doctor: arreglo ${c.fix.id}`);
@@ -45,6 +49,7 @@ export function TvDoctor({ onOpen }: { onOpen: () => void }) {
   const fixable = report?.checks.filter((c) => c.fix && (c.status === "warn" || c.status === "error")) ?? [];
   const [details, setDetails] = useState(false);
   const fixAllAndOpen = async () => {
+    if (!agreed) return;
     if (fixable.length) {
       setBusy("all");
       try {
@@ -81,7 +86,13 @@ export function TvDoctor({ onOpen }: { onOpen: () => void }) {
           <button className="btn" disabled={!!busy} onClick={() => load(true)}>
             {busy === "check" ? "Revisando…" : "Revisar de nuevo"}
           </button>
-          <button className="btn btn-primary" disabled={!report?.ready || !!busy} onClick={onOpen} data-testid="open-room">
+          <button
+            className="btn btn-primary"
+            disabled={!report?.ready || !!busy || !agreed}
+            title={agreed ? undefined : "Primero acepta los términos"}
+            onClick={onOpen}
+            data-testid="open-room"
+          >
             Abrir la sala
           </button>
         </div>
@@ -90,6 +101,9 @@ export function TvDoctor({ onOpen }: { onOpen: () => void }) {
         <p role="alert" style={{ color: "var(--danger)", fontSize: 20 }}>
           {err}
         </p>
+      )}
+      {terms.info && !agreed && (
+        <TvTerms info={terms.info} onAccepted={(at) => terms.setInfo({ ...terms.info!, accepted: true, acceptedAt: at })} />
       )}
       <div className="doc-grid">
         <div className="col" style={{ gap: 6 }}>
@@ -109,7 +123,12 @@ export function TvDoctor({ onOpen }: { onOpen: () => void }) {
                 )}
               </span>
               {c.fix && c.status !== "ok" ? (
-                <button className={`btn btn-sm ${c.status === "info" ? "" : "btn-primary"}`} disabled={!!busy} onClick={() => fix(c)}>
+                <button
+                  className={`btn btn-sm ${c.status === "info" ? "" : "btn-primary"}`}
+                  disabled={!!busy || !agreed}
+                  title={agreed ? undefined : "Primero acepta los términos"}
+                  onClick={() => fix(c)}
+                >
                   {busy === c.fix.id ? "Instalando…" : c.fix.label}
                 </button>
               ) : (
@@ -118,7 +137,10 @@ export function TvDoctor({ onOpen }: { onOpen: () => void }) {
             </div>
           ))}
         </div>
-        <GroqKey onSaved={() => load(true)} />
+        <div className="col" style={{ gap: 20 }}>
+          {terms.info && agreed && <TvTerms info={terms.info} onAccepted={() => {}} />}
+          <GroqKey onSaved={() => load(true)} />
+        </div>
       </div>
       {out && (
         <div className="col">
@@ -136,9 +158,11 @@ export function TvDoctor({ onOpen }: { onOpen: () => void }) {
       )}
       <div className="row" style={{ marginTop: "auto" }}>
         <span className="muted grow">
-          {report && !report.ready
-            ? "Hay que arreglar lo marcado en rojo antes de abrir la sala."
-            : "yt-dlp debe estar al día para que YouTube no falle. Lo demás puede esperar."}
+          {!agreed
+            ? "Acepta los términos para instalar lo que falta y abrir la sala."
+            : report && !report.ready
+              ? "Hay que arreglar lo marcado en rojo antes de abrir la sala."
+              : "yt-dlp debe estar al día para que YouTube no falle. Lo demás puede esperar."}
         </span>
         <button className="btn btn-ghost" onClick={() => setDetails((d) => !d)}>
           {details ? "Ocultar detalles técnicos" : "Ver detalles técnicos"}
@@ -147,7 +171,7 @@ export function TvDoctor({ onOpen }: { onOpen: () => void }) {
           Debug
         </a>
         {fixable.length > 0 && (
-          <button className="btn btn-primary" disabled={!!busy} onClick={fixAllAndOpen}>
+          <button className="btn btn-primary" disabled={!!busy || !agreed} onClick={fixAllAndOpen}>
             {busy === "all" ? "Arreglando…" : "Arreglar todo y empezar"}
           </button>
         )}

@@ -8,6 +8,16 @@ Todos los cambios importantes de Taki. El formato sigue
 
 ### Nuevo
 
+- **Términos de uso y privacidad** (`docs/legal/`): el Doctor los muestra al abrir
+  Taki por primera vez, con un resumen y los dos textos completos. Hasta aceptarlos
+  no se instala nada (ni desde la TV, ni con `taki doctor --fix`, ni al arrancar) y no
+  se abre la sala. Si los textos cambian, se piden otra vez.
+- **Registro de uso con PostHog** (obligatorio al aceptar los términos): salas
+  abiertas, canciones cantadas, letras transcritas, modos de juego, trivia, premios,
+  arreglos del Doctor y, cada minuto, cuántas personas hay conectadas (para ver
+  cuántas cantan a la vez). Los avisos y errores de los logs van a PostHog Logs.
+  Sin nombres, títulos, letras ni audio; los logs se limpian de rutas, IP y correos.
+  Eventos y tablero en `docs/ANALYTICS.md`.
 - **Informar una canción**: en los controles de la canción hay una bandera. Quien
   canta (o el anfitrión) elige qué pasa (la letra no calza, es de otra canción, el
   audio está mal u otra cosa) y, si quiere, la salta de una vez. En la biblioteca
