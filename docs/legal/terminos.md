@@ -1,6 +1,6 @@
 # Términos de uso de Taki
 
-**Versión 2026-12-24** · Responsable: **Taki** — [NOMBRE DEL RESPONSABLE], [CORREO DE CONTACTO]
+**Versión 2026-12-24** · Responsable: **Taki** — Cristian Ronda, cristian.ronda.dev@gmail.com
 
 ## 1. Qué es Taki
 
@@ -38,4 +38,4 @@ Estos términos se rigen por las leyes de la República del Ecuador.
 
 ## 9. Contacto
 
-Dudas, quejas o pedidos: [CORREO DE CONTACTO].
+Dudas, quejas o pedidos: cristian.ronda.dev@gmail.com.
