@@ -34,10 +34,12 @@ const server = (port: number, extra: Record<string, string> = {}) => ({
 
 export default defineConfig({
   testDir: "e2e",
-  timeout: 150_000,
+  // En GitHub Actions la máquina es más lenta (y la noche completa corre a tiempo real):
+  // ahí va de una en una y con más margen.
+  timeout: process.env.CI ? 300_000 : 150_000,
   // Cada prueba abre una TV y varios celulares: con más de dos a la vez la compu se ahoga
   // y fallan por tiempo (no por la app).
-  workers: 2,
+  workers: process.env.CI ? 1 : 2,
   reporter: [["list"]],
   outputDir: "test-results",
   // Salida de audio falsa: el reloj del audio no depende de los parlantes de la
