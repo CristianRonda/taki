@@ -1,7 +1,8 @@
 name: Release
 
 # Al subir un tag vX.Y.Z compila la app de escritorio para Mac (universal: Apple
-# Silicon e Intel) y Windows, y la deja en el Release de GitHub de ese tag.
+# Silicon e Intel), Windows y Linux (.deb y .AppImage), y la deja en el Release de
+# GitHub de ese tag.
 # También se puede correr a mano desde la pestaña Actions con un tag que ya exista.
 
 on:
@@ -28,6 +29,9 @@ jobs:
           - os: windows-latest
             args: ""
             rust_targets: ""
+          - os: ubuntu-22.04
+            args: ""
+            rust_targets: ""
     runs-on: ${{ matrix.os }}
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
@@ -35,6 +39,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref }}
+      # Lo que Tauri necesita para compilar en Linux (WebKitGTK y compañía).
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev build-essential
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.rust_targets }}
@@ -57,10 +66,11 @@ jobs:
           tagName: ${{ env.TAG }}
           releaseName: "Taki ${{ env.TAG }}"
           releaseBody: |
-            Instaladores de Taki para Mac y Windows. Los cambios están en [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/${{ env.TAG }}/CHANGELOG.md).
+            Instaladores de Taki para Mac, Windows y Linux. Los cambios están en [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/${{ env.TAG }}/CHANGELOG.md).
 
             - **Mac** (Apple Silicon e Intel): abre el `.dmg` y arrastra Taki a Aplicaciones. Como la app aún no está firmada, la primera vez ábrela con clic derecho → **Abrir**.
             - **Windows**: corre el `*-setup.exe`. Si SmartScreen avisa, toca **Más información** → **Ejecutar de todas formas**.
+            - **Linux**: en Ubuntu o Debian instala el `.deb` (`sudo apt install ./Taki_*.deb`); en otras, dale permiso de ejecutar al `.AppImage` (`chmod +x`) y ábrelo.
 
             Al abrirla, el Doctor instala lo que falte (yt-dlp, ffmpeg y, si quieres, la IA para quitar la voz).
           releaseDraft: false

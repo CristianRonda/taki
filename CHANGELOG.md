@@ -4,7 +4,7 @@ Todos los cambios importantes de Taki. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [versionado semántico](https://semver.org/lang/es/).
 
-## [0.2.2] · 2026-12-23
+## [0.2.2] · 2026-12-24
 
 ### Nuevo
 
@@ -37,6 +37,7 @@ Todos los cambios importantes de Taki. El formato sigue
   prohibido usarlo para entrenar IA (`NO-AI-TRAINING.md`, y `robots.txt` en el manual y
   la wiki contra los rastreadores de IA). **Guía para agentes de IA** (`AGENTS.md`):
   módulos, estilo de código, pruebas, seguridad y git; `CLAUDE.md` la importa.
+- **Instaladores para Linux** (`.deb` y `.AppImage`) además de Mac y Windows.
 - **Hoja de ruta** nueva por versiones (`docs/ROADMAP.md`): animaciones, encontrar
   mejor las canciones, elegir la IA y Taki distribuido.
 
@@ -138,5 +139,6 @@ Todos los cambios importantes de Taki. El formato sigue
 - App de escritorio con Tauri 2, Docker, scripts de chequeo y CI.
 - Diseño v1, puntaje de voz, separación de voz con IA y voces de la canción.
 
+[0.2.2]: https://github.com/CristianRonda/taki/releases/tag/v0.2.2
 [0.2.1]: https://github.com/CristianRonda/taki/releases/tag/v0.2.1
 [0.2.0]: https://github.com/CristianRonda/taki/releases/tag/v0.2.0
