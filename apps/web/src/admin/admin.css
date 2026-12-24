@@ -3160,3 +3160,7 @@ body.dragging-line * {
 .nav-mini .nav-groups {
   overflow: visible;
 }
+
+.admin-top .admin-feedback {
+  order: 9;
+}

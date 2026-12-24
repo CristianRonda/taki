@@ -10,6 +10,7 @@ import { AWARD_LABEL, fmtPoints, fmtStars, modeOf, nameOf, playerOf, ranking, ty
 import { useNow } from "../lib/useTaki";
 import { Avatar, GenreBackdrop, Icon, Stars } from "../ui/bits";
 import { ReactionIcon } from "../ui/reactions";
+import { FeedbackButton } from "../ui/Feedback";
 
 type Tab = "general" | "voice" | "public";
 
@@ -618,6 +619,9 @@ export function TvTribune({ room }: { room: RoomView }) {
         <Icon d="M3 8l4 4 5-7 5 7 4-4-2 11H5z" size={18} color="var(--gold)" /> El anfitrión cierra Los Premios desde su celular ·{" "}
         {modeOf(room.settings.mode).name}
       </p>
+      <div className="fb-corner">
+        <FeedbackButton where="tribune" />
+      </div>
     </main>
   );
 }

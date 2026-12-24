@@ -1,6 +1,6 @@
 # Política de privacidad de Taki
 
-**Versión 2026-12-24** · Responsable: **Taki** — Cristian Ronda, cristian.ronda.dev@gmail.com
+**Versión 2026-12-24.2** · Responsable: **Taki** — Cristian Ronda, cristian.ronda.dev@gmail.com
 
 ## Lo que se queda en tu compu
 
@@ -21,7 +21,11 @@ Al aceptar los términos, Taki manda a **PostHog** (PostHog Inc., Estados Unidos
 2. **Datos técnicos**: la versión de Taki, el sistema operativo, el idioma y un **código al azar** que identifica tu compu (no tiene que ver con tu nombre ni con tu cuenta).
 3. **Errores y avisos de los logs**. Antes de mandarlos les quitamos las rutas de tus carpetas, las direcciones IP, los correos y los campos con nombres o títulos.
 
-**Nunca mandamos**: nombres de personas, títulos o artistas de las canciones, letras, audio, voz, la key de Groq ni el contenido de tu biblioteca.
+**Nunca mandamos** (salvo lo que tú escribas en el feedback): nombres de personas, títulos o artistas de las canciones, letras, audio, voz, la key de Groq ni el contenido de tu biblioteca.
+
+## Si nos mandas tu opinión o un error
+
+El botón «Opinar o reportar un error» manda a PostHog **lo que tú escribas**, el tipo (opinión o error), desde qué pantalla lo mandaste y, solo si lo pones, **tu correo** para responderte. No escribas ahí datos de otras personas. Lo usamos solo para mejorar Taki y responderte.
 
 ## Para qué
 

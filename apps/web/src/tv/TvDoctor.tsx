@@ -4,6 +4,7 @@ import { errorText, getJson, postJson } from "../lib/api";
 import { log } from "../lib/logger";
 import { Logo } from "../ui/common";
 import { TvTerms, useTerms } from "./TvTerms";
+import { FeedbackButton } from "../ui/Feedback";
 
 const ICON = { ok: "✓", warn: "!", error: "✕", info: "i" } as const;
 
@@ -170,6 +171,7 @@ export function TvDoctor({ onOpen }: { onOpen: () => void }) {
         <a className="btn btn-ghost" href="/debug">
           Debug
         </a>
+        {agreed && <FeedbackButton where="doctor" className="btn btn-ghost" />}
         {fixable.length > 0 && (
           <button className="btn btn-primary" disabled={!!busy || !agreed} onClick={fixAllAndOpen}>
             {busy === "all" ? "Arreglando…" : "Arreglar todo y empezar"}

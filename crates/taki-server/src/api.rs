@@ -31,6 +31,7 @@ pub fn router(st: Arc<AppState>) -> Router {
         .route("/doctor/fix-all", post(doctor_fix_all))
         .route("/terms", get(terms_get))
         .route("/terms/accept", post(terms_accept))
+        .route("/feedback", post(feedback))
         .route("/logs", get(logs_get).post(logs_post))
         .route("/logs/stream", get(logs_stream))
         .route("/debug/report", get(debug_report))
@@ -144,6 +145,44 @@ fn fix_here(st: &AppState, addr: SocketAddr) -> Option<Response> {
         return Some((StatusCode::FORBIDDEN, Json(json!({ "error": crate::terms::NOT_ACCEPTED, "code": "terms" }))).into_response());
     }
     None
+}
+
+#[derive(Deserialize)]
+struct FeedbackBody {
+    /// `idea` · `bug`
+    kind: String,
+    message: String,
+    email: Option<String>,
+    /// Desde qué pantalla: `tribune`, `trivia-final`, `teams-final`, `admin`, `doctor`…
+    #[serde(rename = "where")]
+    from: Option<String>,
+}
+
+/// Una opinión o un error que alguien quiere contarnos: va a la encuesta de PostHog.
+async fn feedback(State(st): St, Json(b): Json<FeedbackBody>) -> Response {
+    let message = b.message.trim();
+    if message.chars().count() < 3 {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Cuéntanos un poco más" }))).into_response();
+    }
+    if message.chars().count() > 4000 {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Es muy largo: hasta 4000 letras" }))).into_response();
+    }
+    let email = b.email.as_deref().map(str::trim).filter(|e| !e.is_empty());
+    if email.is_some_and(|e| e.len() > 200 || !e.contains('@')) {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "Ese correo no se ve bien" }))).into_response();
+    }
+    let kind = if b.kind == "bug" { "bug" } else { "idea" };
+    let from = b.from.as_deref().unwrap_or("?").chars().take(40).collect::<String>();
+    match st.telemetry.feedback(kind, message, email, &from, &st.http).await {
+        Ok(sent) => {
+            tracing::info!(kind, from, sent, "feedback recibido");
+            Json(json!({ "sent": sent })).into_response()
+        }
+        Err(e) => {
+            tracing::warn!(error = %format!("{e:#}"), kind, "no se pudo mandar el feedback");
+            (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": e.to_string() }))).into_response()
+        }
+    }
 }
 
 /// Los términos y la privacidad, y si ya se aceptaron.

@@ -1,6 +1,6 @@
 # Términos de uso de Taki
 
-**Versión 2026-12-24** · Responsable: **Taki** — Cristian Ronda, cristian.ronda.dev@gmail.com
+**Versión 2026-12-24.2** · Responsable: **Taki** — Cristian Ronda, cristian.ronda.dev@gmail.com
 
 ## 1. Qué es Taki
 
@@ -14,7 +14,7 @@ Para instalar los programas que necesita Taki (desde el Doctor) y para abrir la 
 
 **Al aceptar, aceptas que Taki registre cómo se usa y qué errores tiene, y que lo mande a PostHog**, nuestro proveedor de analítica. Este registro no se puede apagar: es parte de Taki y nos sirve para saber qué arreglar y qué mejorar.
 
-Se registran cosas como: que se abrió una sala, cuántas personas hay conectadas, cuántas canciones se cantaron y en qué modo, cuántas letras se transcribieron, qué arreglos del Doctor funcionaron y los errores y avisos de los logs. **Nunca** se mandan los nombres de las personas, los títulos de las canciones, las letras, el audio ni la voz. El detalle está en la política de privacidad.
+Se registran cosas como: que se abrió una sala, cuántas personas hay conectadas, cuántas canciones se cantaron y en qué modo, cuántas letras se transcribieron, qué arreglos del Doctor funcionaron y los errores y avisos de los logs. **Nunca** se mandan los nombres de las personas, los títulos de las canciones, las letras, el audio ni la voz. Si usas el botón de feedback, se manda lo que escribas y, si lo pones, tu correo. El detalle está en la política de privacidad.
 
 ## 4. Programas de terceros
 

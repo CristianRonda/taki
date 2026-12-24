@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::RwLock;
 
 /// Sube esta versión cada vez que cambien los textos: obliga a aceptarlos de nuevo.
-pub const VERSION: &str = "2026-12-24";
+pub const VERSION: &str = "2026-12-24.2";
 pub const TERMS_MD: &str = include_str!("../../../docs/legal/terminos.md");
 pub const PRIVACY_MD: &str = include_str!("../../../docs/legal/privacidad.md");
 

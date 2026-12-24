@@ -14,6 +14,7 @@ import "../../tv/teams/teams.css";
 import "./teams-phone.css";
 import { buzz } from "../../lib/haptics";
 import { inRoom } from "../../lib/night";
+import { FeedbackButton } from "../../ui/Feedback";
 
 type P = {
   t: Taki;
@@ -924,6 +925,9 @@ export function PhoneWatch({ t, room, game, meId, isHost, onSettings }: P) {
         ) : game.stage !== "final" && game.stage !== "singing" ? (
           <WaitHost room={room} />
         ) : null}
+        {game.stage === "final" && (
+          <FeedbackButton where="phone-teams-final" className="btn btn-ghost btn-sm" label="¿Cómo estuvo? Opina o reporta un error" />
+        )}
       </div>
     </Shell>
   );

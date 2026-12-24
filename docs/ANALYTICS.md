@@ -54,6 +54,7 @@ POSTHOG_API_KEY="$(grep '^POSTHOG_API_KEY=' .env | cut -d= -f2-)" \
 | `song_reported` | Se informó una canción con problemas | `reason`, `skip` |
 | `night_ended` | El anfitrión terminó la noche | `songs`, `skipped`, `players`, `mode` |
 | `doctor_fix` | Se usó un arreglo del Doctor | `fix`, `ok`, `all` |
+| `survey sent` | Alguien mandó feedback («Opinar o reportar un error») | Respuestas de la encuesta «Feedback de Taki», `feedback_kind` (`idea`/`bug`), `feedback_from` (pantalla) |
 | `room_heartbeat` | Cada minuto mientras hay alguien conectado | `players`, `phase`, `mode`, `open`, `songs_sung` |
 
 Los avisos y errores van a **PostHog Logs** (`service.name = taki`), con
@@ -102,3 +103,14 @@ Crea un tablero «Taki» con estos *insights* (todos con el filtro `build = rele
 
 En los ajustes del proyecto de PostHog activa **«Discard client IP data»**: la
 política de privacidad dice que no se guarda la IP.
+
+## Feedback
+
+El botón «Opinar o reportar un error» (`apps/web/src/ui/Feedback.tsx`) está al final de
+la noche (tribuna), al final de la trivia y de equipos (TV y celular), siempre en el
+admin y en el Doctor. Manda `POST /api/feedback`, que lo envía al instante como
+respuesta a la encuesta **«Feedback de Taki»** (tipo API) de PostHog: *Surveys →
+Feedback de Taki → Responses*. El id de la encuesta y de sus tres preguntas está en
+`telemetry.rs`; si se rehace la encuesta, hay que cambiarlos (o usar
+`TAKI_FEEDBACK_SURVEY`). Para que te avise de cada respuesta: pestaña *Notifications*
+de la encuesta.

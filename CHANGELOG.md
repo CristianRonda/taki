@@ -18,6 +18,9 @@ Todos los cambios importantes de Taki. El formato sigue
   cuántas cantan a la vez). Los avisos y errores de los logs van a PostHog Logs.
   Sin nombres, títulos, letras ni audio; los logs se limpian de rutas, IP y correos.
   Eventos y tablero en `docs/ANALYTICS.md`.
+- **Opinar o reportar un error**: un botón al final de la noche, de la trivia y de
+  equipos (TV y celular), siempre en el admin y en el Doctor. Lo que se escribe (y el
+  correo, si lo pones) llega a la encuesta «Feedback de Taki» de PostHog.
 - **Informar una canción**: en los controles de la canción hay una bandera. Quien
   canta (o el anfitrión) elige qué pasa (la letra no calza, es de otra canción, el
   audio está mal u otra cosa) y, si quiere, la salta de una vez. En la biblioteca

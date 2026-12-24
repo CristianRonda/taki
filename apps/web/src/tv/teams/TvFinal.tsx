@@ -8,6 +8,7 @@ import { initial, listJoin, places, playerName, teamColor, thousands, tint } fro
 import { INK, ON, PINK, SOFT, ca, easing, seeded, soundKit, sx, useTimeline, wa } from "./anim";
 import { Bar, Board, Chip, Head } from "./Board";
 import { ShortWarning, proposedBy } from "./TvTeamsSetup";
+import { FeedbackButton } from "../../ui/Feedback";
 
 const send = (t: Taki) => t.client.send({ type: "teamsNext" });
 
@@ -824,6 +825,9 @@ export function TvFinal({ room, game }: { t: Taki; room: RoomView; game: TeamGam
         <div aria-hidden="true" style={sx(v.dot)}>
           <span style={sx(v.medal)}>{v.medalText}</span>
         </div>
+      </div>
+      <div className="fb-corner">
+        <FeedbackButton where={room.trivia ? "trivia-final" : "teams-final"} />
       </div>
     </Board>
   );

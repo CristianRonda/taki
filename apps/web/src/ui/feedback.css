@@ -1,0 +1,120 @@
+/* «Opinar o reportar un error» (Feedback.tsx). Colores solo de tokens. */
+.fb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.fb-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--surface-0) 78%, transparent);
+  backdrop-filter: blur(10px);
+}
+.fb-sheet,
+.fb-sheet * {
+  box-sizing: border-box;
+}
+.fb-sheet {
+  width: min(500px, 100%);
+  max-height: calc(100dvh - 48px);
+  overflow: auto;
+  /* Sólido: lo de atrás no se transparenta. */
+  background: linear-gradient(var(--surface-1), var(--surface-1)), var(--surface-0);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  color: var(--ink);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 45%);
+}
+.fb-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.fb-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fb-title {
+  font-size: 22px;
+  line-height: 1.2;
+}
+.fb-sub {
+  font-size: 15px;
+}
+/* Las dos opciones a lo ancho, mitad y mitad. */
+.fb-sheet .segmented {
+  display: flex;
+  align-self: stretch;
+}
+.fb-sheet .segmented button {
+  flex: 1;
+  justify-content: center;
+}
+.fb-sheet .field {
+  width: 100%;
+  font: inherit;
+  font-size: 16px;
+}
+.fb-sheet textarea.field {
+  min-height: 132px;
+  padding: 14px 16px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.fb-note {
+  font-size: 13px;
+  line-height: 1.45;
+  margin-top: -6px;
+}
+.fb-err {
+  color: var(--danger);
+  font-size: 14px;
+}
+.fb-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 4px;
+}
+.fb-done {
+  align-self: flex-end;
+}
+@media (max-width: 600px) {
+  .fb-bg {
+    align-items: end;
+    justify-items: stretch;
+    padding: 0;
+  }
+  .fb-sheet {
+    width: 100%;
+    max-height: 92dvh;
+    padding: 24px 20px calc(20px + env(safe-area-inset-bottom));
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    border-bottom: 0;
+  }
+  .fb-row .btn {
+    flex: 1;
+  }
+}
+/* En la TV: abajo a la derecha, sobre lo que esté mostrando. */
+.fb-corner {
+  position: fixed;
+  right: 28px;
+  bottom: 24px;
+  z-index: 50;
+  opacity: 0.85;
+}
+.fb-corner:hover {
+  opacity: 1;
+}

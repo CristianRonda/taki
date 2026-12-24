@@ -37,3 +37,16 @@ test("sin aceptar los términos no se instala nada ni se abre la sala", async ({
   await expect(page.getByTestId("host-qr")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("el feedback se manda desde el admin", async ({ page }) => {
+  await page.goto("/admin");
+  await page.getByTestId("feedback-open").click();
+  const sheet = page.getByTestId("feedback");
+  await sheet.getByRole("tab", { name: "Algo falló" }).click();
+  await expect(page.getByTestId("feedback-send")).toBeDisabled();
+  await page.getByTestId("feedback-text").fill("La letra se adelantó en la segunda canción");
+  await page.getByTestId("feedback-send").click();
+  await expect(sheet).toContainText("¡Gracias!");
+  await page.getByTestId("feedback-done").click();
+  await expect(sheet).toHaveCount(0);
+});

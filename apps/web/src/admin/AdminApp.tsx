@@ -43,6 +43,7 @@ import "./admin.css";
 import { placeToUrl, urlToPlace, type AdminPlace, type Step, type View } from "./adminUrl";
 import { Palette, type PaletteHit } from "./Palette";
 import { SEARCH } from "./icons";
+import { FeedbackButton } from "../ui/Feedback";
 
 type Counts = { all: number; serious: number; lyrics: number; data: number };
 
@@ -601,6 +602,7 @@ export function AdminApp() {
 
       <main className="admin-main">
         <header className="admin-top">
+          <FeedbackButton where={`admin-${view}`} className="btn btn-sm btn-ghost admin-feedback" label="Feedback" />
           <h1>
             {drill.length > 0 && (
               <nav className="crumbs" aria-label="Dónde estás">

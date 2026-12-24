@@ -29,6 +29,7 @@ import "../teams/teams-phone.css";
 import "./trivia-phone.css";
 import { buzz, tick } from "../../lib/haptics";
 import { inRoom } from "../../lib/night";
+import { FeedbackButton } from "../../ui/Feedback";
 
 type P = { t: Taki; room: RoomView; game: TriviaGame; meId: string; isHost: boolean; onSettings?: () => void };
 const send = (t: Taki): Send => t.client.send.bind(t.client);
@@ -955,6 +956,7 @@ function PhoneFinal(p: P) {
         ) : (
           <WaitHost room={room} />
         )}
+        <FeedbackButton where="phone-trivia-final" className="btn btn-ghost btn-sm" label="¿Cómo estuvo? Opina o reporta un error" />
       </div>
     </Shell>
   );

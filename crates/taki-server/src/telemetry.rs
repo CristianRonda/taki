@@ -22,6 +22,16 @@ use std::time::Duration;
 use taki_core::{Phase, Room};
 
 const DEFAULT_HOST: &str = "https://us.i.posthog.com";
+/// La encuesta «Feedback de Taki» (tipo API) del proyecto de PostHog.
+const FEEDBACK_SURVEY: &str = "01a2a858-b4ee-0000-289c-05ffa3ce3d5f";
+/// Las preguntas de esa encuesta (sus respuestas van por id).
+const Q_KIND: &str = "acc57e2f-d948-41c2-947c-a5ace9c3e924";
+const Q_MESSAGE: &str = "78ca39e7-8c89-4bf7-bc58-d68e8c19b87e";
+const Q_EMAIL: &str = "b7f1ce1e-c5f1-454c-8a7c-3f088768f834";
+
+fn survey_id() -> String {
+    std::env::var("TAKI_FEEDBACK_SURVEY").unwrap_or_else(|_| FEEDBACK_SURVEY.into())
+}
 /// Si PostHog no responde por un buen rato, se guardan hasta estos.
 const MAX_QUEUE: usize = 2_000;
 const FLUSH_EVERY: Duration = Duration::from_secs(30);
@@ -88,6 +98,44 @@ impl Telemetry {
             "properties": properties,
         });
         push_capped(&mut self.events.lock().unwrap(), vec![e]);
+    }
+
+    /// Manda ya una respuesta a la encuesta «Feedback de Taki». `Ok(false)`: el
+    /// registro está apagado (demo, pruebas): no sale, pero no es un error.
+    pub async fn feedback(
+        &self,
+        kind: &str,
+        message: &str,
+        email: Option<&str>,
+        from: &str,
+        http: &reqwest::Client,
+    ) -> anyhow::Result<bool> {
+        if self.sink.is_none() {
+            return Ok(false);
+        }
+        anyhow::ensure!(self.terms.ok(), "{}", crate::terms::NOT_ACCEPTED);
+        let label = if kind == "bug" { "Algo falló" } else { "Una opinión o idea" };
+        self.capture(
+            "survey sent",
+            json!({
+                "$survey_id": survey_id(),
+                "$survey_submission_id": uuid::Uuid::new_v4().to_string(),
+                "$survey_questions": [
+                    { "id": Q_KIND, "question": "¿Qué nos quieres contar?" },
+                    { "id": Q_MESSAGE, "question": "Cuéntanos" },
+                    { "id": Q_EMAIL, "question": "Tu correo, si quieres que te respondamos" },
+                ],
+                format!("$survey_response_{Q_KIND}"): label,
+                format!("$survey_response_{Q_MESSAGE}"): message,
+                format!("$survey_response_{Q_EMAIL}"): email.unwrap_or(""),
+                "$survey_completed": true,
+                "feedback_kind": kind,
+                "feedback_from": from,
+            }),
+        );
+        self.flush(http).await;
+        // Si no salió, queda en la cola y se reintenta con el resto.
+        Ok(true)
     }
 
     /// Mira la sala después de cada cambio y anota lo que pasó desde la última vez.

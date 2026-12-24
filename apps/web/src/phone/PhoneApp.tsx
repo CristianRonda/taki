@@ -24,6 +24,7 @@ import { Calibrate, useCalib } from "./teams/Calibrate";
 import { PhoneTrivia } from "./trivia/PhoneTrivia";
 import "./phone.css";
 import { buzzDouble } from "../lib/haptics";
+import { FeedbackButton } from "../ui/Feedback";
 
 export type Send = Taki["client"]["send"];
 
@@ -289,6 +290,9 @@ function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
                 <button className="btn btn-primary" onClick={() => send({ type: "closeAwards" })}>
                   Cerrar Los Premios y seguir cantando
                 </button>
+              )}
+              {p.phase === "tribune" && (
+                <FeedbackButton where="phone-tribune" className="btn btn-ghost btn-sm" label="¿Cómo estuvo? Opina o reporta un error" />
               )}
             </div>
           )}
