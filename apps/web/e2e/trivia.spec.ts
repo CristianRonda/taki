@@ -1,5 +1,15 @@
 import { devices, expect, test, type Browser, type Page } from "@playwright/test";
 
+/** Va a una sección del menú del admin (abre su grupo del acordeón si está cerrado). */
+async function nav(page: Page, name: string) {
+  const item = page.locator(".admin-nav").getByRole("button", { name, exact: true });
+  if (!(await item.isVisible())) {
+    const closed = page.locator('.admin-nav .nav-ghead[aria-expanded="false"]');
+    while (!(await item.isVisible()) && (await closed.count()) > 0) await closed.first().click();
+  }
+  await item.click();
+}
+
 // Modo Trivia de punta a punta: TV + cuatro celulares, dos equipos, en modo demo
 // con una biblioteca de prueba (TAKI_DEMO_SONGS).
 
@@ -169,7 +179,7 @@ test("en el admin cada canción dice qué trivia tiene y abre la suya", async ({
   await page.keyboard.press("Escape");
   await expect(modal).toHaveCount(0);
   // La cola de la IA, en «Trivia e IA» (sin clave: no está lista).
-  await page.getByRole("button", { name: "Trivia e IA" }).first().click();
+  await nav(page, "Trivia e IA");
   await expect(page.getByTestId("ai-queue-state")).toBeVisible();
   expect(errors).toEqual([]);
 });

@@ -1,4 +1,14 @@
-import { devices, expect, test } from "@playwright/test";
+import { devices, expect, test, type Page } from "@playwright/test";
+
+/** Va a una sección del menú del admin (abre su grupo del acordeón si está cerrado). */
+async function nav(page: Page, name: string) {
+  const item = page.locator(".admin-nav").getByRole("button", { name, exact: true });
+  if (!(await item.isVisible())) {
+    const closed = page.locator('.admin-nav .nav-ghead[aria-expanded="false"]');
+    while (!(await item.isVisible()) && (await closed.count()) > 0) await closed.first().click();
+  }
+  await item.click();
+}
 
 // La biblioteca (/admin): revisar, corregir, volver a analizar y borrar.
 // Tiene su propio servidor en modo demo (ver playwright.config.ts).
@@ -257,7 +267,7 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await expect(page.locator(".admin")).not.toHaveClass(/nav-mini/);
 
   // Agrupada por disco y por década; filtros por año y por nombre
-  await page.getByRole("button", { name: "Discos" }).click();
+  await nav(page, "Discos");
   await expect(page.getByRole("button", { name: /Disco de prueba/ })).toBeVisible();
   // Un disco abierto: el disco a la izquierda y sus canciones en la tabla, con
   // su semáforo; el clic derecho abre el menú de la canción.
@@ -291,15 +301,15 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   }).toPass();
   await page.keyboard.press("Escape");
   // Un artista: sus discos y «Todas sus canciones».
-  await page.getByRole("button", { name: "Artistas" }).click();
+  await nav(page, "Artistas");
   await page.locator(".group-tile").first().click();
   await expect(page.getByRole("button", { name: /Todas sus canciones/ })).toBeVisible();
   await page.getByRole("button", { name: /Todas sus canciones/ }).click();
   await expect(page.getByTestId("admin-songs").locator(".st-row").first()).toBeVisible();
-  await page.getByRole("button", { name: "Décadas" }).click();
+  await nav(page, "Décadas");
   await page.getByRole("button", { name: /Los 90/ }).click();
   await expect(page.getByTestId("admin-songs")).toContainText("Título corregido");
-  await page.getByRole("button", { name: /^Canciones/ }).click();
+  await nav(page, "Todas");
   await page.getByRole("main").getByRole("textbox", { name: "Año" }).fill("2001");
   await expect(page.getByTestId("admin-songs")).toContainText("Nada con esos filtros");
   await page.getByRole("main").getByRole("textbox", { name: "Año" }).fill("1999");
@@ -316,14 +326,14 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await page.locator("[data-song='AdminSong01'] .st-what").click();
 
   // Un género nuevo: la canción lo toma al elegirlo, y aparece en «Por género»
-  await page.getByRole("button", { name: "Editar géneros" }).click();
+  await nav(page, "Editar géneros");
   await expect(page.getByTestId("genres-admin")).toContainText("Bachata");
   await page.getByTestId("new-genre").click();
   await page.getByLabel("Nombre", { exact: true }).fill("Rock andino");
   await page.getByLabel("Palabras clave, separadas por coma").fill("rock andino");
   await page.getByRole("button", { name: "Crear género" }).click();
   await expect(page.getByTestId("genres-admin")).toContainText("Rock andino");
-  await page.getByRole("button", { name: /^Canciones/ }).click();
+  await nav(page, "Todas");
   await page.locator("[data-song='AdminSong01'] .st-what").click();
   await page
     .getByTestId("song-panel")
@@ -331,7 +341,7 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
     .selectOption({ label: "Rock andino" });
   await page.getByTestId("song-panel").getByRole("button", { name: "Guardar cambios" }).click();
   await expect(page.getByTestId("song-panel").getByText("Guardado ✓")).toBeVisible();
-  await page.getByRole("button", { name: "Por género" }).click();
+  await nav(page, "Por género");
   await expect(page.getByRole("button", { name: /Rock andino/ })).toBeVisible();
 
   // Sale de la cola y ya se puede borrar
@@ -345,7 +355,7 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
 
 test("se busca una canción por nombre en YouTube y la que ya está no se vuelve a bajar", async ({ page }) => {
   await page.goto("/admin");
-  await page.getByRole("button", { name: "Agregar canciones" }).click();
+  await nav(page, "Agregar canciones");
   const panel = page.getByTestId("import-panel");
   // Buscar por nombre es lo primero que se ve.
   await panel.getByLabel("Buscar en YouTube").fill("Luna de Neón");
@@ -366,7 +376,7 @@ test("se busca una canción por nombre en YouTube y la que ya está no se vuelve
 
 test("se pueden agregar muchas canciones de una vez", async ({ page }) => {
   await page.goto("/admin");
-  await page.getByRole("button", { name: "Agregar canciones" }).click();
+  await nav(page, "Agregar canciones");
   const panel = page.getByTestId("import-panel");
   await panel.getByRole("tab", { name: "Pegar links" }).click();
   await panel
@@ -401,7 +411,7 @@ test("se pueden agregar muchas canciones de una vez", async ({ page }) => {
 
 test("se exporta un paquete .taki y al importarlo otra vez no se duplica", async ({ page }) => {
   await page.goto("/admin");
-  await page.getByRole("button", { name: "Exportar e importar" }).click();
+  await nav(page, "Exportar e importar");
   const panel = page.getByTestId("share-panel");
   await expect(panel.getByTestId("export-estimate")).toContainText("MB");
   const [download] = await Promise.all([page.waitForEvent("download"), panel.getByTestId("export-package").click()]);
@@ -416,7 +426,7 @@ test("se exporta un paquete .taki y al importarlo otra vez no se duplica", async
 
 test("la carga de canciones se puede detener y seguir", async ({ page }) => {
   await page.goto("/admin");
-  await page.getByRole("button", { name: "Agregar canciones" }).click();
+  await nav(page, "Agregar canciones");
   const panel = page.getByTestId("import-panel");
   const links = ["StopOne0001", "StopTwo0002", "StopThr0003", "StopFou0004"].map((id) => `https://youtu.be/${id}`).join("\n");
   await panel.getByRole("tab", { name: "Pegar links" }).click();

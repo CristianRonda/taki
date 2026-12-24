@@ -78,6 +78,18 @@ const VIEWS: { id: View; label: string; icon: string }[] = [
     icon: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z",
   },
 ];
+/** El menú en grupos (acordeón). Un grupo de una sola vista sale como botón directo. */
+const NAV_GROUPS: { id: string; label: string; icon: string; views: View[] }[] = [
+  { id: "songs", label: "Canciones", icon: VIEWS[0].icon, views: ["songs", "issues", "artist", "album", "decade", "genre"] },
+  { id: "add", label: "Organizar", icon: "M12 5v14M5 12h14", views: ["import", "share", "genres"] },
+  { id: "trivia", label: "Trivia", icon: VIEWS.find((v) => v.id === "ai")!.icon, views: ["ai", "trivia", "facts"] },
+  { id: "people", label: "Personas", icon: "", views: ["people"] },
+];
+/** En el menú, dentro de «Canciones», la vista de todas se llama así. */
+const NAV_LABEL: Partial<Record<View, string>> = { songs: "Todas" };
+/** Qué grupos están abiertos: se recuerda en esta compu. */
+const GROUPS_KEY = "taki.admin.navOpen";
+const CHEVRON = "M9 6l6 6-6 6";
 const TV_ICON = "M3 5h18v12H3zM8 21h8M12 17v4";
 const COLLAPSE_ICON = "M15 6l-6 6 6 6";
 /** El menú de la izquierda, angosto o ancho: se recuerda en esta compu. */
@@ -226,6 +238,21 @@ export function AdminApp() {
     return () => removeEventListener("keydown", onKey);
   });
   const [mini, setMini] = useState(() => localStorage.getItem(NAV_KEY) === "1");
+  const [openGroups, setOpenGroups] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem(GROUPS_KEY) ?? '["songs"]') as string[]);
+    } catch {
+      return new Set(["songs"]);
+    }
+  });
+  const toggleGroup = (id: string) =>
+    setOpenGroups((o) => {
+      const n = new Set(o);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      localStorage.setItem(GROUPS_KEY, JSON.stringify([...n]));
+      return n;
+    });
   const toggleMini = () =>
     setMini((m) => {
       localStorage.setItem(NAV_KEY, m ? "0" : "1");
@@ -468,6 +495,14 @@ export function AdminApp() {
   const title = groupLabel ?? VIEWS.find((v) => v.id === view)?.label;
   const genreName = (id: string | null) => genres.find((g) => g.id === id)?.name;
 
+  /** El número al lado de cada vista del menú. */
+  const badge = (id: View) =>
+    (id === "issues" && counts.serious > 0 && <span className="count">{counts.serious}</span>) ||
+    (id === "songs" && <span className="count soft">{counts.all}</span>) ||
+    (id === "genres" && <span className="count soft">{genres.length}</span>) ||
+    (id === "facts" && factsPending > 0 && <span className="count">{factsPending}</span>) ||
+    null;
+
   return (
     <div className={`admin${mini ? " nav-mini" : ""}`}>
       <ActivityBubble place="admin" />
@@ -502,24 +537,62 @@ export function AdminApp() {
           <span className="nav-label grow">Buscar</span>
           <kbd className="nav-label">⌘K</kbd>
         </button>
-        <span className="eyebrow">Biblioteca</span>
-        {VIEWS.map((v) => (
-          <button
-            key={v.id}
-            type="button"
-            className={view === v.id ? "on" : ""}
-            onClick={() => go(v.id)}
-            aria-label={v.label}
-            data-tip={mini ? v.label : undefined}
-          >
-            <Icon d={v.icon} size={19} />
-            <span className="nav-label">{v.label}</span>
-            {v.id === "issues" && counts.serious > 0 && <span className="count">{counts.serious}</span>}
-            {v.id === "songs" && <span className="count soft">{counts.all}</span>}
-            {v.id === "genres" && <span className="count soft">{genres.length}</span>}
-            {v.id === "facts" && factsPending > 0 && <span className="count">{factsPending}</span>}
-          </button>
-        ))}
+        <nav className="nav-groups" aria-label="Secciones">
+          {NAV_GROUPS.map((g) => {
+            const items = g.views.map((id) => VIEWS.find((v) => v.id === id)!);
+            const item = (v: (typeof VIEWS)[number], sub: boolean) => {
+              const label = sub ? (NAV_LABEL[v.id] ?? v.label) : v.label;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  className={`${view === v.id ? "on" : ""}${sub ? " nav-sub" : ""}`}
+                  onClick={() => go(v.id)}
+                  aria-label={label}
+                  aria-current={view === v.id ? "page" : undefined}
+                  data-tip={mini ? label : undefined}
+                >
+                  <Icon d={v.icon} size={sub ? 17 : 19} />
+                  <span className="nav-label">{label}</span>
+                  {badge(v.id)}
+                </button>
+              );
+            };
+            if (items.length === 1)
+              return (
+                <div key={g.id} className="nav-group single">
+                  {item(items[0], false)}
+                </div>
+              );
+            // Abierto si se abrió a mano o si ahí está lo que estás viendo; angosto: todos los íconos.
+            const open = mini || openGroups.has(g.id) || g.views.includes(view);
+            const alerts = g.views.reduce((n, id) => n + (id === "issues" ? counts.serious : id === "facts" ? factsPending : 0), 0);
+            return (
+              <div key={g.id} className={`nav-group${open ? " open" : ""}`}>
+                {!mini && (
+                  <button
+                    type="button"
+                    className="nav-ghead"
+                    aria-expanded={open}
+                    aria-controls={`nav-${g.id}`}
+                    onClick={() => toggleGroup(g.id)}
+                    data-testid={`nav-group-${g.id}`}
+                  >
+                    <Icon d={g.icon} size={19} />
+                    <span className="nav-label">{g.label}</span>
+                    {!open && alerts > 0 && <span className="count">{alerts}</span>}
+                    <span className="nav-chev" aria-hidden="true">
+                      <Icon d={CHEVRON} size={14} width={2.4} />
+                    </span>
+                  </button>
+                )}
+                <div id={`nav-${g.id}`} className="nav-items" role="group" aria-label={g.label} hidden={!open}>
+                  {items.map((v) => item(v, !mini))}
+                </div>
+              </div>
+            );
+          })}
+        </nav>
         <a className="btn btn-ghost btn-sm nav-tv" href="/tv" aria-label="Volver a la TV" data-tip={mini ? "Volver a la TV" : undefined}>
           <Icon d={TV_ICON} size={18} />
           <span className="nav-label">Volver a la TV</span>

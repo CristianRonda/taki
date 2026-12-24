@@ -16,6 +16,10 @@ Todos los cambios importantes de Taki. El formato sigue
 
 ### Arreglos
 
+- **Menú del admin** en acordeón: «Canciones» (todas, con problemas, artistas, discos,
+  décadas, por género), «Organizar» (agregar, exportar e importar, géneros), «Trivia»
+  (IA, preguntas, datos curiosos) y «Personas». Se recuerda qué grupos dejaste
+  abiertos y el de lo que estás viendo se abre solo.
 - **Editor de letras** más compacto: los controles son íconos con tooltip, las
   explicaciones largas pasaron a un «?», y la velocidad es un riel con bolita
   (0,5× · 1× · 1,5× · 2×). **Ctrl (⌘) + arrastrar** una línea mueve también todas

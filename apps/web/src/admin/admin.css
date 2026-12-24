@@ -3084,3 +3084,79 @@ body.dragging-line * {
   cursor: default;
   background: transparent;
 }
+
+/* ---------- Menú del admin en acordeón ---------- */
+.nav-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 14px;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.nav-group {
+  display: flex;
+  flex-direction: column;
+}
+.nav-items {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 2px 0 6px;
+}
+.nav-items[hidden] {
+  display: none;
+}
+.admin-nav .nav-ghead {
+  color: var(--ink);
+}
+.nav-chev {
+  display: grid;
+  margin-left: auto;
+  color: var(--ink-muted);
+  transition: transform 0.2s ease;
+}
+.nav-group.open .nav-chev {
+  transform: rotate(90deg);
+}
+/* Las vistas de un grupo, un poco adentro y con una guía a la izquierda. */
+.admin-nav button.nav-sub {
+  margin-left: 21px;
+  padding: 8px 10px;
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+}
+.admin-nav button.nav-sub::before {
+  content: "";
+  position: absolute;
+  left: -10px;
+  top: 4px;
+  bottom: 4px;
+  width: 1px;
+  background: var(--line);
+}
+.admin-nav button.nav-sub.on::before {
+  width: 2px;
+  left: -10.5px;
+  background: var(--brand);
+}
+.admin-nav button.nav-sub.on {
+  font-weight: 600;
+}
+/* Angosto: íconos sueltos, con una rayita entre grupos. */
+.nav-mini .nav-group + .nav-group {
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+  margin-top: 4px;
+}
+.nav-mini .admin-nav button.nav-sub {
+  margin-left: 0;
+}
+.nav-mini .admin-nav button.nav-sub::before {
+  display: none;
+}
+.nav-mini .nav-groups {
+  overflow: visible;
+}
