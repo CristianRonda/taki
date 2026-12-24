@@ -9,9 +9,10 @@
 **Karaoke para la casa.** La compu se conecta a la TV, cada quien entra desde su celular con un QR,
 pega un link de YouTube y canta con la letra a tiempo y su voz puntuada en vivo.
 
-*Taki* es «canción» en kichwa.
+_Taki_ es «canción» en kichwa.
 
 [![Versión](https://img.shields.io/badge/versión-0.2.2-FF4FA3?style=flat-square)](CHANGELOG.md)
+![Licencia](https://img.shields.io/badge/licencia-privada%20·%20sin%20entrenar%20IA-B892FF?style=flat-square)
 [![CI](https://img.shields.io/github/actions/workflow/status/CristianRonda/taki/ci.yml?branch=main&style=flat-square&label=CI)](.github/workflows/ci.yml)
 ![Plataformas](https://img.shields.io/badge/compu-macOS%20·%20Windows%20·%20Linux-3FD8FF?style=flat-square)
 ![Celulares](https://img.shields.io/badge/celulares-iPhone%20·%20Android-B892FF?style=flat-square)
@@ -89,20 +90,20 @@ pega un link de YouTube y canta con la letra a tiempo y su voz puntuada en vivo.
 
 ## Tecnologías
 
-| Capa | Qué se usa | Para qué |
-| --- | --- | --- |
-| Servidor | **Rust** (edición 2021, 1.80+), **axum 0.8**, **Tokio**, `tower-http`, `axum-server` con rustls | HTTP en el 7777, HTTPS en el 7443 (micrófono), WebSocket de la sala, audio con `Range` |
-| Reglas | `taki-core` | La sala, la cola, los turnos y el puntaje, sin red, disco ni reloj real: todo con tests |
-| Datos | **SQLite** (`rusqlite` 0.44, incluido) | Biblioteca, letras, personas, preguntas |
-| Protocolo | `ts-rs` 10 | Los tipos del WebSocket se generan desde Rust a TypeScript |
-| Web | **React 19**, **Vite 7**, **TypeScript 5** | La TV (`/tv`), los celulares (`/join`, `/phone`), el admin y `/debug` |
-| Diseño | `packages/design-tokens` | Colores y tipografía (Space Grotesk + Inter) desde `tokens.json` |
-| Escritorio | **Tauri 2** | La app de Mac y Windows que arranca el servidor y muestra la TV (en Linux se usa el servidor con el navegador) |
-| Audio y letra | **yt-dlp**, **ffmpeg**, **LRCLIB**, iTunes, MusicBrainz | Bajar, convertir, letra con tiempos, disco y portada |
-| IA (opcional) | **audio-separator** (Mel-Band RoFormer), **whisper.cpp** o **Groq**, SpeechBrain (ECAPA) | Quitar la voz, escribir la letra escuchando, separar varias voces |
-| Docs | **Astro 5.18** + **Starlight 0.37** | Manual de usuario y wiki técnica, con buscador Pagefind |
-| Pruebas | `cargo test`, `bun test`, **Playwright 1.63** | Unidades, integración y la noche de punta a punta en el navegador |
-| Gestor JS | **Bun 1.3** (workspaces) | Dependencias y scripts |
+| Capa          | Qué se usa                                                                                      | Para qué                                                                                                       |
+| ------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Servidor      | **Rust** (edición 2021, 1.80+), **axum 0.8**, **Tokio**, `tower-http`, `axum-server` con rustls | HTTP en el 7777, HTTPS en el 7443 (micrófono), WebSocket de la sala, audio con `Range`                         |
+| Reglas        | `taki-core`                                                                                     | La sala, la cola, los turnos y el puntaje, sin red, disco ni reloj real: todo con tests                        |
+| Datos         | **SQLite** (`rusqlite` 0.44, incluido)                                                          | Biblioteca, letras, personas, preguntas                                                                        |
+| Protocolo     | `ts-rs` 10                                                                                      | Los tipos del WebSocket se generan desde Rust a TypeScript                                                     |
+| Web           | **React 19**, **Vite 7**, **TypeScript 5**                                                      | La TV (`/tv`), los celulares (`/join`, `/phone`), el admin y `/debug`                                          |
+| Diseño        | `packages/design-tokens`                                                                        | Colores y tipografía (Space Grotesk + Inter) desde `tokens.json`                                               |
+| Escritorio    | **Tauri 2**                                                                                     | La app de Mac y Windows que arranca el servidor y muestra la TV (en Linux se usa el servidor con el navegador) |
+| Audio y letra | **yt-dlp**, **ffmpeg**, **LRCLIB**, iTunes, MusicBrainz                                         | Bajar, convertir, letra con tiempos, disco y portada                                                           |
+| IA (opcional) | **audio-separator** (Mel-Band RoFormer), **whisper.cpp** o **Groq**, SpeechBrain (ECAPA)        | Quitar la voz, escribir la letra escuchando, separar varias voces                                              |
+| Docs          | **Astro 5.18** + **Starlight 0.37**                                                             | Manual de usuario y wiki técnica, con buscador Pagefind                                                        |
+| Pruebas       | `cargo test`, `bun test`, **Playwright 1.63**                                                   | Unidades, integración y la noche de punta a punta en el navegador                                              |
+| Gestor JS     | **Bun 1.3** (workspaces)                                                                        | Dependencias y scripts                                                                                         |
 
 El detalle de cada paquete y por qué se eligió está en
 [Herramientas y paquetes](docs/internals/tools.md).
@@ -116,47 +117,47 @@ El detalle de cada paquete y por qué se eligió está en
 La compu hace de servidor: conéctala a la TV (HDMI o AirPlay) y al mismo WiFi que los
 celulares.
 
-| | Mínimo | Recomendado |
-| --- | --- | --- |
-| Sistema | macOS, Windows 10/11 (con WebView2) o Linux | macOS con Apple Silicon |
-| Disco | 1 GB libre (cada canción ocupa ~5 MB) | 5 GB, con ~2 GB para la IA de separación |
-| Red | El mismo WiFi que los celulares | Cable o WiFi de 5 GHz |
-| Internet | Solo para bajar canciones, letras y portadas | — |
+|          | Mínimo                                       | Recomendado                              |
+| -------- | -------------------------------------------- | ---------------------------------------- |
+| Sistema  | macOS, Windows 10/11 (con WebView2) o Linux  | macOS con Apple Silicon                  |
+| Disco    | 1 GB libre (cada canción ocupa ~5 MB)        | 5 GB, con ~2 GB para la IA de separación |
+| Red      | El mismo WiFi que los celulares              | Cable o WiFi de 5 GHz                    |
+| Internet | Solo para bajar canciones, letras y portadas | —                                        |
 
 Herramientas que usa la app. El **Doctor** las revisa y las instala solo
 (`taki doctor --fix-all` o el botón de la TV):
 
-| Herramienta | ¿Obligatoria? | Sin ella… |
-| --- | --- | --- |
-| `yt-dlp` | Sí (salvo en modo demo) | No se pueden bajar canciones |
-| `ffmpeg` | Muy recomendada | Las canciones suenan con la voz original |
-| `audio-separator` | Recomendada | La voz se quita con un filtro simple y suena robótica. Se instala con `uv` y su propio Python 3.11, sin tocar el del sistema (~2 GB) |
-| `whisper.cpp` o una key de **Groq** | Opcional | Las canciones que no están en LRCLIB salen sin letra. La key se guarda en el llavero del sistema |
+| Herramienta                         | ¿Obligatoria?           | Sin ella…                                                                                                                            |
+| ----------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `yt-dlp`                            | Sí (salvo en modo demo) | No se pueden bajar canciones                                                                                                         |
+| `ffmpeg`                            | Muy recomendada         | Las canciones suenan con la voz original                                                                                             |
+| `audio-separator`                   | Recomendada             | La voz se quita con un filtro simple y suena robótica. Se instala con `uv` y su propio Python 3.11, sin tocar el del sistema (~2 GB) |
+| `whisper.cpp` o una key de **Groq** | Opcional                | Las canciones que no están en LRCLIB salen sin letra. La key se guarda en el llavero del sistema                                     |
 
 ### Para desarrollar
 
-| Herramienta | Versión | Cómo |
-| --- | --- | --- |
-| Rust + Cargo | 1.80 o más nueva | `rustup` (lo instala `bootstrap.sh`) |
-| Bun | 1.3 o más nueva | `bun.sh` (lo instala `bootstrap.sh`) |
-| Chromium de Playwright | 1.63 | Lo instala `bootstrap.sh`; solo para las pruebas e2e |
-| Homebrew (macOS) | — | Para instalar whisper.cpp |
-| Docker | Opcional | Para el modo demo en contenedor |
-| Para empaquetar | — | macOS: Xcode Command Line Tools (`xcode-select --install`). Windows: Visual Studio Build Tools con C++ y WebView2. Linux: los [requisitos de Tauri](https://v2.tauri.app/start/prerequisites/) (`webkit2gtk`, etc.) |
+| Herramienta            | Versión          | Cómo                                                                                                                                                                                                                |
+| ---------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rust + Cargo           | 1.80 o más nueva | `rustup` (lo instala `bootstrap.sh`)                                                                                                                                                                                |
+| Bun                    | 1.3 o más nueva  | `bun.sh` (lo instala `bootstrap.sh`)                                                                                                                                                                                |
+| Chromium de Playwright | 1.63             | Lo instala `bootstrap.sh`; solo para las pruebas e2e                                                                                                                                                                |
+| Homebrew (macOS)       | —                | Para instalar whisper.cpp                                                                                                                                                                                           |
+| Docker                 | Opcional         | Para el modo demo en contenedor                                                                                                                                                                                     |
+| Para empaquetar        | —                | macOS: Xcode Command Line Tools (`xcode-select --install`). Windows: Visual Studio Build Tools con C++ y WebView2. Linux: los [requisitos de Tauri](https://v2.tauri.app/start/prerequisites/) (`webkit2gtk`, etc.) |
 
 ### Celulares: iPhone y Android
 
 Los celulares **no instalan ninguna app**: Taki es una página web que se abre al escanear
 el QR de la TV. No hay app de App Store ni de Play Store.
 
-| | iPhone y iPad (iOS) | Android |
-| --- | --- | --- |
-| Navegador | Safari actualizado (o cualquiera, que en iOS usa el mismo motor) | Chrome actualizado |
-| Red | El mismo WiFi que la compu | El mismo WiFi que la compu |
-| Entrar | Cámara → QR de la TV | Cámara o Google Lens → QR de la TV |
-| Micrófono | Se usa por **HTTPS** (puerto 7443) con un certificado de la casa. La primera vez Safari dice «Esta conexión no es privada»: toca **Mostrar detalles** → **visitar este sitio web** | Igual: Chrome dice «La conexión no es privada»: toca **Avanzado** → **Continuar** |
-| Permiso | Permite el micrófono cuando lo pida | Permite el micrófono cuando lo pida |
-| Detalles | Con cancelación de eco, para que no se cuele la música de la TV | Sin cancelación de eco (en Android pone a Chrome en «modo llamada» y baja la voz); el volumen se mide con un umbral más bajo |
+|           | iPhone y iPad (iOS)                                                                                                                                                                | Android                                                                                                                      |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Navegador | Safari actualizado (o cualquiera, que en iOS usa el mismo motor)                                                                                                                   | Chrome actualizado                                                                                                           |
+| Red       | El mismo WiFi que la compu                                                                                                                                                         | El mismo WiFi que la compu                                                                                                   |
+| Entrar    | Cámara → QR de la TV                                                                                                                                                               | Cámara o Google Lens → QR de la TV                                                                                           |
+| Micrófono | Se usa por **HTTPS** (puerto 7443) con un certificado de la casa. La primera vez Safari dice «Esta conexión no es privada»: toca **Mostrar detalles** → **visitar este sitio web** | Igual: Chrome dice «La conexión no es privada»: toca **Avanzado** → **Continuar**                                            |
+| Permiso   | Permite el micrófono cuando lo pida                                                                                                                                                | Permite el micrófono cuando lo pida                                                                                          |
+| Detalles  | Con cancelación de eco, para que no se cuele la música de la TV                                                                                                                    | Sin cancelación de eco (en Android pone a Chrome en «modo llamada» y baja la voz); el volumen se mide con un umbral más bajo |
 
 Sin el micrófono igual se puede cantar; solo no hay puntaje de voz.
 
@@ -204,10 +205,10 @@ el que corres el comando:
 cd apps/desktop && bun run build
 ```
 
-| Sistema | Lo que sale | Dónde |
-| --- | --- | --- |
-| macOS | `Taki.app` y `Taki_0.2.2_*.dmg` | `apps/desktop/src-tauri/target/release/bundle/macos/` y `…/dmg/` |
-| Windows | Instalador NSIS `Taki_0.2.2_x64-setup.exe` | `apps/desktop/src-tauri/target/release/bundle/nsis/` |
+| Sistema | Lo que sale                                | Dónde                                                            |
+| ------- | ------------------------------------------ | ---------------------------------------------------------------- |
+| macOS   | `Taki.app` y `Taki_0.2.2_*.dmg`            | `apps/desktop/src-tauri/target/release/bundle/macos/` y `…/dmg/` |
+| Windows | Instalador NSIS `Taki_0.2.2_x64-setup.exe` | `apps/desktop/src-tauri/target/release/bundle/nsis/`             |
 
 - Identificador `app.taki.karaoke`, categoría Música. Los íconos se rehacen con
   `bun run icons` desde `apps/desktop/app-icon.png`.
@@ -223,16 +224,16 @@ cd apps/desktop && bun run build
 
 ## Comandos
 
-| Comando | Qué hace |
-| --- | --- |
-| `bash scripts/dev.sh [--demo]` | Servidor y Vite con recarga en vivo |
-| `bun run build` | Tokens de diseño y web de producción |
-| `bun run tokens` | Regenera el CSS y el TS desde `tokens.json` |
-| `cargo run -p taki-server` | El servidor solo (binario `taki`) |
-| `cargo run -p taki-server -- doctor [--fix-all]` | Revisa la compu e instala lo que falte |
-| `bun run manual` · `manual:build` · `manual:capturas` | Manual de usuario (puerto 4331) y sus capturas |
-| `bun run wiki` · `wiki:build` · `wiki:diagramas` | Wiki técnica (puerto 4332) y sus diagramas |
-| `bun run wiki:una-pagina` | La wiki entera en un solo HTML para verla fuera de la compu |
+| Comando                                               | Qué hace                                                    |
+| ----------------------------------------------------- | ----------------------------------------------------------- |
+| `bash scripts/dev.sh [--demo]`                        | Servidor y Vite con recarga en vivo                         |
+| `bun run build`                                       | Tokens de diseño y web de producción                        |
+| `bun run tokens`                                      | Regenera el CSS y el TS desde `tokens.json`                 |
+| `cargo run -p taki-server`                            | El servidor solo (binario `taki`)                           |
+| `cargo run -p taki-server -- doctor [--fix-all]`      | Revisa la compu e instala lo que falte                      |
+| `bun run manual` · `manual:build` · `manual:capturas` | Manual de usuario (puerto 4331) y sus capturas              |
+| `bun run wiki` · `wiki:build` · `wiki:diagramas`      | Wiki técnica (puerto 4332) y sus diagramas                  |
+| `bun run wiki:una-pagina`                             | La wiki entera en un solo HTML para verla fuera de la compu |
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 
@@ -253,23 +254,25 @@ La integración continua ([`ci.yml`](.github/workflows/ci.yml)) corre lo mismo e
 
 ## Mapa del repo
 
-| Carpeta | Qué hay |
-| --- | --- |
-| `crates/taki-core` | Reglas del juego: sala, jugadores, cola, turnos, permisos, reacciones, puntaje, Equipos y Trivia. Sin red ni disco. |
-| `crates/taki-media` | yt-dlp, catálogo, letras (LRCLIB, Whisper), separación de voz, melodía, voces, biblioteca SQLite, modo demo. |
-| `crates/taki-doctor` | Revisiones de la compu y arreglos con un clic. |
-| `crates/taki-logging` | Logs (consola, archivo, memoria), info del sistema y reporte de debug. |
-| `crates/taki-server` | Servidor (axum): WebSocket, API, audio, web. Binario `taki`. |
-| `apps/web` | Web en React: `/tv`, `/join` y `/phone`, `/admin`, `/debug`. Prueba e2e con Playwright. |
-| `apps/desktop` | App de escritorio (Tauri 2) que arranca el servidor y muestra la TV. |
-| `apps/manual` | Manual de usuario (Astro Starlight) con capturas generadas por Playwright. |
-| `apps/wiki` | Wiki técnica (Astro Starlight): publica los `.md` de `docs/` con sus diagramas. |
-| `packages/protocol` | Tipos del WebSocket generados desde Rust y cliente con reconexión. |
-| `packages/design-tokens` | Colores y tipografía del design system (`tokens.json` → CSS y TS). |
-| `scripts/install` | Instaladores de yt-dlp, ffmpeg, whisper.cpp y la separación de voz (`.sh` y `.ps1`) que usa el Doctor. |
-| `scripts` | `bootstrap.sh`, `dev.sh`, `check.sh`. |
-| `docker` | Imagen y compose (modo demo). |
-| `docs` | La wiki técnica: arquitectura, algoritmos (`docs/internals`), debugging y hoja de ruta. |
+| Carpeta                            | Qué hay                                                                                                                                 |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `crates/taki-core`                 | Reglas del juego: sala, jugadores, cola, turnos, permisos, reacciones, puntaje, Equipos y Trivia. Sin red ni disco.                     |
+| `crates/taki-media`                | yt-dlp, catálogo, letras (LRCLIB, Whisper), separación de voz, melodía, voces, biblioteca SQLite, modo demo.                            |
+| `crates/taki-doctor`               | Revisiones de la compu y arreglos con un clic.                                                                                          |
+| `crates/taki-logging`              | Logs (consola, archivo, memoria), info del sistema y reporte de debug.                                                                  |
+| `crates/taki-server`               | Servidor (axum): WebSocket, API, audio, web. Binario `taki`.                                                                            |
+| `apps/web`                         | Web en React: `/tv`, `/join` y `/phone`, `/admin`, `/debug`. Prueba e2e con Playwright.                                                 |
+| `apps/desktop`                     | App de escritorio (Tauri 2) que arranca el servidor y muestra la TV.                                                                    |
+| `apps/manual`                      | Manual de usuario (Astro Starlight) con capturas generadas por Playwright.                                                              |
+| `apps/wiki`                        | Wiki técnica (Astro Starlight): publica los `.md` de `docs/` con sus diagramas.                                                         |
+| `packages/protocol`                | Tipos del WebSocket generados desde Rust y cliente con reconexión.                                                                      |
+| `packages/design-tokens`           | Colores y tipografía del design system (`tokens.json` → CSS y TS).                                                                      |
+| `scripts/install`                  | Instaladores de yt-dlp, ffmpeg, whisper.cpp y la separación de voz (`.sh` y `.ps1`) que usa el Doctor.                                  |
+| `scripts`                          | `bootstrap.sh`, `dev.sh`, `check.sh`.                                                                                                   |
+| `docker`                           | Imagen y compose (modo demo).                                                                                                           |
+| `docs`                             | La wiki técnica: arquitectura, algoritmos (`docs/internals`), debugging, hoja de ruta, registro de uso y textos legales (`docs/legal`). |
+| `AGENTS.md` · `CLAUDE.md`          | Reglas para agentes de IA que trabajan en el repo.                                                                                      |
+| `LICENSE.md` · `NO-AI-TRAINING.md` | Licencia (todos los derechos reservados) y prohibición de entrenar IA.                                                                  |
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 
@@ -285,7 +288,11 @@ La integración continua ([`ci.yml`](.github/workflows/ci.yml)) corre lo mismo e
 - [**Manual de usuario**](docs/MANUAL.md): para quien solo usa Taki.
 - [**Logs y debugging**](docs/DEBUGGING.md) · [**Hoja de ruta**](docs/ROADMAP.md) ·
   [**Modo Equipos**](docs/MODO-EQUIPOS.md) · [**Modo Trivia**](docs/MODO-TRIVIA.md)
-- Guía para agentes de IA: [`CLAUDE.md`](CLAUDE.md).
+- [**Guía para agentes de IA**](AGENTS.md): qué es Taki, módulos y hacia dónde van las
+  dependencias, estilo de código, pruebas, seguridad y git. `CLAUDE.md` la importa.
+- [**Licencia**](LICENSE.md) · [**No al entrenamiento de IA**](NO-AI-TRAINING.md) ·
+  [**Términos**](docs/legal/terminos.md) · [**Privacidad**](docs/legal/privacidad.md) ·
+  [**Registro de uso**](docs/ANALYTICS.md)
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 
@@ -308,6 +315,10 @@ issue. Detalle en [docs/DEBUGGING.md](docs/DEBUGGING.md).
 
 ## Licencia
 
-Proyecto privado: todos los derechos reservados. Aún no tiene licencia de código abierto.
+Proyecto privado: **todos los derechos reservados** ([LICENSE.md](LICENSE.md)). No se puede
+copiar, modificar ni distribuir sin permiso escrito, y **está prohibido usar cualquier parte
+de este repositorio para entrenar o ajustar modelos de inteligencia artificial**
+([NO-AI-TRAINING.md](NO-AI-TRAINING.md)). Las herramientas de terceros que usa Taki mantienen
+sus propias licencias.
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>

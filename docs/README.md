@@ -20,20 +20,20 @@ Las páginas viven en `docs/` y se leen igual en el editor y aquí
 
 ## Por dónde empezar
 
-| Para entender… | Lee |
-| --- | --- |
-| Todo, sin código y con dibujos | [Cómo funciona, fácil](how-it-works.md) |
-| Las piezas, los principios y la carpeta de datos | [Arquitectura](ARCHITECTURE.md) |
-| Qué programa, servicio o paquete hace cada cosa | [Herramientas y paquetes](internals/tools.md) |
-| El camino de una canción, paso a paso | [De un link a una canción lista](internals/song-pipeline.md) |
-| Cómo se adivina artista, título, disco, año y género | [Identificar la canción](internals/identification.md) |
-| La separación de voz, el filtro rápido y la melodía | [El audio](internals/audio.md) |
-| De dónde sale la letra y cuándo se cambia | [La letra](internals/lyrics.md) |
-| Cómo se pone la letra a tiempo | [Sincronizar la letra](internals/lyrics-sync.md) |
-| Quién canta cada línea en un dúo | [Varias voces](internals/voices.md) |
-| Cómo se mide la voz y se calcula el puntaje | [Voz y puntaje](internals/voice-score.md) |
-| La sala, el WebSocket y la seguridad | [Tiempo real](internals/realtime.md) |
-| Qué mirar cuando algo falla | [Logs y debugging](DEBUGGING.md) |
+| Para entender…                                       | Lee                                                          |
+| ---------------------------------------------------- | ------------------------------------------------------------ |
+| Todo, sin código y con dibujos                       | [Cómo funciona, fácil](how-it-works.md)                      |
+| Las piezas, los principios y la carpeta de datos     | [Arquitectura](ARCHITECTURE.md)                              |
+| Qué programa, servicio o paquete hace cada cosa      | [Herramientas y paquetes](internals/tools.md)                |
+| El camino de una canción, paso a paso                | [De un link a una canción lista](internals/song-pipeline.md) |
+| Cómo se adivina artista, título, disco, año y género | [Identificar la canción](internals/identification.md)        |
+| La separación de voz, el filtro rápido y la melodía  | [El audio](internals/audio.md)                               |
+| De dónde sale la letra y cuándo se cambia            | [La letra](internals/lyrics.md)                              |
+| Cómo se pone la letra a tiempo                       | [Sincronizar la letra](internals/lyrics-sync.md)             |
+| Quién canta cada línea en un dúo                     | [Varias voces](internals/voices.md)                          |
+| Cómo se mide la voz y se calcula el puntaje          | [Voz y puntaje](internals/voice-score.md)                    |
+| La sala, el WebSocket y la seguridad                 | [Tiempo real](internals/realtime.md)                         |
+| Qué mirar cuando algo falla                          | [Logs y debugging](DEBUGGING.md)                             |
 
 ## Las reglas de la casa
 
@@ -49,12 +49,18 @@ Las páginas viven en `docs/` y se leen igual en el editor y aquí
   constante en el código dice contra qué.
 - Código en inglés; comentarios, logs y textos en español con tuteo.
 
+## Licencia
+
+Taki es privado: todos los derechos reservados, y está prohibido usar esta wiki o el
+código para entrenar IA ([LICENSE.md](../LICENSE.md), [NO-AI-TRAINING.md](../NO-AI-TRAINING.md)).
+Los agentes de IA que trabajan en el repo siguen [AGENTS.md](../AGENTS.md).
+
 ## Comandos de la wiki
 
-| Comando | Qué hace |
-| --- | --- |
-| `bun run wiki` | La wiki en modo desarrollo (puerto 4332). |
-| `bun run wiki:build` | La compila en `apps/wiki/dist` con su buscador (Pagefind). |
+| Comando                  | Qué hace                                                                   |
+| ------------------------ | -------------------------------------------------------------------------- |
+| `bun run wiki`           | La wiki en modo desarrollo (puerto 4332).                                  |
+| `bun run wiki:build`     | La compila en `apps/wiki/dist` con su buscador (Pagefind).                 |
 | `bun run wiki:diagramas` | Vuelve a dibujar `docs/diagramas/*.svg` desde `apps/wiki/diagramas/*.mjs`. |
 
 Los diagramas se dibujan a mano con `apps/wiki/diagramas/lib.mjs` (cajas, rombos,

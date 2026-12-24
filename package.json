@@ -1,6 +1,7 @@
 {
   "name": "taki-monorepo",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE.md",
   "description": "Taki — karaoke para la casa. Herramientas JS del monorepo (Bun).",
   "workspaces": [
     "apps/web",

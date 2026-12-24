@@ -27,6 +27,19 @@ Todos los cambios importantes de Taki. El formato sigue
   queda en rojo como «Informada», primero en la pestaña «Letras», con quién lo dijo;
   se quita con «Ya está bien», y lo de la letra se olvida solo cuando la letra cambia.
 
+- **El admin en el celular**: barra arriba con el menú, buscar y feedback; el menú
+  se abre encima y se cierra al elegir; todo a lo ancho de la pantalla, y la ficha
+  de una canción a pantalla completa.
+- **Editor de letra en el celular**: un interruptor para ver la onda en horizontal o
+  en vertical (se recuerda), acercar y alejar pellizcando con dos dedos en las dos,
+  y los controles que se usan poco detrás de un botón.
+- **Licencia** (`LICENSE.md`): Taki es privado, todos los derechos reservados, y está
+  prohibido usarlo para entrenar IA (`NO-AI-TRAINING.md`, y `robots.txt` en el manual y
+  la wiki contra los rastreadores de IA). **Guía para agentes de IA** (`AGENTS.md`):
+  módulos, estilo de código, pruebas, seguridad y git; `CLAUDE.md` la importa.
+- **Hoja de ruta** nueva por versiones (`docs/ROADMAP.md`): animaciones, encontrar
+  mejor las canciones, elegir la IA y Taki distribuido.
+
 ### Arreglos
 
 - **Menú del admin** en acordeón: «Canciones» (todas, con problemas, artistas, discos,

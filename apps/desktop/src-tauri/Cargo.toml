@@ -3,7 +3,7 @@ name = "taki-desktop"
 description = "Taki para Mac y Windows"
 version = "0.2.2"
 edition = "2021"
-license = "MIT"
+license = "LicenseRef-Taki-Proprietary"
 
 # Fuera del workspace principal: necesita librerías del sistema (WebKit) que
 # no hacen falta para el servidor, los tests ni Docker.

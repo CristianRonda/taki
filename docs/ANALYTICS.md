@@ -1,4 +1,6 @@
-# Registro de uso (PostHog)
+---
+title: "Registro de uso (PostHog)"
+---
 
 Taki manda a PostHog (región EE. UU., `us.i.posthog.com`) **eventos de uso** y
 **avisos y errores de los logs**. Solo después de aceptar los términos
@@ -7,7 +9,7 @@ Código: `crates/taki-server/src/telemetry.rs` y `terms.rs`.
 
 ## La clave
 
-Es la *Project API key* del proyecto (empieza con `phc_`). Se busca en este orden:
+Es la _Project API key_ del proyecto (empieza con `phc_`). Se busca en este orden:
 
 1. `POSTHOG_API_KEY` o `TAKI_POSTHOG_KEY` en el entorno.
 2. La que se metió al compilar: el workflow de la versión la toma del secreto
@@ -36,26 +38,26 @@ POSTHOG_API_KEY="$(grep '^POSTHOG_API_KEY=' .env | cut -d= -f2-)" \
 
 ## Eventos
 
-| Evento | Cuándo | Propiedades |
-|---|---|---|
-| `terms_accepted` | Se aceptaron los términos | `version` |
-| `app_started` | Abrió Taki (con términos aceptados) | `library_songs` |
-| `night_opened` | El anfitrión abrió la sala | `mode` (`free`, `battle`, `teams`, `trivia`), `categories`, `scoring`, `voting`, `players` |
-| `night_started` | Empezó a sonar la primera canción | `mode`, `players` |
-| `player_joined` | Alguien entró a la sala | `players` (cuántos hay) |
-| `song_added` | Se agregó una canción a la cola | `source` (`youtube`/`library`), `cached`, `duet` |
-| `song_sung` | Terminó (o se saltó) una canción que sonó | `mode`, `battle`, `duet`, `singers`, `skipped`, `genre`, `duration_s`, `synced_lyrics`, `reactions`, `reactions_fire/clap/dale/boo`, `players` |
-| `lyrics_found` | La letra salió de LRCLIB | `via`, `synced` |
-| `lyrics_transcribed` | Se sacó la letra del audio | `via` (`groq`/`whisper`), `ok`, `seconds` |
-| `voice_separated` | Se separó la voz con IA | `ok`, `background`, `seconds`, `model` |
-| `trivia_started` | Se armó una trivia | `versus`, `questions`, `secs`, `filter` |
-| `trivia_finished` | La trivia llegó al final | `questions`, `total`, `teams`, `versus` |
-| `awards_started` | Empezaron Los Premios | `players`, `songs` |
-| `song_reported` | Se informó una canción con problemas | `reason`, `skip` |
-| `night_ended` | El anfitrión terminó la noche | `songs`, `skipped`, `players`, `mode` |
-| `doctor_fix` | Se usó un arreglo del Doctor | `fix`, `ok`, `all` |
-| `survey sent` | Alguien mandó feedback («Opinar o reportar un error») | Respuestas de la encuesta «Feedback de Taki», `feedback_kind` (`idea`/`bug`), `feedback_from` (pantalla) |
-| `room_heartbeat` | Cada minuto mientras hay alguien conectado | `players`, `phase`, `mode`, `open`, `songs_sung` |
+| Evento               | Cuándo                                                | Propiedades                                                                                                                                    |
+| -------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `terms_accepted`     | Se aceptaron los términos                             | `version`                                                                                                                                      |
+| `app_started`        | Abrió Taki (con términos aceptados)                   | `library_songs`                                                                                                                                |
+| `night_opened`       | El anfitrión abrió la sala                            | `mode` (`free`, `battle`, `teams`, `trivia`), `categories`, `scoring`, `voting`, `players`                                                     |
+| `night_started`      | Empezó a sonar la primera canción                     | `mode`, `players`                                                                                                                              |
+| `player_joined`      | Alguien entró a la sala                               | `players` (cuántos hay)                                                                                                                        |
+| `song_added`         | Se agregó una canción a la cola                       | `source` (`youtube`/`library`), `cached`, `duet`                                                                                               |
+| `song_sung`          | Terminó (o se saltó) una canción que sonó             | `mode`, `battle`, `duet`, `singers`, `skipped`, `genre`, `duration_s`, `synced_lyrics`, `reactions`, `reactions_fire/clap/dale/boo`, `players` |
+| `lyrics_found`       | La letra salió de LRCLIB                              | `via`, `synced`                                                                                                                                |
+| `lyrics_transcribed` | Se sacó la letra del audio                            | `via` (`groq`/`whisper`), `ok`, `seconds`                                                                                                      |
+| `voice_separated`    | Se separó la voz con IA                               | `ok`, `background`, `seconds`, `model`                                                                                                         |
+| `trivia_started`     | Se armó una trivia                                    | `versus`, `questions`, `secs`, `filter`                                                                                                        |
+| `trivia_finished`    | La trivia llegó al final                              | `questions`, `total`, `teams`, `versus`                                                                                                        |
+| `awards_started`     | Empezaron Los Premios                                 | `players`, `songs`                                                                                                                             |
+| `song_reported`      | Se informó una canción con problemas                  | `reason`, `skip`                                                                                                                               |
+| `night_ended`        | El anfitrión terminó la noche                         | `songs`, `skipped`, `players`, `mode`                                                                                                          |
+| `doctor_fix`         | Se usó un arreglo del Doctor                          | `fix`, `ok`, `all`                                                                                                                             |
+| `survey sent`        | Alguien mandó feedback («Opinar o reportar un error») | Respuestas de la encuesta «Feedback de Taki», `feedback_kind` (`idea`/`bug`), `feedback_from` (pantalla)                                       |
+| `room_heartbeat`     | Cada minuto mientras hay alguien conectado            | `players`, `phase`, `mode`, `open`, `songs_sung`                                                                                               |
 
 Los avisos y errores van a **PostHog Logs** (`service.name = taki`), con
 `taki.install_id` y `service.version`. Antes de salir se quitan los campos con
@@ -64,9 +66,9 @@ las IP y los correos.
 
 ## Tablero sugerido
 
-Crea un tablero «Taki» con estos *insights* (todos con el filtro `build = release`):
+Crea un tablero «Taki» con estos _insights_ (todos con el filtro `build = release`):
 
-- **Compus activas** (Trends): `app_started`, *Unique users*, por día, semana y mes.
+- **Compus activas** (Trends): `app_started`, _Unique users_, por día, semana y mes.
 - **Personas cantando ahora** (SQL): la suma del último latido de cada compu en los
   últimos 2 minutos.
 
@@ -94,7 +96,7 @@ Crea un tablero «Taki» con estos *insights* (todos con el filtro `build = rele
   GROUP BY day ORDER BY day
   ```
 
-- **Canciones cantadas** (Trends): `song_sung` con `skipped = false`, *Total count*.
+- **Canciones cantadas** (Trends): `song_sung` con `skipped = false`, _Total count_.
 - **Letras transcritas** (Trends): `lyrics_transcribed`, desglosado por `via` y `ok`.
 - **Modos más usados** (Trends, gráfico de torta): `night_opened` desglosado por `mode`;
   y `song_sung` desglosado por `mode`.
@@ -109,8 +111,8 @@ política de privacidad dice que no se guarda la IP.
 El botón «Opinar o reportar un error» (`apps/web/src/ui/Feedback.tsx`) está al final de
 la noche (tribuna), al final de la trivia y de equipos (TV y celular), siempre en el
 admin y en el Doctor. Manda `POST /api/feedback`, que lo envía al instante como
-respuesta a la encuesta **«Feedback de Taki»** (tipo API) de PostHog: *Surveys →
-Feedback de Taki → Responses*. El id de la encuesta y de sus tres preguntas está en
+respuesta a la encuesta **«Feedback de Taki»** (tipo API) de PostHog: _Surveys →
+Feedback de Taki → Responses_. El id de la encuesta y de sus tres preguntas está en
 `telemetry.rs`; si se rehace la encuesta, hay que cambiarlos (o usar
-`TAKI_FEEDBACK_SURVEY`). Para que te avise de cada respuesta: pestaña *Notifications*
+`TAKI_FEEDBACK_SURVEY`). Para que te avise de cada respuesta: pestaña _Notifications_
 de la encuesta.
