@@ -49,6 +49,26 @@ pub fn find(tool: Tool, bin_dir: &Path) -> Option<PathBuf> {
     std::env::split_paths(&path).map(|d| d.join(tool.exe())).find(|p| p.is_file())
 }
 
+/// `PATH` para los programas que Taki lanza (instaladores, audio-separator, Python).
+///
+/// Al abrir Taki desde el Finder, macOS le da un `PATH` mínimo (`/usr/bin:/bin:…`): sin
+/// la carpeta `bin` de Taki ni Homebrew. audio-separator busca `ffmpeg` solo en el
+/// `PATH` y fallaba con «FFmpeg is not installed» aunque Taki lo tuviera. Primero van
+/// `first` (la carpeta del ffmpeg que usa Taki, la carpeta `bin`), después Homebrew y
+/// al final el `PATH` que ya había, sin repetir.
+pub fn child_path(first: &[&Path]) -> std::ffi::OsString {
+    let mut dirs: Vec<PathBuf> = first.iter().map(|p| p.to_path_buf()).collect();
+    if cfg!(target_os = "macos") {
+        dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
+    }
+    if let Some(path) = std::env::var_os("PATH") {
+        dirs.extend(std::env::split_paths(&path));
+    }
+    let mut seen = std::collections::HashSet::new();
+    dirs.retain(|d| !d.as_os_str().is_empty() && seen.insert(d.clone()));
+    std::env::join_paths(dirs).unwrap_or_default()
+}
+
 /// Corre `--version` y devuelve la primera línea (ej. `2025.01.15`).
 pub async fn version(tool: Tool, exe: &Path) -> anyhow::Result<String> {
     let out = Command::new(exe).arg(tool.version_arg()).kill_on_drop(true).output().await?;
@@ -61,4 +81,21 @@ pub async fn version(tool: Tool, exe: &Path) -> anyhow::Result<String> {
         Tool::Ffmpeg => first.split_whitespace().nth(2).unwrap_or(&first).to_string(),
         Tool::YtDlp => first,
     })
+}
+
+#[cfg(test)]
+mod child_path_tests {
+    use super::child_path;
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn taki_folders_go_first_and_nothing_repeats() {
+        let bin = Path::new("/datos/Taki/bin");
+        let paths: Vec<PathBuf> = std::env::split_paths(&child_path(&[bin, bin])).collect();
+        assert_eq!(paths[0], bin, "primero la carpeta de Taki");
+        assert_eq!(paths.iter().filter(|p| p.as_path() == bin).count(), 1, "sin repetir");
+        if cfg!(target_os = "macos") {
+            assert!(paths.contains(&PathBuf::from("/opt/homebrew/bin")), "Homebrew aunque el Finder no lo pase");
+        }
+    }
 }

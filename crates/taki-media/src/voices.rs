@@ -175,6 +175,7 @@ impl VoiceDetector {
         std::fs::write(&script, SCRIPT)?;
         let run = Command::new(&self.python)
             .kill_on_drop(true)
+            .env("PATH", crate::tools::child_path(&[ffmpeg.parent().unwrap_or(Path::new(""))]))
             .arg("-I")
             .arg(&script)
             .arg(&wav)

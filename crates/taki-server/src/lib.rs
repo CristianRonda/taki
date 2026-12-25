@@ -124,6 +124,28 @@ pub async fn start(cfg: Config) -> anyhow::Result<Running> {
             state.run_doctor(false).await;
         }
     }
+    // Una separación de voz que quedó a medias se termina sola, en segundo plano (baja
+    // el modelo, ~1 GB): la sala abre igual y, cuando acaba, se separa la biblioteca.
+    if cfg.auto_update
+        && !cfg.demo
+        && state.terms.ok()
+        && taki_media::separate::Separator::half_installed(&cfg.paths.bin())
+        && taki_media::tools::find(taki_media::tools::Tool::Ffmpeg, &cfg.paths.bin()).is_some()
+    {
+        let st = state.clone();
+        tokio::spawn(async move {
+            tracing::info!("la separación de voz quedó a medias: se termina de instalar");
+            match taki_doctor::run_fix(&st.doctor_ctx(true), "install-separator").await {
+                Ok(o) if o.ok => {
+                    tracing::info!("separación de voz lista");
+                    st.spawn_separate_library();
+                }
+                Ok(o) => tracing::error!(output = %o.output.join(" | "), "no se pudo terminar la separación de voz"),
+                Err(e) => tracing::error!(error = %format!("{e:#}"), "no se pudo terminar la separación de voz"),
+            }
+            st.run_doctor(true).await;
+        });
+    }
 
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", cfg.port)).await.map_err(|e| bind_error(cfg.port, &e))?;
     let addr = listener.local_addr()?;

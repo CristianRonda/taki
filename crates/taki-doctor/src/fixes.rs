@@ -72,7 +72,15 @@ pub async fn run_fix(ctx: &DoctorCtx, id: &str) -> anyhow::Result<FixOutcome> {
         c.arg(path);
         c
     };
-    let mut child = cmd.env("TAKI_BIN_DIR", ctx.paths.bin()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true).spawn()?;
+    // Con el PATH de Taki: el instalador de la separación corre audio-separator, que
+    // necesita encontrar el ffmpeg que instaló el Doctor (abierta desde el Finder no lo ve).
+    let mut child = cmd
+        .env("TAKI_BIN_DIR", ctx.paths.bin())
+        .env("PATH", taki_media::tools::child_path(&[&ctx.paths.bin()]))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()?;
     let (out, err) = (child.stdout.take().expect("stdout"), child.stderr.take().expect("stderr"));
     let collect = |r: Box<dyn tokio::io::AsyncRead + Unpin + Send>, is_err: bool| {
         let id = id.to_string();

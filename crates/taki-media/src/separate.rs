@@ -43,6 +43,19 @@ impl Separator {
         (exe.is_file() && models.join(&model).is_file()).then_some(Self { exe, models, model })
     }
 
+    /// El programa quedó instalado pero falta el modelo: una instalación que se cortó
+    /// (sin internet, la compu se apagó o un módulo de Python que no abría). Se termina
+    /// sola al abrir Taki para que nadie tenga que darse cuenta y volver a tocar el botón.
+    pub fn half_installed(bin_dir: &Path) -> bool {
+        let exe = bin_dir.join("separator").join(if cfg!(windows) { "audio-separator.exe" } else { "audio-separator" });
+        exe.is_file() && Self::find(bin_dir).is_none()
+    }
+
+    /// La carpeta `bin` de Taki (la del separador está adentro).
+    fn bin_dir(&self) -> &Path {
+        self.exe.parent().and_then(Path::parent).unwrap_or(Path::new(""))
+    }
+
     pub fn model(&self) -> &str {
         &self.model
     }
@@ -61,6 +74,8 @@ impl Separator {
         tracing::info!(input = %audio.display(), model = %self.model, "separando la voz con IA");
         let run = if background { low_priority(&self.exe) } else { Command::new(&self.exe) }
             .kill_on_drop(true)
+            // audio-separator llama a `ffmpeg` por el PATH: que encuentre el mismo de Taki.
+            .env("PATH", crate::tools::child_path(&[ffmpeg.parent().unwrap_or(Path::new("")), self.bin_dir()]))
             .arg(audio)
             .args(["--model_filename", &self.model, "--model_file_dir"])
             .arg(&self.models)
@@ -211,5 +226,22 @@ mod tests {
         assert!(Separator::find(dir.path()).is_none());
         std::fs::write(dir.path().join("separator/models").join(DEFAULT_MODEL), b"x").unwrap();
         assert!(Separator::find(dir.path()).is_some());
+    }
+}
+
+#[cfg(test)]
+mod half_installed_tests {
+    use super::{Separator, DEFAULT_MODEL};
+
+    #[test]
+    fn program_without_model_is_half_installed() {
+        let bin = tempfile::tempdir().unwrap();
+        let dir = bin.path().join("separator");
+        assert!(!Separator::half_installed(bin.path()), "sin nada no hay nada que terminar");
+        std::fs::create_dir_all(dir.join("models")).unwrap();
+        std::fs::write(dir.join(if cfg!(windows) { "audio-separator.exe" } else { "audio-separator" }), "").unwrap();
+        assert!(Separator::half_installed(bin.path()), "programa sin modelo");
+        std::fs::write(dir.join("models").join(DEFAULT_MODEL), "").unwrap();
+        assert!(!Separator::half_installed(bin.path()), "con el modelo ya está lista");
     }
 }
