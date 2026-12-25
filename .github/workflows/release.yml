@@ -54,6 +54,32 @@ jobs:
       - run: bun install --frozen-lockfile
       # tauri-action llama a `tauri build` directo: la web se compila antes.
       - run: bun run build
+      # Mac: firma con el certificado propio de Taki (autofirmado, en ~/.taki-firma de quien
+      # publica). No quita el aviso de Gatekeeper (eso pide Apple), pero macOS reconoce a Taki
+      # entre versiones: el «Permitir siempre» del llavero (la key de Groq) sigue al actualizar.
+      # Sin el secreto la app sale sin firmar, como antes.
+      - if: runner.os == 'macOS'
+        env:
+          MAC_CERT: ${{ secrets.MAC_SIGNING_CERT }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_SIGNING_CERT_PASSWORD }}
+        run: |
+          if [ -z "$MAC_CERT" ]; then echo "Sin MAC_SIGNING_CERT: la app sale sin firmar"; exit 0; fi
+          KC="$RUNNER_TEMP/taki-firma.keychain-db"
+          KP="$(openssl rand -hex 16)"
+          printf '%s' "$MAC_CERT" | base64 --decode > "$RUNNER_TEMP/firma.p12"
+          security create-keychain -p "$KP" "$KC"
+          security set-keychain-settings -lut 21600 "$KC"
+          security unlock-keychain -p "$KP" "$KC"
+          security import "$RUNNER_TEMP/firma.p12" -k "$KC" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/firma.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KP" "$KC" > /dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          # Tauri solo firma con certificados de confianza: este, autofirmado, se marca de
+          # confianza para firmar código en la Mac de CI (que se borra al terminar).
+          security find-certificate -c "Taki Self-Signed" -p "$KC" > "$RUNNER_TEMP/firma.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/firma.pem"
+          security find-identity -v -p codesigning "$KC"
+          echo "APPLE_SIGNING_IDENTITY=Taki Self-Signed" >> "$GITHUB_ENV"
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
