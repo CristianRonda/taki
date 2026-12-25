@@ -208,32 +208,57 @@ pub fn later() -> Vec<Check> {
 }
 
 /// Letra con IA cuando LRCLIB no la tiene: Groq (nube) o whisper.cpp (local).
+/// whisper.cpp hace falta aunque esté Groq: escucha la voz separada para elegir
+/// la versión de la letra que calza y dejarla a tiempo.
 pub fn ai_lyrics(ctx: &DoctorCtx) -> Check {
     let title = "Letras con IA";
     if ctx.demo {
         return Check::new("ai-lyrics", title, Status::Info, "Modo demo: letras incluidas");
     }
-    if taki_media::transcribe::groq_key().is_some() {
-        return Check::new("ai-lyrics", title, Status::Ok, "Groq configurado: si LRCLIB no tiene la letra, la saca la IA en segundos.");
+    let whisper = taki_media::transcribe::LocalWhisper::find(&ctx.paths.bin()).is_some();
+    let (status, msg) = ai_lyrics_status(taki_media::transcribe::groq_key().is_some(), taki_media::transcribe::keyring_waiting(), whisper);
+    let check = Check::new("ai-lyrics", title, status, msg);
+    if whisper {
+        check
+    } else {
+        check.with_fix("install-whisper", "Instalar whisper.cpp")
     }
-    if taki_media::transcribe::keyring_waiting() {
-        return Check::new(
-            "ai-lyrics",
-            title,
+}
+
+fn ai_lyrics_status(groq: bool, keyring_waiting: bool, whisper: bool) -> (Status, &'static str) {
+    match (groq, keyring_waiting, whisper) {
+        (true, _, true) => (Status::Ok, "Groq saca las letras que no están en LRCLIB y whisper.cpp revisa que calcen con la voz y las alinea."),
+        (true, _, false) => (
+            Status::Info,
+            "Groq configurado: si LRCLIB no tiene la letra, la saca la IA en segundos. Instala whisper.cpp para que Taki escuche la voz y elija y alinee sola la letra que calza.",
+        ),
+        (false, true, _) => (
             Status::Warn,
             "No pude leer la key de Groq del llavero: si la compu muestra un aviso de Taki, toca «Permitir siempre» y vuelve a revisar.",
-        );
+        ),
+        (false, false, true) => {
+            (Status::Ok, "whisper.cpp en esta compu: saca las letras que faltan y revisa que calcen con la voz (un par de minutos por canción).")
+        }
+        (false, false, false) => (
+            Status::Info,
+            "Sin IA: las canciones que no estén en LRCLIB salen sin letra. Pon una key gratis de Groq aquí abajo o instala whisper.cpp (también elige y alinea sola la letra que calza).",
+        ),
     }
-    if taki_media::transcribe::LocalWhisper::find(&ctx.paths.bin()).is_some() {
-        return Check::new("ai-lyrics", title, Status::Ok, "whisper.cpp en esta compu (tarda un par de minutos por canción).");
+}
+
+#[cfg(test)]
+mod ai_lyrics_tests {
+    use super::*;
+
+    #[test]
+    fn whisper_is_offered_even_with_groq() {
+        // Con Groq y sin whisper.cpp no había cómo instalarlo, y sin él no se revisa ninguna letra.
+        let (status, msg) = ai_lyrics_status(true, false, false);
+        assert_eq!(status, Status::Info);
+        assert!(msg.contains("Instala whisper.cpp"), "{msg}");
+        assert_eq!(ai_lyrics_status(true, false, true).0, Status::Ok);
+        assert_eq!(ai_lyrics_status(false, true, false).0, Status::Warn);
     }
-    Check::new(
-        "ai-lyrics",
-        title,
-        Status::Info,
-        "Sin IA: las canciones que no estén en LRCLIB salen sin letra. Pon una key gratis de Groq aquí abajo o instala whisper.cpp.",
-    )
-    .with_fix("install-whisper", "Instalar whisper.cpp")
 }
 
 /// Quitar la voz con IA: la pista sin voz sale limpia y la guía de tono sigue solo a la voz.
