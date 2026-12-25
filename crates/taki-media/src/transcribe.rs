@@ -15,7 +15,40 @@ const KEYRING_USER: &str = "groq-api-key";
 const KEY_ENV: &str = "TAKI_GROQ_KEY";
 
 /// Lo que se leyó del llavero (`None`: todavía no se pudo leer).
-static KEY_CACHE: std::sync::Mutex<Option<Option<String>>> = std::sync::Mutex::new(None);
+static KEY_CACHE: std::sync::Mutex<Option<KeyRead>> = std::sync::Mutex::new(None);
+/// Tras un error del llavero (en macOS: «Denegar», o el aviso que se cerró) se vuelve a
+/// probar pasado este rato. Antes el error se guardaba como «no hay key» hasta cerrar
+/// Taki y la key parecía perdida aunque seguía en el llavero.
+const KEYRING_RETRY: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+
+#[derive(Clone, Debug)]
+enum KeyRead {
+    /// El llavero contestó: la key, o que no hay ninguna guardada.
+    Answered(Option<String>),
+    /// El llavero dio un error: se vuelve a leer después de `KEYRING_RETRY`.
+    Failed(std::time::Instant),
+}
+
+/// Qué se devuelve con lo que hay guardado y si hay que volver a leer el llavero.
+fn cached(read: Option<&KeyRead>, now: std::time::Instant) -> Option<Option<String>> {
+    match read? {
+        KeyRead::Answered(v) => Some(v.clone()),
+        KeyRead::Failed(at) if now.duration_since(*at) < KEYRING_RETRY => Some(None),
+        KeyRead::Failed(_) => None,
+    }
+}
+
+/// Lo que se guarda según lo que contestó el llavero.
+fn remember(res: Result<String, keyring::Error>, now: std::time::Instant) -> KeyRead {
+    match res {
+        Ok(k) => KeyRead::Answered(Some(k).filter(|k| !k.trim().is_empty())),
+        Err(keyring::Error::NoEntry) => KeyRead::Answered(None),
+        Err(e) => {
+            tracing::warn!(error = %e, "no pude leer la key de Groq del llavero: se vuelve a probar en unos minutos");
+            KeyRead::Failed(now)
+        }
+    }
+}
 /// Hay una lectura del llavero esperando respuesta (en macOS, quizá el aviso de «Permitir»).
 static KEY_READING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Cuánto se espera al llavero antes de seguir sin la key.
@@ -32,19 +65,21 @@ pub fn groq_key() -> Option<String> {
     if let Ok(k) = std::env::var(KEY_ENV) {
         return Some(k).filter(|k| !k.trim().is_empty());
     }
-    if let Some(v) = KEY_CACHE.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-        return v.clone();
+    if let Some(v) = cached(KEY_CACHE.lock().unwrap_or_else(|e| e.into_inner()).as_ref(), std::time::Instant::now()) {
+        return v;
     }
     use std::sync::atomic::Ordering;
     let (tx, rx) = std::sync::mpsc::channel();
     // Una sola lectura a la vez: si ya hay una esperando, no se abre otro aviso.
     if !KEY_READING.swap(true, Ordering::SeqCst) {
         std::thread::spawn(move || {
-            let v = keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
-                .ok()
-                .and_then(|e| e.get_password().ok())
-                .filter(|k| !k.trim().is_empty());
-            *KEY_CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some(v.clone());
+            let read =
+                remember(keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER).and_then(|e| e.get_password()), std::time::Instant::now());
+            let v = match &read {
+                KeyRead::Answered(v) => v.clone(),
+                KeyRead::Failed(_) => None,
+            };
+            *KEY_CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some(read);
             KEY_READING.store(false, Ordering::SeqCst);
             let _ = tx.send(v);
         });
@@ -76,7 +111,7 @@ pub fn set_groq_key(key: &str) -> anyhow::Result<()> {
     } else {
         e.set_password(key.trim())?;
     }
-    *KEY_CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some(Some(key.trim().to_string()).filter(|k| !k.is_empty()));
+    *KEY_CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some(KeyRead::Answered(Some(key.trim().to_string()).filter(|k| !k.is_empty())));
     Ok(())
 }
 
@@ -413,5 +448,32 @@ mod tests {
     #[test]
     fn too_little_text_is_no_lyrics() {
         assert!(parse_whisper_cpp(br#"{"transcription":[{"offsets":{"from":0,"to":1},"text":"hola"}]}"#).is_none());
+    }
+}
+
+#[cfg(test)]
+mod keyring_cache_tests {
+    use super::{cached, remember, KeyRead, KEYRING_RETRY};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn an_error_is_not_remembered_as_no_key_forever() {
+        let t0 = Instant::now();
+        let read = remember(Err(keyring::Error::NoStorageAccess("denegado".into())), t0);
+        assert!(matches!(read, KeyRead::Failed(_)));
+        // Al rato sigue sin key (no se vuelve a abrir el aviso a cada canción)…
+        assert_eq!(cached(Some(&read), t0 + Duration::from_secs(10)), Some(None));
+        // …pero pasado el rato se vuelve a leer el llavero.
+        assert_eq!(cached(Some(&read), t0 + KEYRING_RETRY + Duration::from_secs(1)), None);
+    }
+
+    #[test]
+    fn an_answer_is_remembered() {
+        let t0 = Instant::now();
+        let found = remember(Ok("gsk_123".into()), t0);
+        assert_eq!(cached(Some(&found), t0 + KEYRING_RETRY * 10), Some(Some("gsk_123".into())));
+        let none = remember(Err(keyring::Error::NoEntry), t0);
+        assert_eq!(cached(Some(&none), t0 + KEYRING_RETRY * 10), Some(None));
+        assert_eq!(cached(None, t0), None, "sin leer todavía");
     }
 }
