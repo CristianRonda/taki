@@ -10,6 +10,7 @@ import { useNow, useTaki, type Taki } from "../lib/useTaki";
 import { Avatar, GenreBackdrop, Icon } from "../ui/bits";
 import { ConnBadge, Logo, Toast } from "../ui/common";
 import { ActivityBubble } from "../ui/ActivityBubble";
+import { AdminLink } from "./AdminLink";
 import { TvDoctor } from "./TvDoctor";
 import { TvAwards, TvReveal, TvResults, TvTribune } from "./TvNight";
 import { TvSing } from "./TvSing";
@@ -108,7 +109,13 @@ function TvRoom() {
       {/* Al cantar, el pie de la pantalla ya está lleno (avance y reacciones). */}
       {/* Lo que corre en segundo plano: solo con la sala tranquila, no en la noche. */}
       {(!room.open || p.phase === "lobby") && <ActivityBubble place="tv" />}
-      {p.phase !== "playing" && <div className="tv-keys">Espacio: pausa · S: saltar · V: vista · D: debug</div>}
+      {/* Al cantar no se ofrece: un clic sin querer sacaría a todos de la canción. */}
+      {p.phase !== "playing" && (
+        <>
+          <AdminLink />
+          <div className="tv-keys">Espacio: pausa · S: saltar · V: vista · A: biblioteca · D: debug</div>
+        </>
+      )}
     </>
   );
 }

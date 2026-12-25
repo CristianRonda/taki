@@ -6,7 +6,8 @@ keywords: [admin, biblioteca, canciones, buscar, filtrar, editar canción, títu
 ---
 
 :::note[Dónde]
-Solo en **la compu donde corre Taki**: abre `http://localhost:7777/admin`. Desde otro
+Solo en **la compu donde corre Taki**: en la pantalla de la TV toca **Biblioteca** (o la
+tecla **A**), o abre `http://localhost:7777/admin`. Para regresar, **Volver a la TV**. Desde otro
 equipo sale «La biblioteca solo se maneja desde la compu donde corre Taki».
 :::
 

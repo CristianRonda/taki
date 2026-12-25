@@ -1637,3 +1637,28 @@ kbd {
 .terms-text ol {
   margin: 6px 0;
 }
+
+/* ----- Entrada a la biblioteca ----- */
+/* En la sala va abajo a la izquierda, lejos del código y del QR; en el Doctor, en su barra. */
+.tv > .tv-admin,
+.tv-scene ~ .tv-admin {
+  position: fixed;
+  left: 18px;
+  bottom: 10px;
+  z-index: 5;
+  opacity: 0.7;
+}
+.tv-admin {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+}
+.tv-admin:hover,
+.tv-admin:focus-visible {
+  opacity: 1;
+}
+/* Con la biblioteca en la barra del Doctor, los botones no se parten en dos líneas. */
+.tv-top .btn {
+  white-space: nowrap;
+}

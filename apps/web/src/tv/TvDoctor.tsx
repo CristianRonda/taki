@@ -1,4 +1,5 @@
 import type { Check, DoctorReport, FixOutcome } from "@taki/protocol";
+import { AdminLink } from "./AdminLink";
 import { useEffect, useState } from "react";
 import { errorText, getJson, postJson } from "../lib/api";
 import { log } from "../lib/logger";
@@ -84,6 +85,7 @@ export function TvDoctor({ onOpen }: { onOpen: () => void }) {
               {fixable.length === 1 ? "1 cosa por arreglar" : `${fixable.length} cosas por arreglar`}
             </span>
           )}
+          <AdminLink />
           <button className="btn" disabled={!!busy} onClick={() => load(true)}>
             {busy === "check" ? "Revisando…" : "Revisar de nuevo"}
           </button>

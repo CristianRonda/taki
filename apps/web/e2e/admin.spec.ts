@@ -496,3 +496,22 @@ test("en el celular el admin cabe en la pantalla y el menú se abre y se cierra"
   expect(errors).toEqual([]);
   await ctx.close();
 });
+
+test("desde la TV se entra a la biblioteca y se vuelve sin perder la sala", async ({ page }) => {
+  // En el Doctor, antes de abrir la sala
+  await page.goto("/tv");
+  await page.getByTestId("tv-admin").click();
+  await expect(page).toHaveURL(/\/admin(\/|$)/);
+  await page.getByRole("link", { name: "Volver a la TV" }).first().click();
+  await expect(page).toHaveURL(/\/tv$/);
+
+  // Con la sala abierta: el botón y la tecla A llevan al admin, y al volver la sala sigue abierta
+  await page.getByTestId("open-room").click();
+  await page.getByTestId("tv-admin").click();
+  await expect(page).toHaveURL(/\/admin(\/|$)/);
+  await page.goto("/tv");
+  await expect(page.getByTestId("open-room")).toHaveCount(0);
+  await expect(page.getByTestId("tv-admin")).toBeVisible();
+  await page.keyboard.press("a");
+  await expect(page).toHaveURL(/\/admin(\/|$)/);
+});
