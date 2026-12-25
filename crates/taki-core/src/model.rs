@@ -203,6 +203,10 @@ pub struct QueueItem {
     /// Qué voz de la canción canta cada quien (mismo orden que `singers`).
     #[serde(default)]
     pub roles: Vec<u8>,
+    /// La letra no calza con el audio (o no hay): conviene cantarla después,
+    /// cuando el anfitrión la arregle en la biblioteca.
+    #[serde(default)]
+    pub lyrics_doubt: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

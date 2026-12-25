@@ -18,4 +18,9 @@ battle: boolean,
 /**
  * Qué voz de la canción canta cada quien (mismo orden que `singers`).
  */
-roles: Array<number>, };
+roles: Array<number>, 
+/**
+ * La letra no calza con el audio (o no hay): conviene cantarla después,
+ * cuando el anfitrión la arregle en la biblioteca.
+ */
+lyricsDoubt: boolean, };

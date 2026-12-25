@@ -4,6 +4,44 @@ Todos los cambios importantes de Taki. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [versionado semántico](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Nuevo
+
+- **Taki elige solo la letra que calza con la canción.** Con la voz separada,
+  califica la letra de ahora y hasta 10 versiones de LRCLIB contra lo que se canta
+  de verdad (la primera de la lista no siempre es la mejor: a veces es la tercera o
+  la séptima). A la ganadora la corre lo que haga falta o, si es de otra versión, la
+  sincroniza con el audio, como el botón «Sincronizar con el audio» pero sin
+  tocarlo. Si ninguna calza o no hay letra, la saca del audio con whisper.cpp.
+- **«Letra por revisar» al agregar una canción.** Si al final ninguna versión
+  calza (o no hay letra), la canción queda marcada en la cola y a quien la agregó le
+  sale una hoja que sugiere no cantarla ahora, con **Quitarla de la cola** o
+  **Dejarla igual**, en cualquier modo (en Equipos, quitarla retira la propuesta).
+  En «¡Te toca!» se recuerda que puede pasar su turno. La marca se quita sola cuando
+  el anfitrión la arregla o la marca bien en la biblioteca.
+- **«Arreglar todas» en Con problemas → Letras elige la versión que calza**: a las
+  que no calzan, son de otra canción o no tienen letra les prueba las versiones de
+  LRCLIB, alinea la ganadora con la voz o la saca del audio. Las que ya se probaron
+  y no calzaron no se repiten; las que sin Whisper solo se compararon con la
+  melodía se vuelven a probar cuando está instalado.
+- **El Doctor ofrece instalar whisper.cpp aunque tengas key de Groq**: es lo que
+  escucha la voz para revisar y alinear las letras.
+
+### Arreglos
+
+- **Las animaciones de Equipos y Trivia se quedaban quietas en la app de
+  escritorio** (en el navegador sí se movían). En la app el audio arranca en pausa y
+  a los pocos milisegundos suena: el reloj de la animación se quedaba en el primer
+  cuadro.
+- **Con «Solo público» el celular de quien canta parecía dañado**: sin micrófono,
+  sin puntaje y sin decir por qué. Ahora lo explica y el anfitrión puede volver a
+  contar la voz desde ahí; al elegir «Solo público» se avisa que apaga el micrófono.
+- **Canciones con hashtag en el título** («Nadie Como Tú #NadieComoTu») no
+  encontraban su letra: ahora el hashtag no cuenta para buscarla.
+- **«Thank you.» al principio de una letra sacada del audio**: era Whisper
+  inventando en el silencio; ya no se guarda.
+
 ## [0.2.4] · 2026-12-24
 
 ### Nuevo

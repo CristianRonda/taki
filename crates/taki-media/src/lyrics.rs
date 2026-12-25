@@ -139,6 +139,14 @@ impl LrcLib {
             .collect())
     }
 
+    /// Las versiones con tiempos que hay en LRCLIB, enteras y en el orden de
+    /// [`Self::candidates`] (duración más parecida primero), para calificarlas
+    /// contra el audio. Una sola búsqueda: la respuesta ya trae cada letra.
+    pub async fn versions(&self, artist: &str, track: &str, duration_s: u32) -> anyhow::Result<Vec<(i64, Lyrics)>> {
+        let list = self.search(&format!("{artist} {track}")).await?;
+        Ok(synced_versions(list, duration_s))
+    }
+
     /// Una letra de LRCLIB por su número (la que se eligió a mano).
     pub async fn by_id(&self, id: i64) -> anyhow::Result<Option<Lyrics>> {
         let t: LrcLibTrack = self.http.get(format!("{}/api/get/{id}", self.base)).send().await?.error_for_status()?.json().await?;
@@ -161,6 +169,32 @@ fn to_lyrics(t: LrcLibTrack) -> Option<Lyrics> {
         source_duration_s,
         origin: "lrclib",
     })
+}
+
+/// Cuántas versiones se califican como mucho: calificar es rápido (no pide nada
+/// más a internet), pero más allá de esto ya son repeticiones de las mismas.
+pub const MAX_VERSIONS: usize = 10;
+
+/// Las sincronizadas de la búsqueda, la de duración más parecida primero, sin
+/// repetidas (mucha gente sube la misma letra con los mismos tiempos).
+fn synced_versions(list: Vec<LrcLibTrack>, duration_s: u32) -> Vec<(i64, Lyrics)> {
+    let diff = |t: &LrcLibTrack| t.duration.map_or(f64::MAX, |d| (d - duration_s as f64).abs());
+    let mut list: Vec<LrcLibTrack> =
+        list.into_iter().filter(|t| !t.instrumental && t.synced_lyrics.as_deref().is_some_and(|s| !s.trim().is_empty())).collect();
+    list.sort_by(|a, b| diff(a).total_cmp(&diff(b)));
+    let mut out: Vec<(i64, Lyrics)> = vec![];
+    for t in list {
+        let id = t.id;
+        let Some(l) = to_lyrics(t).filter(|l| l.synced) else { continue };
+        if out.iter().any(|(_, o)| o.lines == l.lines) {
+            continue;
+        }
+        out.push((id, l));
+        if out.len() >= MAX_VERSIONS {
+            break;
+        }
+    }
+    out
 }
 
 /// La mejor de la búsqueda: sincronizada y de duración más parecida (la letra de
@@ -219,6 +253,21 @@ mod tests {
         let best = pick_track(&list, 204).unwrap();
         assert_eq!(best.duration, Some(195.0), "sincronizada y la más parecida");
         assert_eq!(to_lyrics(best.clone()).unwrap().source_duration_s, Some(195.0));
+    }
+
+    #[test]
+    fn versions_are_synced_closest_first_and_without_repeats() {
+        let list = vec![
+            track(Some("[00:04.47]Ay, ay, ay"), None, Some(141.0)),
+            track(None, Some("Junté lo más hermoso"), Some(204.0)),
+            track(Some("[00:10.00]Junté lo más hermoso"), None, Some(195.0)),
+            track(Some("[00:10.00]Junté lo más hermoso"), None, Some(196.0)),
+            track(Some("[00:11.00]Junté lo más hermoso"), None, Some(210.0)),
+        ];
+        let v = synced_versions(list, 204);
+        let durations: Vec<Option<f64>> = v.iter().map(|(_, l)| l.source_duration_s).collect();
+        assert_eq!(durations, vec![Some(210.0), Some(196.0), Some(141.0)], "sin la simple ni la repetida");
+        assert!(v.iter().all(|(_, l)| l.synced));
     }
 
     #[test]

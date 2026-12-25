@@ -190,6 +190,23 @@ pub enum Issue {
     NoCover,
 }
 
+impl Issue {
+    /// ¿Es un problema de la letra (no se canta bien)? Los de datos (género, portada…) no.
+    /// «Whisper no entendió» tampoco: puede estar bien y no hay cómo saberlo. Un
+    /// informe depende de qué dijeron (ver [`AdminRow::reported_lyrics`]).
+    pub fn is_lyrics(self) -> bool {
+        matches!(
+            self,
+            Self::NoLyrics
+                | Self::UnsyncedLyrics
+                | Self::LyricsOtherVersion
+                | Self::LyricsWrong
+                | Self::LyricsPartial
+                | Self::LyricsShifted
+        )
+    }
+}
+
 /// Qué le falta o qué tiene mal una canción (lo más grave primero).
 pub fn issues(s: &Song, lyric_lines: u32, ai_separated: bool) -> Vec<Issue> {
     issues_with(s, lyric_lines, ai_separated, false)
@@ -224,6 +241,16 @@ pub fn issues_with(s: &Song, lyric_lines: u32, ai_separated: bool, other_version
         v.push(Issue::NoCover);
     }
     v
+}
+
+impl AdminRow {
+    /// ¿Alguien informó en la noche que la letra de hoy no calza o es de otra canción?
+    pub fn reported_lyrics(&self) -> bool {
+        use taki_core::model::ReportReason;
+        self.report
+            .as_ref()
+            .is_some_and(|x| x.current(&self.lyrics_fp) && matches!(x.reason, ReportReason::LyricsOff | ReportReason::LyricsWrong))
+    }
 }
 
 /// Los problemas de una fila, contando la revisión de la letra si sigue valiendo:
@@ -644,6 +671,15 @@ impl Library {
 
     /// Todo lo que muestra la pantalla de la biblioteca, las más nuevas primero.
     pub fn admin_list(&self) -> anyhow::Result<Vec<AdminRow>> {
+        self.admin_rows(None)
+    }
+
+    /// Lo mismo que [`Self::admin_list`] para una sola canción.
+    pub fn admin_row(&self, id: &str) -> anyhow::Result<Option<AdminRow>> {
+        Ok(self.admin_rows(Some(id))?.into_iter().next())
+    }
+
+    fn admin_rows(&self, only: Option<&str>) -> anyhow::Result<Vec<AdminRow>> {
         let c = self.c();
         let mut st = c.prepare(&format!(
             "SELECT {SONG_COLS},play_count,best_score,best_by,added_at,lyrics_json,lyrics_offset_ms,audio_path,labels,parts_json,lyrics_src_s,lyrics_by,
@@ -652,9 +688,10 @@ impl Library {
              FROM songs LEFT JOIN (SELECT id AS rid,fp,verdict,matched,shift_ms,on_time,first_bad_ms,by,at FROM lyrics_reviews) rv
                ON rv.rid = songs.id
              LEFT JOIN (SELECT id AS pid,reason,by,fp,at FROM song_reports) rp ON rp.pid = songs.id
+             WHERE ?1 IS NULL OR songs.id = ?1
              ORDER BY added_at DESC"
         ))?;
-        let rows = st.query_map([], |r| {
+        let rows = st.query_map([only], |r| {
             let lyrics: Vec<LyricLine> = serde_json::from_str(&r.get::<_, String>(18)?).unwrap_or_default();
             let offset: Option<i64> = r.get(19)?;
             let review = review_cols(r, 25)?;
@@ -1283,6 +1320,37 @@ mod tests {
         // Al borrar la canción se va su revisión.
         lib.delete("abc").unwrap();
         assert_eq!(lib.lyrics_review("abc").unwrap(), None);
+    }
+
+    #[test]
+    fn only_lyrics_problems_put_the_lyrics_in_doubt() {
+        use crate::review::{fingerprint, Review, Verdict};
+        use taki_core::model::ReportReason;
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::in_memory().unwrap();
+        let s = stored(dir.path(), "abc", "Una", "Alguien");
+        lib.save_song(&s).unwrap();
+        let doubt = |lib: &Library| {
+            let r = lib.admin_row("abc").unwrap().unwrap();
+            r.reported_lyrics() || row_issues(&r, true, false).iter().any(|i| i.is_lyrics())
+        };
+        assert!(lib.admin_row("otra").unwrap().is_none());
+        // Sin género ni portada, pero la letra está bien: se puede cantar ya.
+        assert!(!doubt(&lib));
+        // «El audio está mal» no es de la letra.
+        lib.report_song("abc", ReportReason::Audio, "Ana", &fingerprint(&s.lyrics, 0)).unwrap();
+        assert!(!doubt(&lib));
+        // «Whisper no entendió» tampoco: no hay cómo saber si está mal.
+        let unclear = Review { verdict: Verdict::Unclear, matched: 0.1, shift_ms: None, on_time: None, first_bad_ms: None };
+        lib.save_lyrics_review("abc", &fingerprint(&s.lyrics, 0), &unclear, "whisper").unwrap();
+        assert!(!doubt(&lib));
+        // De otra canción, o que alguien dice que no calza: por revisar.
+        let wrong = Review { verdict: Verdict::Wrong, ..unclear };
+        lib.save_lyrics_review("abc", &fingerprint(&s.lyrics, 0), &wrong, "whisper").unwrap();
+        assert!(doubt(&lib));
+        lib.forget_lyrics_review("abc").unwrap();
+        lib.report_song("abc", ReportReason::LyricsOff, "Ana", &fingerprint(&s.lyrics, 0)).unwrap();
+        assert!(doubt(&lib));
     }
 
     #[test]

@@ -41,6 +41,11 @@ Lo que se nota al cantar: letra equivocada, a medias o corrida (**Letras**) y lo
 (**Datos**). **Revisar letras** usa Whisper para escuchar cada canción y compararla con su
 letra; hace falta instalarlo desde el Doctor.
 
+**Arreglar todas** arregla solas las letras con problemas: corre las que van corridas y a
+las demás les prueba otras versiones de la letra, alinea la que calza con la voz o, si
+ninguna, la saca del audio. No toca las que hiciste o marcaste tú. Cuando arreglas una
+letra o la marcas bien, en la cola deja de decir «Letra por revisar».
+
 ## Preguntas frecuentes
 
 **¿Cómo veo las canciones de un artista?** En **Artistas**, toca su círculo.

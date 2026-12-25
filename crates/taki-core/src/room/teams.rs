@@ -289,6 +289,7 @@ impl Room {
                     bumped: false,
                     battle: false,
                     roles: vec![],
+                    lyrics_doubt: false,
                 };
                 self.queue.push(it);
                 (id, first.song.clone(), first.proposed_by.clone())

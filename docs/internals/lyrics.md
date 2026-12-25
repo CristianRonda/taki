@@ -83,28 +83,72 @@ pub fn other_version(song_s: u32, lyrics_s: Option<f64>) -> bool {
 204 s contra 200 s: la misma. 204 contra 141: otra. 300 contra 280: otra (20 s es
 más que el 6 %). Sin la duración de LRCLIB no se sabe y se asume que es la misma.
 
-## `fix_lyrics`: ¿la letra calza?
+## `fix_lyrics`: elegir la versión que calza y alinearla
 
 Después de guardar la canción, con la voz ya separada, `Pipeline::fix_lyrics`
-comprueba la letra. No toca una letra `manual` ni una que ya salió del audio, y
-sin voz separada no opina.
+elige la letra. No toca una letra `manual` ni una que ya salió del audio, y sin
+voz separada no opina.
 
-1. **¿Es sospechosa?** Sí, si es de otra versión, si no tiene tiempos, o si
-   `sync::fit` es **menor que 0,5** (`FIT_LOW`). `fit` es la parte de las líneas
-   que empiezan cerca de un arranque de voz (ver
-   [Sincronizar la letra](lyrics-sync.md#fit-la-letra-calza)). Las letras bien
-   sincronizadas dan entre 0,6 y 0,85; una de otra versión, ~0,4.
-2. **Sacarla del audio** (`audio_lyrics`): Whisper escucha la voz separada en
-   frases y `fromaudio::build` las limpia (abajo). Se queda con la nueva si:
-   - tiene al menos 3 líneas y al menos la mitad de las que se cantan en la vieja
-     (contando hasta 40), y
-   - calza **claramente mejor**: `fit` nuevo ≥ `fit` viejo **+ 0,1**
-     (`FIT_MARGIN`). Si la vieja es de otra versión basta con que calce igual. Si
-     la vieja no tenía tiempos, gana la nueva.
-3. **Resincronizar** (`resync_lyrics`), si era de otra versión y la del audio no
-   ganó: las mismas palabras de LRCLIB, con tiempos nuevos sacados del audio. Ver
-   [Sincronizar la letra](lyrics-sync.md#resincronizar-una-letra-de-otra-versión).
-4. Si nada funcionó, queda la que había y se marca para revisar.
+1. **Las versiones.** La de ahora (con su desfase, tal como se canta) y las otras
+   con tiempos de LRCLIB: una sola búsqueda (`LrcLib::versions`) trae hasta **10**
+   (`MAX_VERSIONS`), la de duración más parecida primero y sin repetidas. La
+   primera de la lista no siempre es la que mejor calza: a veces gana la tercera
+   o la séptima.
+2. **Calificarlas** (`pick::rate`) contra el audio:
+   - con Whisper (lo que oye en la voz, guardado en `<id>.vocals.words.json`):
+     `nota = palabras que se oyen × líneas a tiempo`, después de correr toda la
+     letra lo que diga `review` (la mediana de cuánto se adelanta o atrasa cada
+     línea);
+   - sin Whisper, o si no entendió la voz: `sync::fit` (líneas que empiezan donde
+     arranca la voz) y solo se adelanta (`onset_offset`).
+   Una nota de Whisper siempre le gana a una de la melodía.
+3. **Elegir** (`pick::choose`): la de mejor nota, salvo que la de ahora califique
+   casi igual (otra tiene que sacar **+0,05** con Whisper o **+0,1** con la
+   melodía): así no se cambia por ruido.
+4. **Alinearla**, lo que antes había que hacer a mano:
+   - **calza** (`Rating::good`: se oye ≥ 60 % de las palabras y ≥ 75 % de las
+     líneas salen a tiempo ya corrida): se guarda corrida (desfase en 0);
+   - **las palabras están pero los tiempos no** (`needs_resync`): se resincroniza
+     como «Sincronizar con el audio» (ver
+     [Sincronizar la letra](lyrics-sync.md#resincronizar-una-letra-de-otra-versión));
+   - un corrimiento de más de 10 s solo se aplica si con él calza.
+5. **Ninguna calza** (casi nada se oye, `wrong`) **o no hay letra con tiempos**:
+   se saca del audio (`audio_lyrics_with`, abajo), con la mejor versión de
+   referencia para corregir palabras. Se queda con esa si tiene al menos 3 líneas
+   y la mitad de las que se cantan (hasta 40) y calza **claramente mejor** con la
+   voz (`fit` + **0,1**, `FIT_MARGIN`); si la mejor versión era de otra canción,
+   basta con que salga.
+6. Si nada funcionó (`Kept`), queda la que había y se marca para revisar.
+
+Después, `review::after_fix` (servidor) revisa la letra que quedó con lo que ya
+oyó Whisper y la guarda con `by = autofix`; sin Whisper, si fue `Kept`, guarda
+«no calza» con `by = melody`. Con eso:
+
+- **«Letra por revisar» en la sala** (`QueueItem::lyrics_doubt`, `admin::lyrics_doubt`):
+  sin letra, sin tiempos, de otra versión o canción, a medias, corrida, o
+  informada en la noche como «no calza» o «es de otra canción» (`Issue::is_lyrics`,
+  `AdminRow::reported_lyrics`). «Whisper no entendió» no cuenta. Se calcula al
+  agregarla, al terminar de prepararla, después de `fix_lyrics` y cada vez que
+  la biblioteca la cambia (`admin::refresh_room`); al que la agregó el celular le
+  sugiere quitarla de la cola.
+- **«Arreglar todas»** (`review::fix_for`): una corrida se corre al instante; las
+  demás con problemas de letra pasan por `fix_lyrics` (`AutoFix::Choose`). No
+  repite las `autofix` (ya se probaron con la voz) ni toca las `user`, `manual` o
+  `audio`; las `melody` se vuelven a probar cuando Whisper está instalado.
+
+Medido el 25-12-2026 con `cargo run -p taki-media --example lyrics_eval` contra 12
+letras corregidas a mano (`TRUTH=1`): la elección acierta o empata en casi todas
+(*Cuando Llora Mi Guitarra*: 350 ms de error típico contra 650 ms de la primera;
+*Mi Joven Profesor de Amor*: de 3,2 s a 0,3 s al correrla) y resincronizar ayuda
+cuando la marca `needs_resync` (*Ay Amor*: de 500 a 120 ms), pero empeora un poco
+una letra que ya calza (por eso solo se hace entonces). Sin Whisper casi nunca se
+cambia de versión: la melodía no distingue bien entre versiones parecidas.
+
+Con otras 11 canciones con problemas (sin comparar con letra a mano): 5 cambian a
+otra versión de LRCLIB que calza (*Shiva*, *Entre dos tierras*, *Amor a la
+Mexicana*, *Odiame*, *Corazón Valiente*), 5 se quedan con la que tenían porque ya
+calza y en 1 (*Este Corazón*) ninguna calza y se intenta sacar del audio. Whisper
+tardó de 12 a 38 s por canción.
 
 ## Sacar la letra del audio: `fromaudio.rs`
 

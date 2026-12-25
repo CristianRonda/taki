@@ -110,7 +110,7 @@ fn rows_with_issues(st: &AppState) -> anyhow::Result<Vec<(AdminRow, Vec<Issue>)>
 }
 
 /// La letra es de otra versión y nadie la resincronizó ni la marcó a mano.
-fn needs_resync(r: &AdminRow) -> bool {
+pub(crate) fn needs_resync(r: &AdminRow) -> bool {
     r.song.synced_lyrics
         && taki_media::lyrics::other_version(r.song.duration_s, r.lyrics_src_s)
         && !matches!(r.lyrics_by.as_deref(), Some("resync" | "manual" | "audio"))
@@ -346,13 +346,34 @@ async fn lyrics_changed(st: &AppState, id: &str) {
     refresh_room(st, id);
     crate::trivia::lyrics_changed(st, id);
     crate::review::quick(st, id).await;
+    // Con la revisión al día, la sala sabe si la letra sigue por revisar.
+    refresh_room(st, id);
 }
 
-/// La canción cambió en la biblioteca: si está en la cola, la sala la ve igual.
+/// La canción cambió en la biblioteca: si está en la cola, la sala la ve igual
+/// (y sabe si la letra sigue por revisar).
 pub(crate) fn refresh_room(st: &AppState, id: &str) {
     if let Ok(Some(s)) = st.library.song(id) {
-        st.room().update_song(&s.song);
+        // Se mira la biblioteca antes de tomar la sala: no se bloquea con el mutex tomado.
+        let doubt = lyrics_doubt(st, id);
+        {
+            let mut room = st.room();
+            room.update_song(&s.song);
+            room.set_lyrics_doubt(id, doubt);
+        }
         st.broadcast_room();
+    }
+}
+
+/// ¿La letra de esa canción está por revisar? Sin letra, que no calza, de otra
+/// canción o que alguien informó: mejor cantarla cuando el anfitrión la arregle.
+pub(crate) fn lyrics_doubt(st: &AppState, id: &str) -> bool {
+    match st.library.admin_row(id) {
+        Ok(Some(r)) => {
+            let ai = separate::vocals_path(&r.audio).is_file();
+            r.reported_lyrics() || row_issues(&r, ai, needs_resync(&r)).iter().any(|i| i.is_lyrics())
+        }
+        _ => false,
     }
 }
 
@@ -845,7 +866,7 @@ async fn review_status(State(st): St) -> Response {
     let reviewed: Vec<_> = rows.iter().filter_map(|r| current(&r)).collect();
     let by_user = reviewed.iter().filter(|x| x.by == "user").count();
     let progress = st.reviews.progress.lock().unwrap().clone();
-    let fixable = crate::review::fixable(&rows).len();
+    let fixable = crate::review::fixable(&rows, needs_resync, st.pipeline.can_hear()).len();
     let fixing = st.reviews.fixing.lock().unwrap().clone();
     Json(json!({
         "canReview": st.pipeline.can_hear(),
@@ -889,8 +910,8 @@ async fn review_control(State(st): St, Json(b): Json<ReviewControl>) -> Response
     review_status(State(st)).await
 }
 
-/// «Arreglar todas»: corre las corridas y sincroniza las de otra versión que
-/// tienen la letra correcta. Lo demás queda para que lo escuche alguien.
+/// «Arreglar todas»: corre las corridas y, a las demás con problemas de letra,
+/// les elige la versión que calza con la voz (o la saca del audio).
 async fn review_fix_all(State(st): St) -> Response {
     match crate::review::spawn_fix_all(&st) {
         Ok(_) => review_status(State(st)).await,
@@ -906,7 +927,10 @@ async fn review_stop(State(st): St) -> Response {
 /// «Está bien»: alguien la escuchó y se canta bien.
 async fn lyrics_ok(State(st): St, Path(id): Path<String>) -> Response {
     match crate::review::mark_ok(&st, &id).await {
-        Ok(true) => one(State(st), Path(id)).await,
+        Ok(true) => {
+            refresh_room(&st, &id);
+            one(State(st), Path(id)).await
+        }
         Ok(false) => err(StatusCode::NOT_FOUND, "Esa canción ya no está en la biblioteca"),
         Err(e) => fail(e, "No se pudo marcar la letra"),
     }
@@ -917,6 +941,7 @@ async fn report_ok(State(st): St, Path(id): Path<String>) -> Response {
     match st.library.forget_report(&id) {
         Ok(_) => {
             tracing::info!(id, "informe de la canción: ya está bien");
+            refresh_room(&st, &id);
             one(State(st), Path(id)).await
         }
         Err(e) => fail(e, "No se pudo quitar la marca"),
@@ -928,6 +953,7 @@ async fn lyrics_review_again(State(st): St, Path(id): Path<String>) -> Response 
     match st.library.forget_lyrics_review(&id) {
         Ok(_) => {
             tracing::info!(id, "letra: se vuelve a revisar");
+            refresh_room(&st, &id);
             one(State(st), Path(id)).await
         }
         Err(e) => fail(e, "No se pudo marcar para revisar"),

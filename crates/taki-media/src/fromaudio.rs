@@ -23,9 +23,16 @@ fn words(s: &str) -> Vec<String> {
     fold(s).split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).map(String::from).collect()
 }
 
+/// Lo que Whisper dice en los silencios cuando es la frase entera (dentro de una
+/// letra en inglés «thank you» puede ser de verdad).
+const INVENTED_WHOLE: &[&str] = &["thank you", "thanks", "gracias", "you"];
+
 fn invented(text: &str) -> bool {
     let n = words(text).join(" ");
-    n.is_empty() || INVENTED.iter().any(|i| n.contains(i)) || crate::transcribe::is_hallucination(text)
+    n.is_empty()
+        || INVENTED_WHOLE.contains(&n.as_str())
+        || INVENTED.iter().any(|i| n.contains(i))
+        || crate::transcribe::is_hallucination(text)
 }
 
 fn close(a: &str, b: &str) -> bool {
@@ -116,6 +123,14 @@ pub fn build(phrases: &[(u64, String)], reference: &[LyricLine]) -> Vec<LyricLin
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn whispers_thank_you_in_the_silence_is_dropped() {
+        assert!(invented("Thank you."));
+        assert!(invented(" Gracias. "));
+        assert!(!invented("Thank you for the music"));
+    }
+
     use super::*;
 
     fn p(t: u64, s: &str) -> (u64, String) {

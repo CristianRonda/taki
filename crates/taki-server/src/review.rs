@@ -14,6 +14,7 @@ use serde::Serialize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use taki_media::library::{AdminRow, StoredReview, STALE_REVIEW};
+use taki_media::pipeline::LyricsFix;
 use taki_media::review::{self as rv, Review, Verdict};
 use taki_media::separate;
 
@@ -97,6 +98,48 @@ pub fn pending(r: &AdminRow) -> bool {
 /// `only_saved`: solo si ya se había escuchado (no espera a Whisper).
 /// `None`: no se pudo (sin letra, sin voz separada o sin Whisper).
 pub async fn review_song(st: &AppState, id: &str, only_saved: bool) -> anyhow::Result<Option<Review>> {
+    review_song_as(st, id, only_saved, "whisper").await
+}
+
+/// Quién guarda «ninguna versión calza con la melodía» cuando no hay Whisper.
+pub const BY_MELODY: &str = "melody";
+
+/// Después de `fix_lyrics` (que ya escuchó la voz): revisa la letra que quedó,
+/// guarda que ya se probó ([`AFTER_FIX`]) y pone al día la sala. Sin Whisper no
+/// hay revisión: si ninguna versión calzó con la melodía (`Kept`), igual queda
+/// guardado que no calza, para que la canción salga «por revisar» al agregarla.
+pub async fn after_fix(st: &AppState, id: &str, fix: Option<&LyricsFix>) -> Option<Review> {
+    let r = match review_song_as(st, id, true, AFTER_FIX).await {
+        Ok(r) => r,
+        Err(e) => {
+            tracing::warn!(id, error = %format!("{e:#}"), "no se pudo revisar la letra después de elegirla");
+            None
+        }
+    };
+    if r.is_none() && matches!(fix, Some(LyricsFix::Kept)) {
+        if let Err(e) = save_no_fit(st, id) {
+            tracing::warn!(id, error = %format!("{e:#}"), "no se pudo guardar que la letra no calza");
+        }
+    }
+    crate::admin::refresh_room(st, id);
+    r
+}
+
+/// «No calza con el audio», sin palabras oídas que lo digan mejor.
+fn save_no_fit(st: &AppState, id: &str) -> anyhow::Result<()> {
+    let Some(s) = st.library.song(id)? else { return Ok(()) };
+    if s.lyrics.is_empty() {
+        // Sin letra ya sale «por revisar»: no hay huella que guardar.
+        return Ok(());
+    }
+    let offset = st.library.lyrics_offset(id)?.unwrap_or(0);
+    let r = Review { verdict: Verdict::OtherVersion, matched: 0.0, shift_ms: None, on_time: None, first_bad_ms: None };
+    st.library.save_lyrics_review(id, &rv::fingerprint(&s.lyrics, offset), &r, BY_MELODY)?;
+    tracing::info!(id, "ninguna versión de la letra calza con la melodía: queda por revisar");
+    Ok(())
+}
+
+async fn review_song_as(st: &AppState, id: &str, only_saved: bool, by: &str) -> anyhow::Result<Option<Review>> {
     let Some(s) = st.library.song(id)? else { return Ok(None) };
     if s.lyrics.is_empty() || !s.song.synced_lyrics {
         return Ok(None);
@@ -119,7 +162,7 @@ pub async fn review_song(st: &AppState, id: &str, only_saved: bool) -> anyhow::R
             }
         }
     }
-    st.library.save_lyrics_review(id, &rv::fingerprint(&s.lyrics, offset), &r, "whisper")?;
+    st.library.save_lyrics_review(id, &rv::fingerprint(&s.lyrics, offset), &r, by)?;
     tracing::info!(
         id, verdict = r.verdict.as_str(), matched = format!("{:.0}%", r.matched * 100.0), shift_ms = ?r.shift_ms,
         on_time = ?r.on_time.map(|v| format!("{:.0}%", v * 100.0)), "letra revisada con Whisper"
@@ -341,6 +384,9 @@ pub enum AutoFix {
     Shift(i64),
     /// La letra es la correcta pero con los tiempos de otra versión: se sincroniza con el audio.
     Resync,
+    /// No calza, es de otra canción o no hay: se prueban las versiones de LRCLIB,
+    /// se alinea la que calza y, si ninguna, se saca del audio (`fix_lyrics`).
+    Choose,
 }
 
 impl AutoFix {
@@ -349,6 +395,7 @@ impl AutoFix {
         match self {
             Self::Shift(_) => "shift",
             Self::Resync => "resync",
+            Self::Choose => "choose",
         }
     }
 }
@@ -369,9 +416,40 @@ pub fn auto_fix(review: Option<&StoredReview>, lyrics_fp: &str, lyrics_by: Optio
     }
 }
 
-/// Las que se pueden arreglar solas ahora.
-pub fn fixable(rows: &[AdminRow]) -> Vec<(&AdminRow, AutoFix)> {
-    rows.iter().filter_map(|r| auto_fix(r.review.as_ref(), &r.lyrics_fp, r.lyrics_by.as_deref()).map(|f| (r, f))).collect()
+/// Quién guarda la revisión que se hace justo después de elegir la versión de la
+/// letra: así «Arreglar todas» no vuelve a probar una que ya probó y no calzó.
+pub const AFTER_FIX: &str = "autofix";
+
+/// Qué hace «Arreglar todas» con una fila. `ai`: tiene la voz separada con IA
+/// (sin ella no se puede comparar con la voz). `suspect`: por la duración, la
+/// letra parece de otra versión. Las corridas se corren al instante; las demás
+/// con problemas de letra pasan por elegir la versión que calza. Nunca toca lo
+/// hecho a mano, lo que alguien escuchó ni lo que ya se probó. `hear`: Whisper
+/// está instalado; entonces se vuelven a probar las que sin él solo se compararon
+/// con la melodía ([`BY_MELODY`]): con la voz oída la elección es mucho mejor.
+pub fn fix_for(r: &AdminRow, ai: bool, suspect: bool, hear: bool) -> Option<AutoFix> {
+    if let Some(f) = auto_fix(r.review.as_ref(), &r.lyrics_fp, r.lyrics_by.as_deref()) {
+        return Some(if f == AutoFix::Resync && ai { AutoFix::Choose } else { f });
+    }
+    if !ai || matches!(r.lyrics_by.as_deref(), Some("manual" | "audio")) {
+        return None;
+    }
+    let review = r.review.as_ref().filter(|x| x.current(&r.lyrics_fp));
+    let retry = |by: &str| by == "whisper" || by == STALE_REVIEW || (hear && by == BY_MELODY);
+    if review.is_some_and(|x| !retry(&x.by)) {
+        return None;
+    }
+    let bad = match review.map(|x| x.review.verdict) {
+        Some(Verdict::Ok) => false,
+        Some(_) => true,
+        None => r.lyric_lines == 0 || !r.song.synced_lyrics || suspect,
+    };
+    (bad || r.reported_lyrics()).then_some(AutoFix::Choose)
+}
+
+/// Las que se pueden arreglar solas ahora. `suspect` y `hear`: ver [`fix_for`].
+pub fn fixable(rows: &[AdminRow], suspect: impl Fn(&AdminRow) -> bool, hear: bool) -> Vec<(&AdminRow, AutoFix)> {
+    rows.iter().filter_map(|r| fix_for(r, separate::vocals_path(&r.audio).is_file(), suspect(r), hear).map(|f| (r, f))).collect()
 }
 
 /// Cómo va «Arreglar todas».
@@ -390,7 +468,8 @@ pub struct FixAll {
 /// Arranca «Arreglar todas» en segundo plano. Devuelve cuántas va a arreglar.
 pub fn spawn_fix_all(st: &Arc<AppState>) -> anyhow::Result<usize> {
     let rows = st.library.admin_list()?;
-    let todo: Vec<(String, AutoFix)> = fixable(&rows).into_iter().map(|(r, f)| (r.song.id.clone(), f)).collect();
+    let todo: Vec<(String, AutoFix)> =
+        fixable(&rows, crate::admin::needs_resync, st.pipeline.can_hear()).into_iter().map(|(r, f)| (r.song.id.clone(), f)).collect();
     if todo.is_empty() || st.reviews.fixing_now.swap(true, Ordering::SeqCst) {
         return Ok(todo.len());
     }
@@ -438,6 +517,18 @@ async fn fix_one(st: &AppState, id: &str, fix: AutoFix) -> bool {
                     false
                 }
             }
+        }
+        AutoFix::Choose => {
+            return match st.pipeline.fix_lyrics(&s).await {
+                Ok(fix) => {
+                    tracing::info!(id, title = %s.song.title, ?fix, "arreglar todas: letra elegida");
+                    after_fix(st, id, Some(&fix)).await.is_some_and(|r| r.verdict == Verdict::Ok)
+                }
+                Err(e) => {
+                    tracing::warn!(id, error = %format!("{e:#}"), "arreglar todas: no se pudo elegir la letra");
+                    false
+                }
+            };
         }
         AutoFix::Resync => match st.pipeline.resync_lyrics(&s).await {
             Ok(Some(o)) if o.saved => {
@@ -493,6 +584,95 @@ mod tests {
         for v in [Verdict::Wrong, Verdict::Partial, Verdict::Unclear, Verdict::Ok] {
             assert_eq!(f(&stored(v, 0.9, Some(800), "whisper"), Some("lrclib")), None);
         }
+    }
+
+    fn row(review: Option<StoredReview>, lyrics_by: Option<&str>, lines: u32) -> AdminRow {
+        AdminRow {
+            song: taki_core::Song {
+                id: "abc".into(),
+                title: "Una".into(),
+                artist: "Alguien".into(),
+                duration_s: 200,
+                has_lyrics: lines > 0,
+                synced_lyrics: lines > 0,
+                has_instrumental: true,
+                genre: None,
+                genre_label: None,
+                year: None,
+                album: None,
+                cover: None,
+                style: None,
+                voices: vec![],
+            },
+            plays: 0,
+            best_score: None,
+            best_by: None,
+            added_at: String::new(),
+            lyric_lines: lines,
+            lyrics_preview: vec![],
+            lyrics_offset_ms: None,
+            audio: "abc.m4a".into(),
+            labels: vec![],
+            has_parts: false,
+            lyrics_src_s: None,
+            lyrics_by: lyrics_by.map(Into::into),
+            lyrics_fp: "fp".into(),
+            review,
+            report: None,
+        }
+    }
+
+    #[test]
+    fn fix_all_chooses_a_version_for_lyrics_that_do_not_fit() {
+        let lrclib = Some("lrclib");
+        // De otra canción, parcial o sin entender: se prueban las versiones.
+        for v in [Verdict::Wrong, Verdict::Partial, Verdict::Unclear, Verdict::OtherVersion] {
+            assert_eq!(
+                fix_for(&row(Some(stored(v, 0.3, None, "whisper")), lrclib, 30), true, false, false),
+                Some(AutoFix::Choose),
+                "{v:?}"
+            );
+        }
+        // Otra versión con la letra correcta: también (elegir incluye resincronizar).
+        assert_eq!(
+            fix_for(&row(Some(stored(Verdict::OtherVersion, 0.9, None, "whisper")), lrclib, 30), true, false, false),
+            Some(AutoFix::Choose)
+        );
+        // Corrida: se corre al instante, sin escuchar otra vez.
+        assert_eq!(
+            fix_for(&row(Some(stored(Verdict::Shifted, 0.95, Some(800), "whisper")), lrclib, 30), true, false, false),
+            Some(AutoFix::Shift(800))
+        );
+        // Sin letra, o sospechosa por la duración sin revisar: se busca.
+        assert_eq!(fix_for(&row(None, None, 0), true, false, false), Some(AutoFix::Choose));
+        assert_eq!(fix_for(&row(None, lrclib, 30), true, true, false), Some(AutoFix::Choose));
+        // Bien, o sin nada que la haga sospechar: nada.
+        assert_eq!(fix_for(&row(Some(stored(Verdict::Ok, 0.9, None, "whisper")), lrclib, 30), true, false, false), None);
+        assert_eq!(fix_for(&row(None, lrclib, 30), true, false, false), None);
+    }
+
+    #[test]
+    fn fix_all_does_not_retry_or_touch_what_someone_did() {
+        let wrong = |by: &str| Some(stored(Verdict::Wrong, 0.2, None, by));
+        // Ya se probó y no calzó: no se vuelve a probar. Si cambia la letra, primero
+        // se revisa otra vez (sin revisión vigente, nada la hace sospechosa).
+        assert_eq!(fix_for(&row(wrong(AFTER_FIX), Some("lrclib"), 30), true, false, false), None);
+        let changed = wrong(AFTER_FIX).map(|mut x| {
+            x.fp = "otra".into();
+            x
+        });
+        assert_eq!(fix_for(&row(changed, Some("lrclib"), 30), true, false, false), None);
+        // Alguien la escuchó, o la hizo a mano o del audio.
+        assert_eq!(fix_for(&row(wrong("user"), Some("lrclib"), 30), true, false, false), None);
+        assert_eq!(fix_for(&row(wrong("whisper"), Some("manual"), 30), true, false, false), None);
+        assert_eq!(fix_for(&row(wrong("whisper"), Some("audio"), 30), true, false, false), None);
+        // Sin Whisper solo se comparó con la melodía: se vuelve a probar cuando se instala.
+        assert_eq!(fix_for(&row(wrong(BY_MELODY), Some("lrclib"), 30), true, false, false), None);
+        assert_eq!(fix_for(&row(wrong(BY_MELODY), Some("lrclib"), 30), true, false, true), Some(AutoFix::Choose));
+        // Ya con Whisper se probó y no calzó: aunque esté instalado, no se repite.
+        assert_eq!(fix_for(&row(wrong(AFTER_FIX), Some("lrclib"), 30), true, false, true), None);
+        // Sin la voz separada con IA no se puede comparar con la voz.
+        assert_eq!(fix_for(&row(wrong("whisper"), Some("lrclib"), 30), false, false, false), None);
     }
 
     #[test]

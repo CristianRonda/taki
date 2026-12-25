@@ -1552,6 +1552,14 @@ body:has(.fsheet) .toast {
 .q-st.failed {
   color: var(--danger);
 }
+.q-st.doubt {
+  color: var(--gold);
+}
+.turn-doubt {
+  text-align: center;
+  font-size: 14px;
+  border-color: var(--gold);
+}
 .q-list .q-actions {
   margin: 0;
   padding: 0 12px 12px 42px;

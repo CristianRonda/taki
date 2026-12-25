@@ -95,6 +95,12 @@ function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
       setToast({ message: `Agregada: ${t.lastAdded.title}`, at: t.lastAdded.at });
     }
   }, [t.lastAdded]);
+  // La letra de una que agregaste no calza (o no hay): se pregunta una vez por turno,
+  // a veces al agregarla y a veces cuando la IA termina de escucharla.
+  const [doubted, setDoubted] = useState<Set<string>>(() => new Set());
+  const doubt = room.queue.find((q) => q.lyricsDoubt && q.id !== itemId && q.addedBy === meId && !doubted.has(q.id)) ?? null;
+  const doubtSeen = (id: string) => setDoubted((d) => new Set(d).add(id));
+  // (Mientras la hoja está abierta, el aviso de abajo taparía sus botones.)
   // «¡Esta ya la tenemos!» sale sola: la hoja de agregar se cierra para no taparla.
   useEffect(() => {
     if (t.duplicate) setOver((o) => (o === "add" ? null : o));
@@ -191,7 +197,8 @@ function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
     return (
       <>
         {focus}
-        <Toast msg={toast} />
+        {doubt && <DoubtSheet item={doubt} send={send} onClose={() => doubtSeen(doubt.id)} />}
+        <Toast msg={doubt ? null : toast} />
         <Toast msg={t.lastError && t.lastError.code !== "too_fast" ? t.lastError : null} kind="err" />
       </>
     );
@@ -384,8 +391,50 @@ function Main({ t, room, meId }: { t: Taki; room: RoomView; meId: string }) {
       {isHost && t.hostRequest?.to === meId && (
         <HostRequestSheet room={room} from={t.hostRequest.from} send={send} onClose={t.clearHostRequest} />
       )}
-      <Toast msg={toast} />
+      {doubt && <DoubtSheet item={doubt} send={send} onClose={() => doubtSeen(doubt.id)} />}
+      <Toast msg={doubt ? null : toast} />
       <Toast msg={t.lastError && t.lastError.code !== "too_fast" ? t.lastError : null} kind="err" />
+    </div>
+  );
+}
+
+/** A quien la agregó: la letra no calza con el audio (o no hay). Mejor no cantarla
+ * ahora; el anfitrión la arregla en la compu. En Equipos, quitarla es retirar la propuesta. */
+function DoubtSheet({ item, send, onClose }: { item: QueueItem; send: Send; onClose: () => void }) {
+  const noLyrics = !item.song.hasLyrics;
+  return (
+    <div className="sheet-bg" onClick={onClose}>
+      <section
+        className="sheet"
+        role="dialog"
+        aria-label="La letra no está lista"
+        onClick={(e) => e.stopPropagation()}
+        data-testid="doubt-sheet"
+      >
+        <span className="eyebrow" style={{ color: "var(--gold)" }}>
+          Letra por revisar
+        </span>
+        <b style={{ fontSize: 20 }}>{item.song.title}</b>
+        <p className="soft" style={{ margin: 0 }}>
+          {noLyrics
+            ? "No encontramos la letra de esta canción."
+            : "La letra no calza con el audio: sale antes, después o es de otra versión."}{" "}
+          Te sugerimos no cantarla ahora: el anfitrión la puede arreglar en la compu y la cantas otro rato.
+        </p>
+        <button
+          className="btn btn-primary"
+          onClick={() => {
+            send({ type: "removeItem", itemId: item.id });
+            onClose();
+          }}
+          data-testid="doubt-remove"
+        >
+          Quitarla de la cola
+        </button>
+        <button className="btn" onClick={onClose} data-testid="doubt-keep">
+          Dejarla igual
+        </button>
+      </section>
     </div>
   );
 }
@@ -496,6 +545,12 @@ function YourTurn({
           Si no respondes, bajas un puesto{nextOther ? ` y entra ${namesOf(room, nextOther.singers)}` : ""}. No pierdes tu turno.
         </p>
       )}
+      {item.lyricsDoubt && (
+        <div className="card turn-doubt" role="note" data-testid="turn-doubt">
+          La letra de esta canción todavía no calza bien.{" "}
+          {teams ? "Igual se puede cantar." : "Si prefieres, pasa tu turno y cántala cuando el anfitrión la arregle."}
+        </div>
+      )}
       <button className="btn btn-primary big" onClick={() => send({ type: "ready" })} data-testid="ready">
         ¡Estoy listo!
       </button>
@@ -592,6 +647,10 @@ function Queue({ room, meId, isHost, send }: { room: RoomView; meId: string; isH
           <span className="q-st now">Ahora</span>
         ) : it.status.state !== "ready" ? (
           statusBadge(it)
+        ) : it.lyricsDoubt ? (
+          <span className="q-st doubt" data-testid="q-doubt">
+            Letra por revisar
+          </span>
         ) : group ? (
           <span className="q-st duo">{group}</span>
         ) : (

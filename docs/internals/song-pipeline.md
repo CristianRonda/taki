@@ -52,7 +52,7 @@ Cada etapa avisa su avance (`Progress { stage, pct }`: `download`, `lyrics`,
 | Género | `apply_genre`: el género de la biblioteca cuya palabra clave más larga aparece en las etiquetas. Se descartan las que contienen el título o el artista («Serenata Rap» no es rap). | Tema Neón. |
 | Melodía | YIN sobre la voz separada (o la mezcla): una nota cada 100 ms. Ver [El audio](audio.md#la-melodía-de-referencia-yin). | Sin guía de tono; el puntaje solo cuenta el ritmo. |
 | Guardar | `library.save_song` + `set_lyrics` con el origen de la letra (`lrclib`, `ia`) y la duración de la grabación de donde salió. | — |
-| ¿Calza la letra? | `fix_lyrics`: con la voz separada se mide si la letra sale a tiempo; si no, se saca del audio o se resincroniza. Ver [La letra](lyrics.md#fix_lyrics-la-letra-calza). | Queda la que había. |
+| ¿Calza la letra? | `fix_lyrics`: con la voz separada se califican hasta 10 versiones de LRCLIB, se elige la que calza y se corre o resincroniza sola; si ninguna calza (o no hay), se saca del audio. Ver [La letra](lyrics.md#fix_lyrics-elegir-la-versión-que-calza-y-alinearla). | Queda la que había. |
 
 Al final la canción pasa a `ready` y, si no suena nada, la sala pasa a `UpNext`:
 quien la agregó tiene 20 s para tocar «¡Estoy listo!».

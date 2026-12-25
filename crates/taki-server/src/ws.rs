@@ -230,7 +230,7 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
                             st.telemetry.capture("song_added", serde_json::json!({ "source": "library", "duet": partner.is_some() }));
                             st.room().advance(now);
                             conn.send(&ServerMsg::Added { item_id, title });
-                            st.broadcast_room();
+                            crate::admin::refresh_room(st, &song_id);
                         }
                         Err(e) => conn.core_err(e),
                     }
@@ -440,6 +440,8 @@ async fn on_message(st: &Arc<AppState>, conn: &mut Conn, m: ClientMsg) {
             }
             tracing::info!(song = %song_id, reason = reason.as_str(), by = %by, skip, "informaron un problema con la canción");
             st.telemetry.capture("song_reported", serde_json::json!({ "reason": reason.as_str(), "skip": skip }));
+            // Sus otros turnos en la cola quedan «letra por revisar».
+            crate::admin::refresh_room(st, &song_id);
             // Si es la que suena y se pidió, se salta ya.
             if skip {
                 let playing = {
@@ -738,12 +740,17 @@ async fn add_song(st: &Arc<AppState>, conn: &Conn, url: &str, partner: Option<St
             tracing::info!(video = %id, %title, cached, duo = partner.is_some(), "canción agregada a la cola");
             st.telemetry.capture("song_added", serde_json::json!({ "source": "youtube", "cached": cached, "duet": partner.is_some() }));
             conn.send(&ServerMsg::Added { item_id: item_id.clone(), title });
+            let song_id = song.id.clone();
             if cached {
                 st.room().advance(now_ms());
             } else if already.is_none() {
                 st.spawn_prepare(item_id, song);
             }
-            st.broadcast_room();
+            if cached {
+                crate::admin::refresh_room(st, &song_id);
+            } else {
+                st.broadcast_room();
+            }
         }
         Err(e) => conn.core_err(e),
     }

@@ -17,8 +17,12 @@ En **tu celular**: la hoja de abajo.
 ![La cola entera con el estado de cada canción](../../../assets/capturas/cel-cola.webp)
 
 1. «Mantén apretada para ordenar · toca una canción para más opciones». A la derecha
-   está su estado: **Ahora** (la que suena), **Lista**, **Dúo**, **Batalla** o cuánto le
-   falta para estar lista.
+   está su estado: **Ahora** (la que suena), **Lista**, **Dúo**, **Batalla**, **Letra por
+   revisar** o cuánto le falta para estar lista.
+
+**Letra por revisar**: la letra no calza con el audio o no la encontramos. Si la agregaste
+tú, te sale un aviso que sugiere cantarla otro rato, con **Quitarla de la cola** o
+**Dejarla igual**. El anfitrión la puede arreglar en la biblioteca de la compu.
 
 ## Más opciones de una canción
 

@@ -23,6 +23,7 @@ pub mod lyrics;
 pub mod melody;
 pub mod package;
 pub mod package_extras;
+pub mod pick;
 pub mod pipeline;
 pub mod resync;
 pub mod review;

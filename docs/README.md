@@ -44,7 +44,7 @@ Las páginas viven en `docs/` y se leen igual en el editor y aquí
   falta la separación, suena con el filtro rápido; si no hay letra, se canta igual.
   Cada falla queda en el log con su detalle.
 - **Los números están medidos.** Casi cada umbral de esta wiki (el 0,5 de
-  `FIT_LOW`, los 300 ms de `DTW_LEAD_MS`, el 35 % de `MIN_MATCH`…) salió de comparar
+  `MELODY_GOOD`, los 300 ms de `DTW_LEAD_MS`, el 35 % de `MIN_MATCH`…) salió de comparar
   contra canciones reales o letras hechas a mano. El comentario junto a la
   constante en el código dice contra qué.
 - Código en inglés; comentarios, logs y textos en español con tuteo.

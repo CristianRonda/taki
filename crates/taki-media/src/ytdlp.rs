@@ -132,7 +132,8 @@ pub fn strip_noise(title: &str) -> String {
         " traducción",
     ];
     let cut = NOISE.iter().filter_map(|m| lower.find(m)).min().unwrap_or(out.len());
-    let words = out[..cut].split_whitespace().collect::<Vec<_>>().join(" ");
+    // Los hashtags de YouTube («Nadie Como Tú #NadieComoTu») no son parte del título.
+    let words = out[..cut].split_whitespace().filter(|w| !w.starts_with('#')).collect::<Vec<_>>().join(" ");
     // Sin signos sueltos al final ("Canción +", "Canción -").
     words.trim_end_matches(|c: char| !c.is_alphanumeric() && !")]!?'\"".contains(c)).trim().to_string()
 }
@@ -245,6 +246,13 @@ fn last_line(b: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn drops_hashtags_from_the_title() {
+        assert_eq!(strip_noise("Nadie Como Tú #NadieComoTu"), "Nadie Como Tú");
+        assert_eq!(strip_noise("#1 en ventas"), "en ventas");
+    }
+
     use super::*;
 
     fn meta(title: &str) -> VideoMeta {

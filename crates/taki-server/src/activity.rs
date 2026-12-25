@@ -14,7 +14,7 @@ use taki_core::{ItemStatus, PrepStage};
 pub struct Task {
     /// `queue` · `import` · `separate` · `review` · `fixAll` · `export` · `package` · `fix`
     pub kind: &'static str,
-    /// Qué arreglo (`fix`: `fromAudio` · `resync` · `reanalyze` · `voices`; `fixAll`: `shift` · `resync`).
+    /// Qué arreglo (`fix`: `fromAudio` · `resync` · `reanalyze` · `voices`; `fixAll`: `shift` · `resync` · `choose`).
     pub what: Option<&'static str>,
     /// La canción (o el paquete) de ahora.
     pub title: Option<String>,

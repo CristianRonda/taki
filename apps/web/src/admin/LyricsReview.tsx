@@ -30,7 +30,7 @@ type Status = {
     done: number;
     fixed: number;
     current: { title: string; artist: string } | null;
-    what: "shift" | "resync" | null;
+    what: "shift" | "resync" | "choose" | null;
   } | null;
   progress: {
     total: number;
@@ -102,7 +102,7 @@ export function ReviewStatus({ onProgress }: { onProgress: () => void }) {
     }
   };
   const stop = async () => setSt(await call<Status>("/api/admin/lyrics-review", "DELETE"));
-  /** «Arreglar todas»: corre las corridas y sincroniza las de otra versión con la letra correcta. */
+  /** «Arreglar todas»: corre las corridas y a las demás les elige la versión que calza con la voz. */
   const fixAll = async () => {
     setError(null);
     try {
@@ -201,14 +201,14 @@ export function ReviewStatus({ onProgress }: { onProgress: () => void }) {
           {st.fixing ? (
             <span aria-live="polite">
               Arreglando {st.fixing.done} de {st.fixing.total}
-              {st.fixing.current && ` · ${st.fixing.what === "shift" ? "corriendo" : "sincronizando"} «${st.fixing.current.title}»`}
+              {st.fixing.current && ` · ${FIXING[st.fixing.what ?? "choose"]} «${st.fixing.current.title}»`}
               {st.fixing.fixed > 0 && ` · ${st.fixing.fixed} ya quedaron bien`}
             </span>
           ) : (
             <>
               <span className="muted">
-                {st.fixable} {st.fixable === 1 ? "letra se puede arreglar sola" : "letras se pueden arreglar solas"}: las que van corridas y
-                las que tienen los tiempos de otra versión. No toca las que hiciste o marcaste tú.
+                {st.fixable} {st.fixable === 1 ? "letra se puede arreglar sola" : "letras se pueden arreglar solas"}: prueba las versiones
+                de la letra, alinea la que calza con la voz y, si ninguna, la saca del audio. No toca las que hiciste o marcaste tú.
               </span>
               <button type="button" className="btn btn-primary btn-sm" onClick={fixAll} data-testid="review-fix-all">
                 Arreglar {st.fixable === 1 ? "la" : `las ${st.fixable}`}
@@ -226,6 +226,9 @@ export function ReviewStatus({ onProgress }: { onProgress: () => void }) {
     </section>
   );
 }
+
+/** Qué está haciendo «Arreglar todas» con la de ahora. */
+const FIXING = { shift: "corriendo", resync: "sincronizando", choose: "eligiendo la letra de" } as const;
 
 /** Una canción de la lista, con lo que encontró y cómo arreglarla. */
 const CHECK = "M5 12.5l4.5 4.5L19 7";

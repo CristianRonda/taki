@@ -675,3 +675,17 @@ fn when_the_last_voter_leaves_the_award_is_announced() {
     r.award_skip(&d, 30_000).unwrap();
     assert!(matches!(r.phase(), Phase::Awards { stage: AwardStage::Voting, .. }), "Majo volvió: se la espera");
 }
+
+#[test]
+fn lyrics_doubt_marks_every_turn_of_that_song() {
+    let mut r = Room::new("TACO");
+    let (a, _) = r.join("Ana", "#FF5CA8", Character::default(), 1).unwrap();
+    let one = r.add_item(Actor::Player(&a.id), song("s1"), ItemStatus::Ready, None).unwrap();
+    let other = r.add_item(Actor::Player(&a.id), song("s2"), ItemStatus::Ready, None).unwrap();
+    assert!(!r.item(&one).unwrap().lyrics_doubt, "empieza sin marca");
+    r.set_lyrics_doubt("s1", true);
+    assert!(r.item(&one).unwrap().lyrics_doubt);
+    assert!(!r.item(&other).unwrap().lyrics_doubt);
+    r.set_lyrics_doubt("s1", false);
+    assert!(!r.item(&one).unwrap().lyrics_doubt, "arreglada en la biblioteca: se quita");
+}

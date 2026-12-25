@@ -660,8 +660,25 @@ impl Room {
         }
         let battle = self.settings.mode == GameMode::Battle;
         let roles = (0..singers.len() as u8).collect();
-        self.queue.push(QueueItem { id: id.clone(), song, singers, added_by: by.to_string(), status, bumped: false, battle, roles });
+        self.queue.push(QueueItem {
+            id: id.clone(),
+            song,
+            singers,
+            added_by: by.to_string(),
+            status,
+            bumped: false,
+            battle,
+            roles,
+            lyrics_doubt: false,
+        });
         Ok(id)
+    }
+
+    /// Marca (o desmarca) la letra de esa canción como «por revisar» en todos sus turnos.
+    pub fn set_lyrics_doubt(&mut self, song_id: &str, doubt: bool) {
+        for it in self.queue.iter_mut().filter(|i| i.song.id == song_id) {
+            it.lyrics_doubt = doubt;
+        }
     }
 
     /// Cambia los datos de una canción en toda la cola (ej. el anfitrión corrige el género).

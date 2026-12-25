@@ -197,15 +197,32 @@ test("el anfitrión maneja la cola, la biblioteca y el control", async ({ page: 
   await expect(tv.getByTestId("results")).toBeVisible({ timeout: 10_000 });
   // En la biblioteca queda «Informada», con quién lo dijo
   const lib = (await (await tv.request.get("/api/admin/songs?size=100")).json()) as {
-    songs: { id: string; issues: string[]; report: { by: string; reason: string } | null }[];
+    songs: { id: string; title: string; issues: string[]; report: { by: string; reason: string } | null }[];
   };
   const reported = lib.songs.filter((x) => x.issues.includes("reported"));
   expect(reported).toHaveLength(1);
   expect(reported[0].report).toMatchObject({ by: "Leo", reason: "lyricsOff" });
-  await tv.request.delete(`/api/admin/songs/${reported[0].id}/report`);
   await expect(tv.getByTestId("next-up")).toContainText("Le toca a");
   await tv.waitForTimeout(700);
   await tv.screenshot({ path: "test-results/tv-next-up.png" });
+  // Sofi la vuelve a pedir desde la biblioteca: en la cola sale «Letra por revisar»
+  await closeQueue(sofi);
+  await sofi.getByTestId("dock-add").click();
+  await sofi.getByPlaceholder("Canción, artista o link").fill(reported[0].title);
+  await sofi.locator(".song-list li", { hasText: reported[0].title }).first().getByRole("button", { name: "Agregar" }).click();
+  // …y a ella se le sugiere no cantarla ahora, con la opción de quitarla
+  await expect(sofi.getByTestId("doubt-sheet")).toBeVisible();
+  await sofi.screenshot({ path: "test-results/ph-lyrics-doubt-sheet.png" });
+  await sofi.getByTestId("doubt-keep").click();
+  await expect(sofi.getByTestId("doubt-sheet")).toHaveCount(0);
+  await sofi.getByTestId("add-sheet").getByRole("button", { name: "Cerrar" }).click();
+  await openQueue(sofi);
+  await expect(sofi.getByTestId("q-doubt")).toBeVisible();
+  await sofi.screenshot({ path: "test-results/ph-lyrics-doubt.png" });
+  await tv.request.delete(`/api/admin/songs/${reported[0].id}/report`);
+  // El anfitrión dice que ya está bien: se quita la marca
+  await expect(sofi.getByTestId("q-doubt")).toHaveCount(0);
+  await closeQueue(sofi);
 
   expect(errors).toEqual([]);
 });

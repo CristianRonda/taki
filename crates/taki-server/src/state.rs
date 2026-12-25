@@ -494,14 +494,19 @@ impl AppState {
                     tracing::info!(id, title = %s.song.title, "voz separada con IA en segundo plano");
                     // Con la voz separada ya se puede ver si la letra calza y arreglarla.
                     if let Ok(Some(fresh)) = self.library.song(&id) {
-                        match self.pipeline.fix_lyrics(&fresh).await {
-                            Ok(fix) => tracing::info!(id, ?fix, "letra revisada con la voz"),
-                            Err(e) => tracing::warn!(id, error = %format!("{e:#}"), "no se pudo revisar la letra con la voz"),
-                        }
-                    }
-                    if let Ok(Some(s)) = self.library.song(&id) {
-                        self.room().update_song(&s.song);
-                        self.broadcast_room();
+                        let fix = match self.pipeline.fix_lyrics(&fresh).await {
+                            Ok(fix) => {
+                                tracing::info!(id, ?fix, "letra revisada con la voz");
+                                Some(fix)
+                            }
+                            Err(e) => {
+                                tracing::warn!(id, error = %format!("{e:#}"), "no se pudo revisar la letra con la voz");
+                                None
+                            }
+                        };
+                        // Lo que oyó Whisper ya está guardado: la revisión queda al día en
+                        // la biblioteca y la sala sabe si la letra sigue por revisar.
+                        crate::review::after_fix(self, &id, fix.as_ref()).await;
                     }
                 }
                 // No está instalada: nada que hacer.
@@ -590,6 +595,8 @@ impl AppState {
                     room.update_song(&stored.song);
                     room.set_status_for_song(&stored.song.id, ItemStatus::Ready, now_ms());
                     drop(room);
+                    // Sin letra (o que ya se sabe que no calza): quien la agregó se entera ya.
+                    crate::admin::refresh_room(&st, &stored.song.id);
                     // Ya se puede cantar; la IA mejora la pista después, sin hacer esperar.
                     st.spawn_separate_library();
                 }

@@ -63,7 +63,7 @@ nada que ver con la voz.
 | --- | --- |
 | 0,6 – 0,85 | Bien sincronizada. |
 | ~0,4 | De otra versión (o una canción con mucho canto seguido, sin pausas: por eso nunca se decide solo con `fit`, siempre se compara). |
-| < 0,5 | Sospechosa (`FIT_LOW`): se intenta [arreglar](lyrics.md#fix_lyrics-la-letra-calza). |
+| < 0,5 | No calza (`pick::MELODY_GOOD`): sin Whisper, otra versión puede [ganarle](lyrics.md#fix_lyrics-elegir-la-versión-que-calza-y-alinearla). |
 
 ## Resincronizar una letra de otra versión
 
