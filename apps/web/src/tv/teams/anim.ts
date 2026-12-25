@@ -1,6 +1,7 @@
 // Animaciones del Modo Equipos: todo sale de `t` (segundos), como en el canvas.
 // El reloj es el del audio (Web Audio) para que el sonido y la imagen vayan juntos.
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { animClock } from "../../lib/clock";
 
 /** `"left:10px;top:4px"` → `{ left: "10px", top: "4px" }` (los estilos del canvas tal cual). */
 export function sx(css: string): CSSProperties {
@@ -52,6 +53,9 @@ export function seeded(seed: number) {
   return rnd;
 }
 
+/** Adelanto con que se programan los sonidos: lo que se agenda en el pasado no suena. */
+const LEAD = 0.06;
+
 const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
@@ -68,19 +72,18 @@ export function useTimeline(dur: number, schedule: ((ctx: BaseAudioContext, t0: 
     }
     const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     let ctx: AudioContext | null = null;
-    let t0 = performance.now() / 1000 - from;
     if (schedule && AC) {
       try {
         ctx = new AC();
-        t0 = ctx.currentTime + 0.06 - from;
-        schedule(ctx, t0);
+        schedule(ctx, ctx.currentTime + LEAD - from);
       } catch {
         ctx = null;
       }
     }
+    // Si el navegador no deja sonar sin un toque, el audio queda en pausa y sigue el reloj de la página.
+    const clock = animClock(() => performance.now() / 1000, ctx, LEAD, from);
     const loop = () => {
-      // Si el navegador no deja sonar sin un toque, el audio queda en pausa: sigue el reloj normal.
-      const now = ctx && ctx.state === "running" ? ctx.currentTime - t0 : performance.now() / 1000 - t0;
+      const now = clock(ctx);
       if (now >= dur) {
         setT(dur);
         return;
@@ -88,7 +91,6 @@ export function useTimeline(dur: number, schedule: ((ctx: BaseAudioContext, t0: 
       setT(Math.max(0, now));
       raf.current = requestAnimationFrame(loop);
     };
-    if (ctx && ctx.state !== "running") t0 = performance.now() / 1000 - from;
     raf.current = requestAnimationFrame(loop);
     return () => {
       cancelAnimationFrame(raf.current);
