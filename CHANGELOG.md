@@ -4,6 +4,34 @@ Todos los cambios importantes de Taki. El formato sigue
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y el proyecto usa
 [versionado semántico](https://semver.org/lang/es/).
 
+## [0.2.4] · 2026-12-24
+
+### Nuevo
+
+- **Botón «Biblioteca» en la TV** (y la tecla **A**): abre el admin en la misma
+  ventana, desde el Doctor o con la sala abierta (no mientras se canta). «Volver a
+  la TV» regresa y la sala sigue abierta. Antes, en la app de escritorio no había
+  cómo llegar al admin.
+
+### Arreglos
+
+- **Quitar la voz con IA no se instalaba**: audio-separator 0.49.2 usa `packaging` sin
+  pedirlo. Ahora el instalador (Mac, Linux y Windows) prueba que abra y, si le falta
+  un módulo de Python, lo instala solo y vuelve a probar. Una instalación que quedó a
+  medias se termina sola, en segundo plano, al abrir Taki.
+- **«FFmpeg is not installed» al quitar la voz** con la app abierta desde el Finder:
+  macOS le da un PATH mínimo y audio-separator no veía el ffmpeg de Taki. Ahora todo
+  lo que Taki lanza recibe la carpeta de Taki (y la de Homebrew) en el PATH.
+- **whisper.cpp no se instalaba en Windows**: sus binarios ya no están en «latest»;
+  ahora se busca el release más nuevo que los trae, y el modelo baja más rápido.
+- **La key de Groq parecía perdida**: si el llavero daba un error (o tocabas
+  «Denegar»), Taki seguía sin key hasta cerrarse. Ahora vuelve a probar a los 5 min.
+- **El Mac ya no pide el llavero en cada versión**: la app sale firmada con un
+  certificado propio de Taki, así «Permitir siempre» sigue valiendo al actualizar.
+  (La primera vez con esta versión lo pide una vez más.)
+- **La ventana de error de la app de escritorio salía en blanco**: ahora se ve el
+  mensaje (por ejemplo, que otro Taki ya usa el puerto 7777) y dónde están los logs.
+
 ## [0.2.3] · 2026-12-24
 
 ### Arreglos
@@ -146,6 +174,7 @@ Todos los cambios importantes de Taki. El formato sigue
 - App de escritorio con Tauri 2, Docker, scripts de chequeo y CI.
 - Diseño v1, puntaje de voz, separación de voz con IA y voces de la canción.
 
+[0.2.4]: https://github.com/CristianRonda/taki/releases/tag/v0.2.4
 [0.2.3]: https://github.com/CristianRonda/taki/releases/tag/v0.2.3
 [0.2.2]: https://github.com/CristianRonda/taki/releases/tag/v0.2.2
 [0.2.1]: https://github.com/CristianRonda/taki/releases/tag/v0.2.1
