@@ -371,6 +371,24 @@ export function MicScreen({ t, room, item, meId, paused }: { t: Taki; room: Room
         </div>
       )}
 
+      {!scoring && (
+        // Sin esto, con «Solo público» la pantalla queda sin micrófono ni puntaje y
+        // parece que algo se dañó (pasó en una noche: se eligió sin querer).
+        <div className="card col mic-off" role="status" data-testid="mic-off">
+          <b>Esta noche cuenta solo el público</b>
+          <span className="soft">El micrófono está apagado: canta tranquilo y que la sala vote.</span>
+          {room.hostId === meId && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => send({ type: "configure", settings: { ...room.settings, scoring: "voicePublic" } })}
+              data-testid="mic-turn-on"
+            >
+              Contar también la voz
+            </button>
+          )}
+        </div>
+      )}
       {scoring && mic.state === "on" && mic.far && (
         <div className="card" role="status" data-testid="mic-far" style={{ textAlign: "center", fontWeight: 700 }}>
           Acerca el celular a tu boca, como un micrófono

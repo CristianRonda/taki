@@ -15,7 +15,8 @@ Toca **Anfitrión** en la barra de abajo.
 ![Eres el anfitrión: el modo, cómo se califica, Personas, Los Premios y La TV](../../../assets/capturas/cel-anfitrion.webp)
 
 - **El modo de la noche** (por ejemplo, **Karaoke libre**) y **Cómo se califica**: **Solo
-  voz**, **Voz + público** o **Solo público**. Se puede cambiar en cualquier momento.
+  voz**, **Voz + público** o **Solo público** (apaga el micrófono de los celulares). Se
+  puede cambiar en cualquier momento.
 - **Cambiar** (junto al modo) vuelve a [Arma la noche](/empezar/ser-el-anfitrion/#armar-la-noche).
 - **Votación del público**: apágala si esta noche solo cuenta la voz (sin estrellas, sin
   voto por ronda y sin Los Premios).

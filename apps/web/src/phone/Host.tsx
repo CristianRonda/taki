@@ -88,6 +88,19 @@ export function HostSetup({ room, send, onDone }: { room: RoomView; send: Send; 
 
 function ScoringPicker({ value, onPick }: { value: ScoreMode; onPick: (v: ScoreMode) => void }) {
   return (
+    <>
+      <ScoringButtons value={value} onPick={onPick} />
+      {value === "public" && (
+        <span className="muted" style={{ fontSize: 13 }} data-testid="scoring-public-hint">
+          Sin micrófono: en los celulares no se mide la voz.
+        </span>
+      )}
+    </>
+  );
+}
+
+function ScoringButtons({ value, onPick }: { value: ScoreMode; onPick: (v: ScoreMode) => void }) {
+  return (
     <div className="seg three" role="radiogroup" aria-label="Cómo se combinan voz y público">
       {SCORING.map((o) => (
         <button

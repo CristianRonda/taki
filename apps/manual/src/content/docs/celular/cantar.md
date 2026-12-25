@@ -62,5 +62,9 @@ Abajo:
 el celular dice «La conexión no es privada»: toca **Avanzado** y **Continuar**. Si el
 celular no da permiso al micrófono, se canta igual pero sin puntaje de voz.
 
+**No sale el micrófono ni el puntaje.** El anfitrión eligió **Solo público**: esa noche
+solo cuentan las estrellas. El celular lo dice, y el anfitrión puede tocar **Contar también
+la voz**.
+
 **¿Tengo que cantar pegado al celular?** No: tenlo en la mano, a la altura del pecho, como
 un micrófono.
