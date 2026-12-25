@@ -6,6 +6,8 @@ Todos los cambios importantes de Taki. El formato sigue
 
 ## [Sin publicar]
 
+## [0.2.5] · 2026-12-25
+
 ### Nuevo
 
 - **Taki elige solo la letra que calza con la canción.** Con la voz separada,
@@ -212,6 +214,7 @@ Todos los cambios importantes de Taki. El formato sigue
 - App de escritorio con Tauri 2, Docker, scripts de chequeo y CI.
 - Diseño v1, puntaje de voz, separación de voz con IA y voces de la canción.
 
+[0.2.5]: https://github.com/CristianRonda/taki/releases/tag/v0.2.5
 [0.2.4]: https://github.com/CristianRonda/taki/releases/tag/v0.2.4
 [0.2.3]: https://github.com/CristianRonda/taki/releases/tag/v0.2.3
 [0.2.2]: https://github.com/CristianRonda/taki/releases/tag/v0.2.2
