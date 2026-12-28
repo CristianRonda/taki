@@ -10,6 +10,11 @@ joinUrl: string,
  */
 secureJoinUrl: string | null, 
 /**
+ * La pantalla de la TV para abrirla en otro equipo de la red (un Android TV, otro navegador).
+ * Sin red no hay: `localhost` no le sirve a otra TV.
+ */
+tvUrl: string | null, 
+/**
  * Quién fue anfitrión la última vez («La última vez mandó Ana»).
  */
 lastHost: string | null, 

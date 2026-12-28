@@ -25,6 +25,7 @@ pub fn router(st: Arc<AppState>) -> Router {
     let api = Router::new()
         .route("/health", get(health))
         .route("/info", get(info))
+        .route("/open-tv", post(open_tv))
         .route("/doctor", get(doctor_get))
         .route("/doctor/run", post(doctor_run))
         .route("/doctor/fix/{id}", post(doctor_fix))
@@ -112,10 +113,35 @@ async fn health(State(st): St) -> Json<Value> {
 async fn info(State(st): St) -> Json<Value> {
     let i = st.info();
     Json(json!({
-        "version": i.version, "commit": crate::GIT_COMMIT, "joinUrl": i.join_url, "secureJoinUrl": i.secure_join_url,
+        "version": i.version, "commit": crate::GIT_COMMIT, "joinUrl": i.join_url, "secureJoinUrl": i.secure_join_url, "tvUrl": i.tv_url,
         "lastHost": i.last_host, "librarySongs": i.library_songs, "demo": st.cfg.demo,
         "port": st.port(), "dataDir": st.cfg.paths.data, "roomCode": st.room().code(),
     }))
+}
+
+/// «Abrir en el navegador» de la app de escritorio: la TV en el navegador de esta compu.
+/// Solo desde la compu: un celular no puede abrirle páginas.
+async fn open_tv(State(st): St, ConnectInfo(addr): ConnectInfo<SocketAddr>) -> Response {
+    if !addr.ip().is_loopback() {
+        tracing::warn!(%addr, "pidieron abrir el navegador desde otro equipo");
+        return (StatusCode::FORBIDDEN, Json(json!({ "error": "El navegador se abre desde la compu donde corre Taki" }))).into_response();
+    }
+    // En las pruebas (modo demo) no se abre nada de verdad en la compu.
+    if st.cfg.demo {
+        tracing::info!("modo demo: no abro el navegador");
+        return Json(json!({ "ok": true })).into_response();
+    }
+    match taki_doctor::open_in_browser(&format!("http://localhost:{}/tv", st.port())) {
+        Ok(()) => Json(json!({ "ok": true })).into_response(),
+        Err(e) => {
+            tracing::error!(error = %format!("{e:#}"), "no se pudo abrir el navegador");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": "No pude abrir el navegador. Ábrelo tú y entra a la dirección de abajo." })),
+            )
+                .into_response()
+        }
+    }
 }
 
 async fn doctor_get(State(st): St) -> Json<Value> {

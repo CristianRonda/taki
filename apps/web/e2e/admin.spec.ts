@@ -16,7 +16,6 @@ async function nav(page: Page, name: string) {
 test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser, baseURL }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("dialog", (d) => d.accept()); // «¿Borrar?»
 
   // La página de inicio lleva a la TV y a la biblioteca
   await page.goto("/");
@@ -264,14 +263,14 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await page.screenshot({ path: "test-results/shots/issues-data.png" });
 
   // El panel de la canción es un cajón: Esc lo cierra. El menú de la izquierda
-  // se achica a solo íconos (con su nombre en un tooltip) y vuelve.
+  // se achica a solo íconos (un ícono por grupo, con su nombre en un tooltip) y vuelve.
   await page.locator("[data-song='AdminSong01'] .st-what").click();
   await expect(page.getByTestId("song-panel")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("song-panel")).toHaveCount(0);
   await page.getByRole("button", { name: "Dejar solo los íconos" }).click();
   await expect(page.locator(".admin")).toHaveClass(/nav-mini/);
-  await expect(page.getByRole("button", { name: "Discos" })).toHaveAttribute("data-tip", "Discos");
+  await expect(page.getByTestId("nav-group-songs")).toHaveAttribute("data-tip", "Canciones");
   await page.screenshot({ path: "test-results/shots/admin-nav-mini.png" });
   await page.getByRole("button", { name: "Mostrar el menú completo" }).click();
   await expect(page.locator(".admin")).not.toHaveClass(/nav-mini/);
@@ -359,6 +358,9 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await page.goto("/admin");
   await page.locator("[data-song='AdminSong01'] .st-what").click();
   await page.getByTestId("delete-song").click();
+  // La pregunta es la de Taki, no la del navegador (en la app de escritorio esa no sale)
+  await expect(page.getByTestId("confirm")).toContainText("¿Borrar «");
+  await page.getByTestId("confirm-ok").click();
   await expect(page.locator("[data-song='AdminSong01']")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
@@ -514,4 +516,56 @@ test("desde la TV se entra a la biblioteca y se vuelve sin perder la sala", asyn
   await expect(page.getByTestId("tv-admin")).toBeVisible();
   await page.keyboard.press("a");
   await expect(page).toHaveURL(/\/admin(\/|$)/);
+});
+
+test("en la app de escritorio se elige si la TV va en la ventana o en el navegador", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 1280, height: 760 });
+  // La app de escritorio abre /tv?app=1 (en el navegador normal esta pantalla no sale)
+  await page.goto("/tv?app=1");
+  await page.getByTestId("open-room").click();
+  await expect(page.getByTestId("launch")).toContainText("¿Dónde va la TV?");
+  // La dirección para una TV con navegador (Android TV) en la misma WiFi
+  await expect(page.getByTestId("launch-tv-url")).toContainText(/:\d+\/tv$/);
+  await page.screenshot({ path: "test-results/tv-launch.png" });
+
+  // En el navegador: la ventana se queda con «Taki está corriendo» y no se conecta como TV
+  await page.getByTestId("launch-browser").click();
+  await expect(page.getByTestId("running")).toContainText("Taki está corriendo");
+  await expect(page.getByTestId("host-qr")).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: "test-results/tv-running.png" });
+  // Al recargar (o volver de la biblioteca) sigue igual
+  await page.goto("/tv");
+  await expect(page.getByTestId("running")).toBeVisible();
+
+  // «Mejor aquí»: la sala se abre en la ventana
+  await page.getByTestId("running-here").click();
+  await expect(page.getByTestId("running")).toHaveCount(0);
+  await expect(page.getByTestId("tv-admin")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("con el menú angosto cada grupo se despliega al lado", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/admin");
+  await page.getByRole("button", { name: "Dejar solo los íconos" }).click();
+  // Un ícono por grupo, no todas las vistas sueltas
+  await expect(page.getByRole("button", { name: "Discos" })).toHaveCount(0);
+  await page.getByTestId("nav-group-songs").click();
+  const fly = page.getByTestId("nav-fly-songs");
+  await expect(fly).toContainText("Canciones");
+  await expect(fly.getByRole("menuitem", { name: "Discos" })).toBeVisible();
+  await page.screenshot({ path: "test-results/admin-nav-mini.png" });
+  await fly.getByRole("menuitem", { name: "Discos" }).click();
+  await expect(fly).toHaveCount(0);
+  await expect(page.locator(".admin-top h1")).toContainText("Discos");
+  // Escape lo cierra, y el menú vuelve a ser ancho
+  await page.getByTestId("nav-group-trivia").click();
+  await expect(page.getByTestId("nav-fly-trivia")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("nav-fly-trivia")).toHaveCount(0);
+  await page.getByRole("button", { name: "Mostrar el menú completo" }).click();
+  await expect(page.getByTestId("nav-group-songs")).toContainText("Canciones");
 });

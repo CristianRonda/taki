@@ -12,6 +12,8 @@ import { ConnBadge, Logo, Toast } from "../ui/common";
 import { ActivityBubble } from "../ui/ActivityBubble";
 import { AdminLink } from "./AdminLink";
 import { TvDoctor } from "./TvDoctor";
+import { TvLaunch, TvRunning } from "./TvLaunch";
+import { inDesktopApp } from "../lib/desktop";
 import { TvAwards, TvReveal, TvResults, TvTribune } from "./TvNight";
 import { TvSing } from "./TvSing";
 import { TvTeams, teamsSceneKey } from "./teams/TvTeams";
@@ -22,6 +24,13 @@ import "./tv.css";
 export function TvApp() {
   // El clic en «Abrir la sala» también le da permiso al navegador para reproducir audio.
   const [open, setOpen] = useState(sessionStorage.getItem("taki.tv.open") === "1");
+  // En la app de escritorio, después del Doctor: ¿la TV va aquí o en el navegador?
+  const [where, setWhere] = useState(sessionStorage.getItem("taki.tv.where"));
+  const choose = (w: "here" | "browser") => {
+    sessionStorage.setItem("taki.tv.where", w);
+    log("info", `TV: ${w === "here" ? "en la ventana de Taki" : "en el navegador"}`);
+    setWhere(w);
+  };
   if (!open)
     return (
       <TvDoctor
@@ -32,6 +41,11 @@ export function TvApp() {
         }}
       />
     );
+  if (inDesktopApp() && where !== "here") {
+    // Mientras la TV corre en el navegador, esta ventana no se conecta como TV (sonaría dos veces).
+    if (where === "browser") return <TvRunning onHere={() => choose("here")} />;
+    return <TvLaunch onHere={() => choose("here")} onBrowser={() => choose("browser")} />;
+  }
   return <TvRoom />;
 }
 

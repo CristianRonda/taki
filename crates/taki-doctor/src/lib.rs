@@ -4,9 +4,11 @@
 //! Lo usan la pantalla Doctor de la TV (`/api/doctor`) y la consola
 //! (`taki doctor`). Cada revisión y cada arreglo queda en el log.
 
+mod browser;
 mod checks;
 mod fixes;
 
+pub use browser::open_in_browser;
 pub use checks::{lan_ip, public_host};
 pub use fixes::{run_fix, FixOutcome, FIXES};
 

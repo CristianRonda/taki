@@ -245,6 +245,9 @@ pub struct ServerInfo {
     pub join_url: String,
     /// La misma por HTTPS (para usar el micrófono), si está disponible.
     pub secure_join_url: Option<String>,
+    /// La pantalla de la TV para abrirla en otro equipo de la red (un Android TV, otro navegador).
+    /// Sin red no hay: `localhost` no le sirve a otra TV.
+    pub tv_url: Option<String>,
     /// Quién fue anfitrión la última vez («La última vez mandó Ana»).
     pub last_host: Option<String>,
     /// Canciones listas en la biblioteca.

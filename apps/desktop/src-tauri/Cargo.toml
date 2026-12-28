@@ -1,6 +1,6 @@
 [package]
 name = "taki-desktop"
-description = "Taki para Mac y Windows"
+description = "Taki para Mac, Windows y Linux"
 version = "0.2.5"
 edition = "2021"
 license = "LicenseRef-Taki-Proprietary"
@@ -13,9 +13,11 @@ license = "LicenseRef-Taki-Proprietary"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["webview-data-url"] }
+tauri = { version = "2", features = ["webview-data-url", "tray-icon"] }
 taki-server = { path = "../../../crates/taki-server" }
 taki-media = { path = "../../../crates/taki-media" }
+tauri-plugin-single-instance = "2"
+taki-doctor = { path = "../../../crates/taki-doctor" }
 taki-logging = { path = "../../../crates/taki-logging" }
 tracing = "0.1"
 anyhow = "1"

@@ -6,6 +6,31 @@ Todos los cambios importantes de Taki. El formato sigue
 
 ## [Sin publicar]
 
+### Nuevo
+
+- **Cerrar la ventana no apaga Taki.** La app de escritorio queda en la bandeja del
+  sistema (la barra de menú en la Mac, junto al reloj en Windows y Linux) y el
+  servidor sigue para la TV en el navegador y los celulares. Desde el ícono:
+  **Abrir Taki**, **Abrir la TV en el navegador** y **Salir de Taki**. Si se abre
+  Taki otra vez, se muestra la ventana que ya estaba abierta.
+- **¿Dónde va la TV?** Después del Doctor, la app pregunta si la TV va en su ventana
+  o en el navegador, y muestra la dirección para abrirla en una TV con navegador
+  (Android TV, Smart TV) por la WiFi, sin cables. Con la TV en el navegador, la
+  ventana queda con «Taki está corriendo».
+
+### Arreglos
+
+- **Las preguntas de «¿Seguro?» salen en la app de escritorio.** Saltar, empezar de
+  nuevo, terminar la noche, pasar el control, sacar a alguien y borrar canciones,
+  géneros o personas usaban la ventana del navegador, que en la app no aparecía (y
+  la acción no se hacía). Ahora es una ventana de Taki, igual en la TV, el celular
+  y la biblioteca.
+- **El menú angosto de la biblioteca se despliega por grupo.** Con «Solo íconos»
+  salían todas las vistas sueltas, sin saber cuál era cuál; ahora hay un ícono por
+  grupo y al tocarlo se abren sus vistas al lado, con su nombre.
+- **El menú de la biblioteca en el celular se ve como en la compu**: el mismo vidrio
+  con la luz rosada arriba, no un gris oscuro.
+
 ## [0.2.5] · 2026-12-25
 
 ### Nuevo

@@ -90,20 +90,20 @@ _Taki_ es «canción» en kichwa.
 
 ## Tecnologías
 
-| Capa          | Qué se usa                                                                                      | Para qué                                                                                                       |
-| ------------- | ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Servidor      | **Rust** (edición 2021, 1.80+), **axum 0.8**, **Tokio**, `tower-http`, `axum-server` con rustls | HTTP en el 7777, HTTPS en el 7443 (micrófono), WebSocket de la sala, audio con `Range`                         |
-| Reglas        | `taki-core`                                                                                     | La sala, la cola, los turnos y el puntaje, sin red, disco ni reloj real: todo con tests                        |
-| Datos         | **SQLite** (`rusqlite` 0.44, incluido)                                                          | Biblioteca, letras, personas, preguntas                                                                        |
-| Protocolo     | `ts-rs` 10                                                                                      | Los tipos del WebSocket se generan desde Rust a TypeScript                                                     |
-| Web           | **React 19**, **Vite 7**, **TypeScript 5**                                                      | La TV (`/tv`), los celulares (`/join`, `/phone`), el admin y `/debug`                                          |
-| Diseño        | `packages/design-tokens`                                                                        | Colores y tipografía (Space Grotesk + Inter) desde `tokens.json`                                               |
-| Escritorio    | **Tauri 2**                                                                                     | La app de Mac y Windows que arranca el servidor y muestra la TV (en Linux se usa el servidor con el navegador) |
-| Audio y letra | **yt-dlp**, **ffmpeg**, **LRCLIB**, iTunes, MusicBrainz                                         | Bajar, convertir, letra con tiempos, disco y portada                                                           |
-| IA (opcional) | **audio-separator** (Mel-Band RoFormer), **whisper.cpp** o **Groq**, SpeechBrain (ECAPA)        | Quitar la voz, escribir la letra escuchando, separar varias voces                                              |
-| Docs          | **Astro 5.18** + **Starlight 0.37**                                                             | Manual de usuario y wiki técnica, con buscador Pagefind                                                        |
-| Pruebas       | `cargo test`, `bun test`, **Playwright 1.63**                                                   | Unidades, integración y la noche de punta a punta en el navegador                                              |
-| Gestor JS     | **Bun 1.3** (workspaces)                                                                        | Dependencias y scripts                                                                                         |
+| Capa          | Qué se usa                                                                                      | Para qué                                                                                                         |
+| ------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Servidor      | **Rust** (edición 2021, 1.80+), **axum 0.8**, **Tokio**, `tower-http`, `axum-server` con rustls | HTTP en el 7777, HTTPS en el 7443 (micrófono), WebSocket de la sala, audio con `Range`                           |
+| Reglas        | `taki-core`                                                                                     | La sala, la cola, los turnos y el puntaje, sin red, disco ni reloj real: todo con tests                          |
+| Datos         | **SQLite** (`rusqlite` 0.44, incluido)                                                          | Biblioteca, letras, personas, preguntas                                                                          |
+| Protocolo     | `ts-rs` 10                                                                                      | Los tipos del WebSocket se generan desde Rust a TypeScript                                                       |
+| Web           | **React 19**, **Vite 7**, **TypeScript 5**                                                      | La TV (`/tv`), los celulares (`/join`, `/phone`), el admin y `/debug`                                            |
+| Diseño        | `packages/design-tokens`                                                                        | Colores y tipografía (Space Grotesk + Inter) desde `tokens.json`                                                 |
+| Escritorio    | **Tauri 2**                                                                                     | La app de Mac, Windows y Linux que arranca el servidor, muestra la TV y queda en la bandeja al cerrar la ventana |
+| Audio y letra | **yt-dlp**, **ffmpeg**, **LRCLIB**, iTunes, MusicBrainz                                         | Bajar, convertir, letra con tiempos, disco y portada                                                             |
+| IA (opcional) | **audio-separator** (Mel-Band RoFormer), **whisper.cpp** o **Groq**, SpeechBrain (ECAPA)        | Quitar la voz, escribir la letra escuchando, separar varias voces                                                |
+| Docs          | **Astro 5.18** + **Starlight 0.37**                                                             | Manual de usuario y wiki técnica, con buscador Pagefind                                                          |
+| Pruebas       | `cargo test`, `bun test`, **Playwright 1.63**                                                   | Unidades, integración y la noche de punta a punta en el navegador                                                |
+| Gestor JS     | **Bun 1.3** (workspaces)                                                                        | Dependencias y scripts                                                                                           |
 
 El detalle de cada paquete y por qué se eligió está en
 [Herramientas y paquetes](docs/internals/tools.md).

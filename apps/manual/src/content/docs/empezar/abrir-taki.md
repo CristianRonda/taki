@@ -2,7 +2,7 @@
 title: "Abrir Taki y el Doctor"
 description: "Qué revisa el Doctor al abrir Taki, qué significa cada color y cómo arreglar lo que falta."
 sidebar: { order: 3 }
-keywords: [abrir, empezar, doctor, revisar, no funciona, instalar yt-dlp, ffmpeg, groq, firewall, puerto ocupado]
+keywords: [abrir, empezar, doctor, navegador, android tv, smart tv, bandeja, barra de menú, cerrar, salir, revisar, no funciona, instalar yt-dlp, ffmpeg, groq, firewall, puerto ocupado]
 ---
 
 :::note[Dónde]
@@ -26,6 +26,40 @@ internet y el micrófono de los celulares.
 2. **Abrir la sala** pasa a la bienvenida. Si algo está en rojo, primero toca el botón
    de arreglo que aparece en esa fila (**Instalar**, **Actualizar**, **Reinstalar**).
    **Revisar de nuevo** vuelve a hacer todas las revisiones.
+
+## ¿Dónde va la TV? (app de escritorio)
+
+En la app de Taki para Mac, Windows y Linux, después de **Abrir la sala** eliges dónde
+se ve la TV:
+
+![¿Dónde va la TV?, con las dos opciones y la dirección para otra TV](../../../assets/capturas/tv-donde.webp)
+
+1. **Aquí, en esta ventana**: la TV sigue en la ventana de Taki. Conecta la compu a la
+   TV con un cable HDMI o compártela por AirPlay.
+2. **En el navegador**: abre la TV en Chrome, Safari o Edge, para verla en pantalla
+   completa. La ventana de Taki queda con «Taki está corriendo».
+3. **¿Tu TV tiene navegador?** (Android TV, Smart TV): abre el navegador de la TV y
+   entra a esa dirección. No hacen falta cables ni AirPlay: la TV solo tiene que estar
+   en la misma WiFi que la compu.
+
+![Taki está corriendo, con los botones para abrir el navegador otra vez o volver a la ventana](../../../assets/capturas/tv-corriendo.webp)
+
+Mientras la TV está en el navegador, **Abrir el navegador otra vez** (1) la vuelve a
+abrir si la cerraste, y **Mejor aquí, en esta ventana** (2) la trae de vuelta a Taki.
+
+### Cerrar la ventana no apaga Taki
+
+Si cierras la ventana, Taki sigue corriendo en la bandeja del sistema: en la **barra de
+menú**, arriba a la derecha, en la Mac, y **junto al reloj** en Windows y Linux. Así la
+TV del navegador y los celulares siguen funcionando. Desde ese ícono:
+
+- **Abrir Taki** vuelve a mostrar la ventana (en Windows y Linux también con un clic
+  en el ícono; en la Mac, con un clic en el ícono del Dock).
+- **Abrir la TV en el navegador**.
+- **Salir de Taki** lo apaga del todo: la TV y los celulares se desconectan.
+
+Si abres Taki otra vez mientras sigue corriendo, se muestra la ventana que ya estaba
+abierta.
 
 ## Lo que revisa
 
