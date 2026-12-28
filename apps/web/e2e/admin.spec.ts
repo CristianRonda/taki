@@ -360,6 +360,8 @@ test("la biblioteca corrige, analiza y borra canciones", async ({ page, browser,
   await page.getByTestId("delete-song").click();
   // La pregunta es la de Taki, no la del navegador (en la app de escritorio esa no sale)
   await expect(page.getByTestId("confirm")).toContainText("¿Borrar «");
+  await page.waitForTimeout(300); // que termine de aparecer
+  await page.screenshot({ path: "test-results/admin-confirm.png" });
   await page.getByTestId("confirm-ok").click();
   await expect(page.locator("[data-song='AdminSong01']")).toHaveCount(0);
   expect(errors).toEqual([]);
