@@ -16,9 +16,13 @@ Todos los cambios importantes de Taki. El formato sigue
   **Abrir Taki**, **Abrir la TV en el navegador** y **Salir de Taki**. Si se abre
   Taki otra vez, se muestra la ventana que ya estaba abierta.
 - **¿Dónde va la TV?** Después del Doctor, la app pregunta si la TV va en su ventana
-  o en el navegador, y muestra la dirección para abrirla en una TV con navegador
-  (Android TV, Smart TV) por la WiFi, sin cables. Con la TV en el navegador, la
-  ventana queda con «Taki está corriendo».
+  (para HDMI o AirPlay) o en el navegador (Chrome, Safari o Edge, en pantalla
+  completa). Con la TV en el navegador, la ventana queda con «Taki está corriendo»,
+  con botones para abrir el navegador otra vez o volver a la ventana.
+- **La TV con navegador entra sin cables.** En esa pantalla sale la dirección para
+  una TV con navegador (Android TV, Smart TV) en la misma WiFi, siempre con `http://`
+  y la IP de la compu (por ejemplo `http://192.168.0.10:7777/tv`): nunca `localhost`
+  ni un nombre como `taki.local`, que en otra TV no abren. Sin red no se muestra.
 
 ### Arreglos
 
