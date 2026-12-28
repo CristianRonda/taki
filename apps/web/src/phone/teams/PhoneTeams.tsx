@@ -15,6 +15,7 @@ import "./teams-phone.css";
 import { buzz } from "../../lib/haptics";
 import { inRoom } from "../../lib/night";
 import { FeedbackButton } from "../../ui/Feedback";
+import { ask } from "../../ui/Ask";
 
 type P = {
   t: Taki;
@@ -808,7 +809,10 @@ export function PhoneVote({ t, room, game, meId, isHost }: P) {
               type="button"
               className="gs"
               data-testid="end-night"
-              onClick={() => confirm("¿Terminar la noche? Se vacía la cola y salen los resultados.") && t.client.send({ type: "endNight" })}
+              onClick={async () =>
+                (await ask("¿Terminar la noche?", { detail: "Se vacía la cola y salen los resultados.", ok: "Terminar", danger: true })) &&
+                t.client.send({ type: "endNight" })
+              }
               style={{ flex: 1, height: 44, borderRadius: 999, fontSize: 14, fontWeight: 700 }}
             >
               Terminar la noche

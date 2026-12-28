@@ -185,8 +185,8 @@ test("una noche de karaoke de punta a punta", async ({ page: tv, browser, baseUR
   // Votar no es obligatorio: Ana salta esta votación (sale la ganadora) y termina la noche
   await ana.getByTestId("skip-award").click();
   await expect(ana.getByTestId("skip-award")).toHaveCount(0);
-  ana.once("dialog", (d) => d.accept());
   await ana.getByTestId("end-night").click();
+  await ana.getByTestId("confirm-ok").click();
   await expect(tv.getByTestId("tribune")).toBeVisible({ timeout: 10_000 });
   await expect(tv.getByTestId("awards")).toHaveCount(0);
   await shot(tv, "tv-11-after-awards");

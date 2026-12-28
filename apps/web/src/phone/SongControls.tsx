@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { buzz } from "../lib/haptics";
 import { Icon } from "../ui/bits";
 import type { Send } from "./PhoneApp";
+import { ask } from "../ui/Ask";
 
 const PLAY = "M7 4.5l12 7.5-12 7.5z";
 const PAUSE = "M7 5h4v14H7zM13 5h4v14h-4z";
@@ -64,7 +65,7 @@ export function SongControls({
         className="ic-btn"
         aria-label="Empezar de nuevo"
         title="Desde el inicio"
-        onClick={() => confirm("¿Empezar la canción de nuevo?") && send({ type: "restart" })}
+        onClick={async () => (await ask("¿Empezar la canción de nuevo?", { ok: "Desde el inicio" })) && send({ type: "restart" })}
       >
         <Icon d={RESTART} size={20} />
       </button>
@@ -98,7 +99,7 @@ export function SongControls({
         className="ic-btn skip"
         aria-label="Saltar canción"
         title="Saltar"
-        onClick={() => confirm("¿Saltar esta canción?") && send({ type: "skip" })}
+        onClick={async () => (await ask("¿Saltar esta canción?", { ok: "Saltar" })) && send({ type: "skip" })}
         data-testid="ctl-skip"
       >
         <Icon d={SKIP} size={20} />

@@ -7,7 +7,6 @@ import { devices, expect, test, type Browser, type Page } from "@playwright/test
 async function phone(browser: Browser, baseURL: string) {
   const ctx = await browser.newContext({ ...devices["Pixel 7"], baseURL });
   const p = await ctx.newPage();
-  p.on("dialog", (d) => d.accept()); // «¿Saltar?», «¿Pasarle el control?»
   return p;
 }
 
@@ -154,6 +153,9 @@ test("el anfitrión maneja la cola, la biblioteca y el control", async ({ page: 
   await closeQueue(sofi);
   await sofi.getByTestId("dock-host").click();
   await sofi.getByTestId("person-Leo").getByRole("button", { name: "Hacer anfitrión a Leo" }).click();
+  await expect(sofi.getByTestId("confirm")).toContainText("¿Pasarle el control a Leo?");
+  await sofi.screenshot({ path: "test-results/ph-confirm.png" });
+  await sofi.getByTestId("confirm-ok").click();
   await expect(leo.getByTestId("me")).toContainText("Anfitrión");
   await expect(sofi.getByTestId("me")).not.toContainText("Anfitrión");
 
@@ -166,7 +168,6 @@ test("el anfitrión maneja la cola, la biblioteca y el control", async ({ page: 
   await expect(sofi.getByTestId("me")).toContainText("Anfitrión");
   // Vuelve Leo (mismo celular): se lo pide a Sofi y ella se lo da
   leo = await leoCtx.newPage();
-  leo.on("dialog", (d) => d.accept());
   await leo.goto("/phone");
   await expect(leo.getByTestId("me")).toContainText("Leo");
   await leo.getByTestId("dock-host").click();

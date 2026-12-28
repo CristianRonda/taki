@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { fmtPoints } from "../lib/night";
 import { log } from "../lib/logger";
 import { Avatar } from "../ui/bits";
+import { ask } from "../ui/Ask";
 
 type Here = { id: string; name: string; color: string; character: Character; connected: boolean; host: boolean };
 type Known = {
@@ -57,7 +58,8 @@ export function PeoplePanel() {
   }, []);
 
   const kick = async (p: Here) => {
-    if (!confirm(`¿Sacar a ${p.name} de la sala? Su celular vuelve a la pantalla de entrar.`)) return;
+    if (!(await ask(`¿Sacar a ${p.name} de la sala?`, { detail: "Su celular vuelve a la pantalla de entrar.", ok: "Sacar", danger: true })))
+      return;
     try {
       await call(`/api/admin/room/players/${encodeURIComponent(p.id)}/kick`, "POST");
       setMsg({ text: `${p.name} salió de la sala` });
@@ -69,7 +71,14 @@ export function PeoplePanel() {
   };
 
   const forget = async (k: Known) => {
-    if (!confirm(`¿Borrar a ${k.name}? Taki deja de sugerir su nombre y se borra su historial (${k.songs} canciones).`)) return;
+    if (
+      !(await ask(`¿Borrar a ${k.name}?`, {
+        detail: `Taki deja de sugerir su nombre y se borra su historial (${k.songs} canciones).`,
+        ok: "Borrar",
+        danger: true,
+      }))
+    )
+      return;
     try {
       await call(`/api/admin/people/${encodeURIComponent(k.key)}`, "DELETE");
       setMsg({ text: `${k.name} borrado` });

@@ -3160,6 +3160,72 @@ body.dragging-line * {
 .nav-mini .nav-groups {
   overflow: visible;
 }
+/* El ⌘K no cabe en el botón de buscar angosto (asomaba su borde encima de la lupa). */
+.nav-mini .nav-search kbd {
+  display: none;
+}
+/* Angosto: el ícono de un grupo abre sus vistas al lado, como el menú ancho. */
+.mini-group {
+  position: relative;
+}
+.nav-mini .admin-nav .nav-ghead.on {
+  background: color-mix(in srgb, var(--brand) 16%, transparent);
+}
+.mini-group.flying .nav-ghead {
+  background: var(--surface-2);
+}
+.nav-fly {
+  position: absolute;
+  left: calc(100% + 10px);
+  top: -6px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 220px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--glass-sheen), var(--surface-solid);
+  box-shadow: var(--glass-shadow);
+  animation: nav-fly 0.16s ease;
+}
+.nav-fly-head {
+  padding: 6px 10px 8px;
+  color: var(--ink);
+  font: 700 14px var(--font-sans);
+}
+/* Adentro del desplegable, cada vista con su nombre (el menú angosto los esconde). */
+.nav-mini .nav-fly .nav-label {
+  position: static;
+  width: auto;
+  opacity: 1;
+  pointer-events: auto;
+}
+.nav-mini .admin-nav .nav-fly button {
+  justify-content: flex-start;
+  padding: 8px 10px;
+}
+.nav-mini .admin-nav .nav-fly .count {
+  position: static;
+  min-width: 22px;
+  padding: 1px 7px;
+  font-size: 12px;
+}
+.nav-mini .admin-nav .nav-fly .count.soft {
+  display: inline-block;
+}
+@keyframes nav-fly {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-fly {
+    animation: none;
+  }
+}
 
 .admin-top .admin-feedback {
   order: 9;
@@ -3216,6 +3282,12 @@ body.dragging-line * {
   }
   .nav-open .admin-nav {
     transform: none;
+  }
+  /* Igual que en la compu: vidrio con la luz rosada arriba que se apaga hacia abajo.
+     Aquí el menú va encima de la lista, así que la luz se pinta en el menú mismo
+     (con vidrio transparente se leía el texto de atrás). */
+  :root .admin-nav {
+    background: var(--glass-sheen), radial-gradient(120% 60% at 0% 0%, var(--atmo-top), transparent 70%), var(--surface-solid);
   }
   .admin-nav .nav-collapse,
   .admin-nav .nav-search kbd {

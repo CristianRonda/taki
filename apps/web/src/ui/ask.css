@@ -1,0 +1,67 @@
+/* La pregunta de «¿Seguro?» (Ask.tsx): una tarjeta de vidrio al centro, igual en la
+   TV, el celular y el admin. Va encima de todo, también de las hojas abiertas. */
+.ask-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: color-mix(in srgb, var(--surface-0) 62%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: ask-fade 0.18s ease;
+}
+.ask {
+  width: min(420px, 100%);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 24px 22px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--glass-sheen), var(--surface-solid);
+  box-shadow: var(--glass-shadow);
+  color: var(--ink);
+  animation: ask-pop 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.ask-q {
+  margin: 0;
+  font: 700 19px/1.35 var(--font-display);
+  text-wrap: pretty;
+}
+.ask-detail {
+  margin: 0;
+  color: var(--ink-soft);
+  font: 400 15px/1.45 var(--font-sans);
+}
+.ask-btns {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 10px;
+}
+@media (max-width: 760px) {
+  .ask-btns .btn {
+    flex: 1;
+    min-height: 48px;
+  }
+}
+@keyframes ask-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes ask-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ask-bg,
+  .ask {
+    animation: none;
+  }
+}

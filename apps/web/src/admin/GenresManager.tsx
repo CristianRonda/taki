@@ -5,6 +5,7 @@ import { useState } from "react";
 import { THEMES, themeVars } from "../lib/genre";
 import { log } from "../lib/logger";
 import type { LibraryGenre } from "./library";
+import { ask } from "../ui/Ask";
 
 type Draft = { id: string | null; name: string; theme: string; keywords: string };
 
@@ -47,7 +48,7 @@ export function GenresManager({ genres, onChange }: { genres: LibraryGenre[]; on
   };
 
   const remove = async (g: LibraryGenre) => {
-    if (!confirm(`¿Borrar el género «${g.name}»? Sus canciones quedan sin género.`)) return;
+    if (!(await ask(`¿Borrar el género «${g.name}»?`, { detail: "Sus canciones quedan sin género.", ok: "Borrar", danger: true }))) return;
     try {
       await send(`/api/admin/genres/${g.id}`, "DELETE");
       setMsg({ text: `«${g.name}» borrado` });

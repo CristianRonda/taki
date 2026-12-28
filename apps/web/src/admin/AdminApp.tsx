@@ -45,6 +45,7 @@ import { Palette, type PaletteHit } from "./Palette";
 import { SEARCH } from "./icons";
 import { FeedbackButton } from "../ui/Feedback";
 import { usePhone } from "./usePhone";
+import { ask } from "../ui/Ask";
 
 type Counts = { all: number; serious: number; lyrics: number; data: number };
 
@@ -267,6 +268,23 @@ export function AdminApp() {
       localStorage.setItem(GROUPS_KEY, JSON.stringify([...n]));
       return n;
     });
+  // El desplegable abierto del menú angosto (un grupo a la vez).
+  const [fly, setFly] = useState<string | null>(null);
+  useEffect(() => {
+    if (!fly) return;
+    const out = (e: PointerEvent) => !(e.target as Element).closest?.(".mini-group.flying") && setFly(null);
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      setFly(null);
+    };
+    addEventListener("pointerdown", out, true);
+    addEventListener("keydown", key, true);
+    return () => {
+      removeEventListener("pointerdown", out, true);
+      removeEventListener("keydown", key, true);
+    };
+  }, [fly]);
   const toggleMini = () =>
     setMini((m) => {
       localStorage.setItem(NAV_KEY, m ? "0" : "1");
@@ -448,6 +466,7 @@ export function AdminApp() {
   };
   const go = (v: View) => {
     setNavOpen(false);
+    setFly(null);
     setView(v);
     setBulkMsg(null);
     setFactFocus(null);
@@ -577,7 +596,8 @@ export function AdminApp() {
         <nav className="nav-groups" aria-label="Secciones">
           {NAV_GROUPS.map((g) => {
             const items = g.views.map((id) => VIEWS.find((v) => v.id === id)!);
-            const item = (v: (typeof VIEWS)[number], sub: boolean) => {
+            // `inFly`: dentro del desplegable del menú angosto, con su nombre a la vista (sin tooltip).
+            const item = (v: (typeof VIEWS)[number], sub: boolean, inFly = false) => {
               const label = sub ? (NAV_LABEL[v.id] ?? v.label) : v.label;
               return (
                 <button
@@ -587,7 +607,8 @@ export function AdminApp() {
                   onClick={() => go(v.id)}
                   aria-label={label}
                   aria-current={view === v.id ? "page" : undefined}
-                  data-tip={mini ? label : undefined}
+                  role={inFly ? "menuitem" : undefined}
+                  data-tip={mini && !inFly ? label : undefined}
                 >
                   <Icon d={v.icon} size={sub ? 17 : 19} />
                   <span className="nav-label">{label}</span>
@@ -601,30 +622,54 @@ export function AdminApp() {
                   {item(items[0], false)}
                 </div>
               );
-            // Abierto si se abrió a mano o si ahí está lo que estás viendo; angosto: todos los íconos.
-            const open = mini || openGroups.has(g.id) || g.views.includes(view);
             const alerts = g.views.reduce((n, id) => n + (id === "issues" ? counts.serious : id === "facts" ? factsPending : 0), 0);
-            return (
-              <div key={g.id} className={`nav-group${open ? " open" : ""}`}>
-                {!mini && (
+            // Angosto: un ícono por grupo, que abre sus vistas en un desplegable al lado
+            // (antes salían todos los íconos de todos los grupos, sin forma de saber cuál era cuál).
+            if (mini)
+              return (
+                <div key={g.id} className={`nav-group mini-group${fly === g.id ? " flying" : ""}`}>
                   <button
                     type="button"
-                    className="nav-ghead"
-                    aria-expanded={open}
-                    aria-controls={`nav-${g.id}`}
-                    onClick={() => toggleGroup(g.id)}
+                    className={`nav-ghead${g.views.includes(view) ? " on" : ""}`}
+                    aria-label={g.label}
+                    aria-haspopup="menu"
+                    aria-expanded={fly === g.id}
+                    onClick={() => setFly((f) => (f === g.id ? null : g.id))}
+                    data-tip={fly === g.id ? undefined : g.label}
                     data-testid={`nav-group-${g.id}`}
                   >
                     <Icon d={g.icon} size={19} />
-                    <span className="nav-label">{g.label}</span>
-                    {!open && alerts > 0 && <span className="count">{alerts}</span>}
-                    <span className="nav-chev" aria-hidden="true">
-                      <Icon d={CHEVRON} size={14} width={2.4} />
-                    </span>
+                    {alerts > 0 && <span className="count">{alerts}</span>}
                   </button>
-                )}
+                  {fly === g.id && (
+                    <div className="nav-fly" role="menu" aria-label={g.label} data-testid={`nav-fly-${g.id}`}>
+                      <span className="nav-fly-head">{g.label}</span>
+                      {items.map((v) => item(v, true, true))}
+                    </div>
+                  )}
+                </div>
+              );
+            // Abierto si se abrió a mano o si ahí está lo que estás viendo.
+            const open = openGroups.has(g.id) || g.views.includes(view);
+            return (
+              <div key={g.id} className={`nav-group${open ? " open" : ""}`}>
+                <button
+                  type="button"
+                  className="nav-ghead"
+                  aria-expanded={open}
+                  aria-controls={`nav-${g.id}`}
+                  onClick={() => toggleGroup(g.id)}
+                  data-testid={`nav-group-${g.id}`}
+                >
+                  <Icon d={g.icon} size={19} />
+                  <span className="nav-label">{g.label}</span>
+                  {!open && alerts > 0 && <span className="count">{alerts}</span>}
+                  <span className="nav-chev" aria-hidden="true">
+                    <Icon d={CHEVRON} size={14} width={2.4} />
+                  </span>
+                </button>
                 <div id={`nav-${g.id}`} className="nav-items" role="group" aria-label={g.label} hidden={!open}>
-                  {items.map((v) => item(v, !mini))}
+                  {items.map((v) => item(v, true))}
                 </div>
               </div>
             );
@@ -1115,7 +1160,8 @@ function SongPanel({
   };
 
   const remove = async () => {
-    if (!confirm(`¿Borrar «${s.title}» de la biblioteca? Se borran también sus archivos.`)) return;
+    if (!(await ask(`¿Borrar «${s.title}» de la biblioteca?`, { detail: "Se borran también sus archivos.", ok: "Borrar", danger: true })))
+      return;
     setBusy("delete");
     try {
       await call(`/api/admin/songs/${s.id}`, "DELETE");

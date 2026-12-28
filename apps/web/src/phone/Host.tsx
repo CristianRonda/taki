@@ -7,6 +7,7 @@ import { CATEGORIES, MODES, SCORING, inRoom, modeOf } from "../lib/night";
 import { Avatar, CROWN, Icon } from "../ui/bits";
 import { LyricsNudge } from "./Night";
 import type { Send } from "./PhoneApp";
+import { ask } from "../ui/Ask";
 
 /** «Arma la noche»: modo de juego, categorías y puntaje. La TV muestra lo que elijas. */
 export function HostSetup({ room, send, onDone }: { room: RoomView; send: Send; onDone: () => void }) {
@@ -254,7 +255,10 @@ export function HostMenu({ t, room, meId, send, onSetup }: { t: Taki; room: Room
             <button
               type="button"
               className="hm-action"
-              onClick={() => confirm("¿Terminar la noche? Se vacía la cola y salen los resultados.") && send({ type: "endNight" })}
+              onClick={async () =>
+                (await ask("¿Terminar la noche?", { detail: "Se vacía la cola y salen los resultados.", ok: "Terminar", danger: true })) &&
+                send({ type: "endNight" })
+              }
               data-testid="end-night"
             >
               <Icon d={I.moon} size={20} />
@@ -289,7 +293,9 @@ export function HostMenu({ t, room, meId, send, onSetup }: { t: Taki; room: Room
                       className="hm-ic"
                       aria-label={`Hacer anfitrión a ${pl.name}`}
                       title="Hacer anfitrión"
-                      onClick={() => confirm(`¿Pasarle el control a ${pl.name}?`) && send({ type: "transferHost", to: pl.id })}
+                      onClick={async () =>
+                        (await ask(`¿Pasarle el control a ${pl.name}?`, { ok: "Dárselo" })) && send({ type: "transferHost", to: pl.id })
+                      }
                     >
                       <Icon d={CROWN} size={17} color="var(--gold)" width={2.2} />
                     </button>
@@ -298,7 +304,10 @@ export function HostMenu({ t, room, meId, send, onSetup }: { t: Taki; room: Room
                       className="hm-ic danger"
                       aria-label={`Quitar a ${pl.name}`}
                       title="Quitar de la sala"
-                      onClick={() => confirm(`¿Sacar a ${pl.name} de la sala?`) && send({ type: "kickPlayer", player: pl.id })}
+                      onClick={async () =>
+                        (await ask(`¿Sacar a ${pl.name} de la sala?`, { ok: "Sacar", danger: true })) &&
+                        send({ type: "kickPlayer", player: pl.id })
+                      }
                       data-testid={`kick-${pl.name}`}
                     >
                       <Icon d="M6 6l12 12M18 6L6 18" size={17} />

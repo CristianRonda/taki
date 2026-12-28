@@ -18,6 +18,7 @@ import { roleName, whoSings, type Who } from "../lib/parts";
 import type { Send } from "./PhoneApp";
 import { buzz } from "../lib/haptics";
 import { SongControls } from "./SongControls";
+import { ask } from "../ui/Ask";
 
 const CAPTIONS = ["", "Uy… ¿seguro?", "Le faltó", "Ahí vamos", "¡Bien cantado!", "¡Estrella total!"];
 
@@ -677,7 +678,10 @@ export function AwardsScreen({
           )}
           <button
             className="btn btn-ghost"
-            onClick={() => confirm("¿Terminar la noche? Se vacía la cola y salen los resultados.") && send({ type: "endNight" })}
+            onClick={async () =>
+              (await ask("¿Terminar la noche?", { detail: "Se vacía la cola y salen los resultados.", ok: "Terminar", danger: true })) &&
+              send({ type: "endNight" })
+            }
             data-testid="end-night"
           >
             Terminar la noche
