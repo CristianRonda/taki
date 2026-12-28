@@ -111,6 +111,17 @@ pub fn public_host() -> Option<String> {
     }
 }
 
+/// Dirección para escribir en el navegador de una TV (Android TV, Smart TV): siempre
+/// una IP de la red. `localhost` apunta a la propia TV, y un nombre como `taki.local`
+/// depende del DNS de cada casa, así que no se sugiere.
+pub fn tv_host(public: Option<&str>, lan: Option<std::net::IpAddr>) -> Option<String> {
+    let usable = |ip: &std::net::IpAddr| !ip.is_loopback() && !ip.is_unspecified();
+    match public.and_then(|h| h.parse::<std::net::IpAddr>().ok()).filter(usable) {
+        Some(ip) => Some(ip.to_string()),
+        None => lan.filter(usable).map(|ip| ip.to_string()),
+    }
+}
+
 /// IP de esta compu en la red local.
 pub fn lan_ip() -> Option<std::net::IpAddr> {
     // No manda nada: solo le pregunta al sistema qué interfaz usaría.
@@ -313,6 +324,18 @@ pub fn mic(ctx: &DoctorCtx) -> Check {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tv_gets_an_ip_never_localhost_or_a_name() {
+        let lan = Some("192.168.0.10".parse().unwrap());
+        assert_eq!(tv_host(Some("10.0.0.5"), lan).as_deref(), Some("10.0.0.5"));
+        assert_eq!(tv_host(Some("localhost"), lan).as_deref(), Some("192.168.0.10"));
+        assert_eq!(tv_host(Some("127.0.0.1"), lan).as_deref(), Some("192.168.0.10"));
+        assert_eq!(tv_host(Some("taki.local"), lan).as_deref(), Some("192.168.0.10"));
+        assert_eq!(tv_host(None, lan).as_deref(), Some("192.168.0.10"));
+        assert_eq!(tv_host(Some("localhost"), None), None);
+        assert_eq!(tv_host(None, Some("127.0.0.1".parse().unwrap())), None);
+    }
+
     use super::*;
 
     #[test]

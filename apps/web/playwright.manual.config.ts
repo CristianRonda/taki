@@ -47,8 +47,8 @@ export default defineConfig({
       TAKI_DEMO_SONGS: "8",
       TAKI_DATA_DIR: mkdtempSync(join(tmpdir(), "taki-manual-")),
       TAKI_WEB_DIR: "apps/web/dist",
-      // En las capturas el link para los celulares dice «taki.local», no la IP de la casa.
-      TAKI_PUBLIC_HOST: "taki.local",
+      // En las capturas sale una IP de ejemplo, no la de la casa (la TV necesita una IP).
+      TAKI_PUBLIC_HOST: "192.168.0.10",
       TAKI_HTTPS_PORT: String(port + 1000),
       TAKI_GROQ_KEY: "",
     },

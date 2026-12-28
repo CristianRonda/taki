@@ -188,7 +188,7 @@ impl AppState {
             version: crate::VERSION.into(),
             join_url: format!("http://{host}:{}/join?r={code}", self.port()),
             secure_join_url: self.https_port().map(|p| format!("https://{host}:{p}/join?r={code}")),
-            tv_url: public.map(|h| format!("http://{h}:{}/tv", self.port())),
+            tv_url: taki_doctor::tv_host(public.as_deref(), taki_doctor::lan_ip()).map(|h| format!("http://{h}:{}/tv", self.port())),
             last_host: self.last_host.lock().unwrap().clone(),
             library_songs: self.library.count_songs().unwrap_or(0) as u32,
             trivia_secs: crate::trivia::secs_setting(self),

@@ -38,7 +38,7 @@ function TvOnNetwork({ url }: { url: string | null }) {
       <span className="eyebrow">¿Tu TV tiene navegador? Android TV, Smart TV…</span>
       <p className="soft">Ábrelo y entra a esta dirección. Sin cables: la TV solo tiene que estar en la misma WiFi.</p>
       <code className="launch-url" data-testid="launch-tv-url">
-        {url.replace(/^http:\/\//, "")}
+        {url}
       </code>
     </section>
   );

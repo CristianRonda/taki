@@ -529,7 +529,7 @@ test("en la app de escritorio se elige si la TV va en la ventana o en el navegad
   await page.getByTestId("open-room").click();
   await expect(page.getByTestId("launch")).toContainText("¿Dónde va la TV?");
   // La dirección para una TV con navegador (Android TV) en la misma WiFi
-  await expect(page.getByTestId("launch-tv-url")).toContainText(/:\d+\/tv$/);
+  await expect(page.getByTestId("launch-tv-url")).toContainText(/^http:\/\/\d+\.\d+\.\d+\.\d+:\d+\/tv$/);
   await page.screenshot({ path: "test-results/tv-launch.png" });
 
   // En el navegador: la ventana se queda con «Taki está corriendo» y no se conecta como TV

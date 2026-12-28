@@ -39,8 +39,9 @@ se ve la TV:
 2. **En el navegador**: abre la TV en Chrome, Safari o Edge, para verla en pantalla
    completa. La ventana de Taki queda con «Taki está corriendo».
 3. **¿Tu TV tiene navegador?** (Android TV, Smart TV): abre el navegador de la TV y
-   entra a esa dirección. No hacen falta cables ni AirPlay: la TV solo tiene que estar
-   en la misma WiFi que la compu.
+   escribe esa dirección tal cual, con `http://` y los números (por ejemplo
+   `http://192.168.0.10:7777/tv`). No hacen falta cables ni AirPlay: la TV solo tiene
+   que estar en la misma WiFi que la compu.
 
 ![Taki está corriendo, con los botones para abrir el navegador otra vez o volver a la ventana](../../../assets/capturas/tv-corriendo.webp)
 

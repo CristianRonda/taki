@@ -9,7 +9,7 @@ mod checks;
 mod fixes;
 
 pub use browser::open_in_browser;
-pub use checks::{lan_ip, public_host};
+pub use checks::{lan_ip, public_host, tv_host};
 pub use fixes::{run_fix, FixOutcome, FIXES};
 
 use serde::Serialize;
