@@ -18,6 +18,10 @@ Todos los cambios importantes de Taki. El formato sigue
 
 ### Arreglos
 
+- **La compu ya no se pone lenta mientras Taki prepara canciones.** Quitar la voz con IA
+  y Whisper llenan la tarjeta gráfica por un par de minutos en cada canción, y corrían
+  con prioridad normal. Ahora corren con prioridad baja: tardan lo mismo si la compu
+  está libre y, si la estás usando, tus apps van primero.
 - **Menos datos curiosos perdidos por respuestas raras de la IA.** Cuando la IA devolvía
   el JSON revuelto, cortado o con un dato vacío, Taki botaba la respuesta entera («La
   respuesta no era JSON»). Ahora la arregla sola y se queda con lo que sirve; las

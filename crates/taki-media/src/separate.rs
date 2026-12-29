@@ -8,7 +8,6 @@
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use tokio::process::Command;
 
 /// Más que esto es que algo se colgó (una canción de 4 min tarda ~1–2 min).
 const TIMEOUT: Duration = Duration::from_secs(15 * 60);
@@ -63,16 +62,16 @@ impl Separator {
     /// Separa `audio` y deja `<id>.instrumental-ai.m4a` y `<id>.vocals.m4a` al lado.
     /// De a una canción a la vez: dos separaciones juntas tardan más que en fila
     /// y dejan a la compu sin memoria.
-    /// `background`: con prioridad baja (canciones viejas, sin nadie esperando);
-    /// si alguien espera la canción, a toda velocidad.
-    pub async fn separate(&self, ffmpeg: &Path, audio: &Path, background: bool) -> anyhow::Result<(PathBuf, PathBuf)> {
+    /// Siempre con prioridad baja (`tools::heavy`): con la compu libre tarda lo
+    /// mismo, y si alguien la usa no se le traba.
+    pub async fn separate(&self, ffmpeg: &Path, audio: &Path) -> anyhow::Result<(PathBuf, PathBuf)> {
         static ONE_AT_A_TIME: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
         let _turn = ONE_AT_A_TIME.acquire().await?;
         let tmp = tempfile::tempdir()?;
         // Los nombres de las pistas dependen del modelo ("Other" o "Instrumental").
         let names = r#"{"Vocals":"voz","Instrumental":"musica","Other":"musica"}"#;
         tracing::info!(input = %audio.display(), model = %self.model, "separando la voz con IA");
-        let run = if background { low_priority(&self.exe) } else { Command::new(&self.exe) }
+        let run = crate::tools::heavy(&self.exe)
             .kill_on_drop(true)
             // audio-separator llama a `ffmpeg` por el PATH: que encuentre el mismo de Taki.
             .env("PATH", crate::tools::child_path(&[ffmpeg.parent().unwrap_or(Path::new("")), self.bin_dir()]))
@@ -98,23 +97,6 @@ impl Separator {
         encode(ffmpeg, &musica, &instr, Track::Instrumental).await?;
         encode(ffmpeg, &voz, &vocals, Track::Vocals).await?;
         Ok((instr, vocals))
-    }
-}
-
-/// La separación corre en segundo plano mientras alguien canta: con prioridad
-/// baja para que el servidor, la TV y el micrófono no se traben.
-fn low_priority(exe: &Path) -> Command {
-    if cfg!(target_os = "macos") && Path::new("/usr/sbin/taskpolicy").is_file() {
-        // Calidad de servicio "background": menos CPU, disco y GPU cuando hay otra cosa.
-        let mut c = Command::new("/usr/sbin/taskpolicy");
-        c.arg("-b").arg(exe);
-        c
-    } else if cfg!(unix) && Path::new("/usr/bin/nice").is_file() {
-        let mut c = Command::new("/usr/bin/nice");
-        c.args(["-n", "15"]).arg(exe);
-        c
-    } else {
-        Command::new(exe)
     }
 }
 
@@ -147,7 +129,7 @@ impl Track {
 /// el audio de YouTube (~130 kbps) no se oye: solo ocupa espacio.
 async fn encode(ffmpeg: &Path, input: &Path, out: &Path, track: Track) -> anyhow::Result<()> {
     let part = out.with_extension("part.m4a");
-    let res = Command::new(ffmpeg)
+    let res = crate::tools::heavy(ffmpeg)
         .kill_on_drop(true)
         .args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
         .arg(input)

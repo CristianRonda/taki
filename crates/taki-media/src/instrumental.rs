@@ -11,7 +11,6 @@
 //! - Se corta arriba de 11 kHz, donde quedan las eses y el soplido de la voz.
 
 use std::path::{Path, PathBuf};
-use tokio::process::Command;
 
 /// Graves de la mezcla (mono) + medios y agudos sin el centro (mono a los dos lados).
 pub const FILTER: &str = "[0:a]asplit=2[a][b];\
@@ -22,7 +21,7 @@ pub const FILTER: &str = "[0:a]asplit=2[a][b];\
 pub async fn center_cancel(ffmpeg: &Path, input: &Path) -> anyhow::Result<PathBuf> {
     let out = input.with_file_name(format!("{}.instrumental.m4a", input.file_stem().unwrap_or_default().to_string_lossy()));
     tracing::info!(input = %input.display(), "ffmpeg: creando pista instrumental");
-    let res = Command::new(ffmpeg)
+    let res = crate::tools::heavy(ffmpeg)
         .kill_on_drop(true)
         .args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
         .arg(input)

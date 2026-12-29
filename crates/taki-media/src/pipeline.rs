@@ -315,7 +315,7 @@ impl MediaSource for YoutubeSource {
     async fn separate(&self, audio: &Path, background: bool) -> anyhow::Result<Option<(PathBuf, PathBuf)>> {
         let (Some(sep), Some(ff)) = (Separator::find(&self.paths.bin()), self.ffmpeg()) else { return Ok(None) };
         let t = Instant::now();
-        let out = sep.separate(&ff, audio, background).await.inspect_err(|_| {
+        let out = sep.separate(&ff, audio).await.inspect_err(|_| {
             taki_logging::metric("voice_separated", serde_json::json!({ "ok": false, "background": background }));
         })?;
         tracing::info!(audio = %audio.display(), model = sep.model(), ms = t.elapsed().as_millis() as u64, "voz separada con IA");

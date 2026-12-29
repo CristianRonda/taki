@@ -28,9 +28,14 @@ audio-separator <id>.m4a
   `bin/separator/model.txt`. Con `TAKI_SEPARATOR_MODEL` se puede probar otro.
 - **De a una**: un `tokio::sync::Semaphore` de 1 permiso. Dos separaciones juntas
   tardan más que en fila y dejan a la compu sin memoria.
-- **Prioridad**: si alguien espera la canción, a toda velocidad; en segundo plano,
-  con `taskpolicy -b` (macOS: menos CPU, disco y GPU cuando hay otra cosa) o
-  `nice -n 15`.
+- **Prioridad**: siempre baja (`tools::heavy`): `taskpolicy -b` en macOS (menos
+  CPU, disco y GPU cuando hay otra cosa), `nice -n 10` en Linux y «por debajo de lo
+  normal» en Windows. Lo mismo para Whisper, ffmpeg y el reconocimiento de voces.
+  Medido en una Mac M5: la separación deja la GPU al 100 % ~55 s por canción, Whisper
+  al 95 % ~25 s, y pide ~6,4 GB de memoria. Con la compu libre tarda lo mismo con
+  prioridad baja (69 s contra 67 s); con otra app usando la GPU, esa app se frena 37 %
+  en vez de 54 %. Bajar `mdxc_overlap` o `mdxc_batch_size` no ayuda: el modelo ya
+  viene con `num_overlap: 1`, y forzarlos lo hace más lento.
 - **Límite**: 15 minutos (una canción de 4 min tarda 1–2 min). Más que eso es que
   algo se colgó y se mata el proceso.
 - **Guardar**: los WAV de 3 minutos pesan ~30 MB cada uno. ffmpeg los pasa a AAC:

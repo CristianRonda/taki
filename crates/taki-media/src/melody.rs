@@ -8,7 +8,6 @@
 use crate::demo::DemoSong;
 use std::path::{Path, PathBuf};
 use taki_core::score::{RefTrack, FRAME_MS};
-use tokio::process::Command;
 
 const RATE: u32 = 16_000;
 const WINDOW: usize = 1_024;
@@ -53,7 +52,7 @@ pub async fn extract(ffmpeg: &Path, audio: &Path, source: Source) -> anyhow::Res
         // La voz separada ya viene limpia: solo se saca el retumbe de abajo.
         Source::Vocals => "pan=mono|c0=0.5*c0+0.5*c1,highpass=f=70",
     };
-    let out = Command::new(ffmpeg)
+    let out = crate::tools::heavy(ffmpeg)
         .kill_on_drop(true)
         .args(["-hide_banner", "-loglevel", "error", "-i"])
         .arg(audio)

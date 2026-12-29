@@ -69,6 +69,47 @@ pub fn child_path(first: &[&Path]) -> std::ffi::OsString {
     std::env::join_paths(dirs).unwrap_or_default()
 }
 
+/// Un programa pesado (quitar la voz, Whisper, ffmpeg, reconocer voces) con
+/// prioridad baja.
+///
+/// Medido en una Mac M5: quitar la voz deja la GPU al 100 % unos 55 s por canción
+/// y Whisper al 95 % otros 25 s; con prioridad normal, la compu entera se ponía
+/// lenta mientras se preparaban canciones. Con prioridad baja tardan lo mismo si
+/// la compu está libre (69 s contra 67 s, 27 s contra 28 s), y si alguien la usa,
+/// sus apps y la pantalla van primero.
+/// - Mac: `taskpolicy -b` (calidad de servicio «background»: CPU, disco y GPU).
+/// - Linux: `nice`.
+/// - Windows: prioridad «por debajo de lo normal».
+pub fn heavy(exe: impl AsRef<std::ffi::OsStr>) -> Command {
+    let exe = exe.as_ref();
+    #[cfg(target_os = "macos")]
+    {
+        const TASKPOLICY: &str = "/usr/sbin/taskpolicy";
+        if Path::new(TASKPOLICY).is_file() {
+            let mut c = Command::new(TASKPOLICY);
+            c.arg("-b").arg(exe);
+            return c;
+        }
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        const NICE: &str = "/usr/bin/nice";
+        if Path::new(NICE).is_file() {
+            let mut c = Command::new(NICE);
+            c.args(["-n", "10"]).arg(exe);
+            return c;
+        }
+    }
+    #[allow(unused_mut)]
+    let mut c = Command::new(exe);
+    #[cfg(windows)]
+    {
+        const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
+        c.creation_flags(BELOW_NORMAL_PRIORITY_CLASS);
+    }
+    c
+}
+
 /// Corre `--version` y devuelve la primera línea (ej. `2025.01.15`).
 pub async fn version(tool: Tool, exe: &Path) -> anyhow::Result<String> {
     let out = Command::new(exe).arg(tool.version_arg()).kill_on_drop(true).output().await?;
@@ -96,6 +137,41 @@ mod child_path_tests {
         assert_eq!(paths.iter().filter(|p| p.as_path() == bin).count(), 1, "sin repetir");
         if cfg!(target_os = "macos") {
             assert!(paths.contains(&PathBuf::from("/opt/homebrew/bin")), "Homebrew aunque el Finder no lo pase");
+        }
+    }
+}
+
+#[cfg(test)]
+mod heavy_tests {
+    use super::heavy;
+
+    #[test]
+    fn heavy_programs_run_with_low_priority() {
+        let c = heavy("whisper-cli");
+        let std = c.as_std();
+        let args: Vec<_> = std.get_args().map(|a| a.to_string_lossy().to_string()).collect();
+        if cfg!(target_os = "macos") {
+            assert_eq!(std.get_program(), "/usr/sbin/taskpolicy");
+            assert_eq!(args, ["-b", "whisper-cli"]);
+        } else if cfg!(unix) && std::path::Path::new("/usr/bin/nice").is_file() {
+            assert_eq!(std.get_program(), "/usr/bin/nice");
+            assert_eq!(args, ["-n", "10", "whisper-cli"]);
+        } else {
+            assert_eq!(std.get_program(), "whisper-cli");
+        }
+    }
+
+    /// De verdad baja la prioridad. En la Mac `taskpolicy -b` no toca el «nice»: la
+    /// prioridad del planificador baja de 31 (normal) a 4 (fondo).
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_child_really_gets_lower_priority() {
+        let out = heavy("/bin/sh").args(["-c", "ps -o pri=,nice= -p $$"]).output().await.unwrap();
+        let got: Vec<i32> = String::from_utf8_lossy(&out.stdout).split_whitespace().map(|x| x.parse().unwrap()).collect();
+        if cfg!(target_os = "macos") {
+            assert!(got[0] < 31, "prioridad del hijo: {got:?}");
+        } else {
+            assert!(got[1] > 0, "nice del hijo: {got:?}");
         }
     }
 }

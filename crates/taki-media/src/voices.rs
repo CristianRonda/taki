@@ -8,7 +8,6 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use taki_core::LyricLine;
-use tokio::process::Command;
 
 /// Una línea que cantan todos (o no se sabe quién).
 pub const ALL: i8 = -1;
@@ -158,7 +157,7 @@ impl VoiceDetector {
     pub async fn detect(&self, ffmpeg: &Path, vocals: &Path, lines: &[LyricLine], voices: usize) -> anyhow::Result<Vec<i8>> {
         let tmp = tempfile::tempdir()?;
         let wav = tmp.path().join("voz.wav");
-        let conv = Command::new(ffmpeg)
+        let conv = crate::tools::heavy(ffmpeg)
             .kill_on_drop(true)
             .args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
             .arg(vocals)
@@ -173,7 +172,7 @@ impl VoiceDetector {
         std::fs::write(&segs, serde_json::to_vec(&segments(lines))?)?;
         let script = tmp.path().join("voices.py");
         std::fs::write(&script, SCRIPT)?;
-        let run = Command::new(&self.python)
+        let run = crate::tools::heavy(&self.python)
             .kill_on_drop(true)
             .env("PATH", crate::tools::child_path(&[ffmpeg.parent().unwrap_or(Path::new(""))]))
             .arg("-I")

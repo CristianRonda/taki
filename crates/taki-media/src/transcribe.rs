@@ -6,7 +6,6 @@ use crate::lyrics::Lyrics;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use taki_core::LyricLine;
-use tokio::process::Command;
 
 const KEYRING_SERVICE: &str = "Taki";
 const KEYRING_USER: &str = "groq-api-key";
@@ -200,7 +199,7 @@ impl LocalWhisper {
     pub async fn transcribe(&self, ffmpeg: &Path, audio: &Path) -> anyhow::Result<Option<Lyrics>> {
         let dir = tempdir()?;
         let wav = dir.join("voz.wav");
-        let conv = Command::new(ffmpeg)
+        let conv = crate::tools::heavy(ffmpeg)
             .kill_on_drop(true)
             .args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
             .arg(audio)
@@ -212,7 +211,7 @@ impl LocalWhisper {
             anyhow::bail!("ffmpeg falló: {}", String::from_utf8_lossy(&conv.stderr).trim());
         }
         let out_base = dir.join("letra");
-        let res = Command::new(&self.exe)
+        let res = crate::tools::heavy(&self.exe)
             .kill_on_drop(true)
             .arg("-m")
             .arg(&self.model)
@@ -240,7 +239,7 @@ impl LocalWhisper {
         let dir = tempdir()?.join("palabras");
         std::fs::create_dir_all(&dir)?;
         let wav = dir.join("voz.wav");
-        let conv = Command::new(ffmpeg)
+        let conv = crate::tools::heavy(ffmpeg)
             .kill_on_drop(true)
             .args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
             .arg(audio)
@@ -256,7 +255,7 @@ impl LocalWhisper {
         // (DTW). DTW no funciona con «flash attention» (whisper.cpp lo apaga sin
         // avisar): por eso -nfa. Los tiempos DTW vienen en el JSON completo (-ojf).
         let preset = dtw_preset(&self.model);
-        let res = Command::new(&self.exe)
+        let res = crate::tools::heavy(&self.exe)
             .kill_on_drop(true)
             .arg("-m")
             .arg(&self.model)
@@ -281,7 +280,7 @@ impl LocalWhisper {
         let dir = tempdir()?.join("frases");
         std::fs::create_dir_all(&dir)?;
         let wav = dir.join("voz.wav");
-        let conv = Command::new(ffmpeg)
+        let conv = crate::tools::heavy(ffmpeg)
             .kill_on_drop(true)
             .args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
             .arg(audio)
@@ -293,7 +292,7 @@ impl LocalWhisper {
             anyhow::bail!("ffmpeg falló: {}", String::from_utf8_lossy(&conv.stderr).trim());
         }
         let out_base = dir.join("frases");
-        let res = Command::new(&self.exe)
+        let res = crate::tools::heavy(&self.exe)
             .kill_on_drop(true)
             .arg("-m")
             .arg(&self.model)

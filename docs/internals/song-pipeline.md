@@ -67,7 +67,7 @@ quien la agregó tiene 20 s para tocar «¡Estoy listo!».
   así una descarga cortada nunca pasa por completa.
 - Las canciones que se prepararon antes de instalar la separación se separan solas
   en segundo plano (`AppState::separate_library`, en `taki-server/src/state.rs`),
-  con prioridad baja (`taskpolicy -b` en macOS, `nice -n 15` en Linux) y esperando
+  con prioridad baja (`tools::heavy`, como todo lo pesado) y esperando
   a que nadie cante. Después de cada una se vuelve a mirar la biblioteca, así entran
   también las que se agregan mientras tanto.
 - Lo mismo con «Revisar letras» (`taki-server/src/review.rs`): de a una, espera si
