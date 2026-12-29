@@ -6,6 +6,8 @@ Todos los cambios importantes de Taki. El formato sigue
 
 ## [Sin publicar]
 
+## [0.2.8] · 2026-12-29
+
 ### Nuevo
 
 - **Preguntas de trivia más humanas.** Los datos curiosos ya no salen como una oración
@@ -18,7 +20,7 @@ Todos los cambios importantes de Taki. El formato sigue
 
 ### Arreglos
 
-- **La compu ya no se pone lenta mientras Taki prepara canciones.** Quitar la voz con IA
+- **La compu se pone menos lenta mientras Taki prepara canciones.** Quitar la voz con IA
   y Whisper llenan la tarjeta gráfica por un par de minutos en cada canción, y corrían
   con prioridad normal. Ahora corren con prioridad baja: tardan lo mismo si la compu
   está libre y, si la estás usando, tus apps van primero.
@@ -29,7 +31,6 @@ Todos los cambios importantes de Taki. El formato sigue
 - **La key de Groq ya no se pierde al actualizar en Linux.** Se guardaba en un llavero
   que se borra al reiniciar; ahora queda también en el llavero del escritorio (GNOME
   Keyring o KWallet).
-
 - **El «¡Gracias!» de informar una canción se ve.** Si pedías saltarla, el celular pasaba
   a la votación antes de mostrarlo; ahora sale primero y la canción se salta después.
 
@@ -283,6 +284,7 @@ Todos los cambios importantes de Taki. El formato sigue
 - App de escritorio con Tauri 2, Docker, scripts de chequeo y CI.
 - Diseño v1, puntaje de voz, separación de voz con IA y voces de la canción.
 
+[0.2.8]: https://github.com/CristianRonda/taki/releases/tag/v0.2.8
 [0.2.7]: https://github.com/CristianRonda/taki/releases/tag/v0.2.7
 [0.2.6]: https://github.com/CristianRonda/taki/releases/tag/v0.2.6
 [0.2.5]: https://github.com/CristianRonda/taki/releases/tag/v0.2.5

@@ -1,7 +1,7 @@
 [package]
 name = "taki-desktop"
 description = "Taki para Mac, Windows y Linux"
-version = "0.2.7"
+version = "0.2.8"
 edition = "2021"
 license = "LicenseRef-Taki-Proprietary"
 

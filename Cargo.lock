@@ -2509,7 +2509,7 @@ dependencies = [
 
 [[package]]
 name = "taki-core"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "rand 0.8.8",
  "serde",
@@ -2522,7 +2522,7 @@ dependencies = [
 
 [[package]]
 name = "taki-doctor"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2539,7 +2539,7 @@ dependencies = [
 
 [[package]]
 name = "taki-logging"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2557,7 +2557,7 @@ dependencies = [
 
 [[package]]
 name = "taki-media"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2579,7 +2579,7 @@ dependencies = [
 
 [[package]]
 name = "taki-server"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "anyhow",
  "axum",
