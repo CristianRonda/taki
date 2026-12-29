@@ -568,7 +568,7 @@ function PhoneAnswer(p: P) {
           {q.prompt}
         </h1>
         {q.kind === "lyric" && q.line && <p style={{ margin: 0, fontSize: 15, lineHeight: "21px", color: SOFT }}>«{q.line} …»</p>}
-        {tf && q.line && <p style={{ margin: 0, fontSize: 16, lineHeight: "22px", fontWeight: 600 }}>{q.line}</p>}
+        {(tf || q.kind === "fact") && q.line && <p style={{ margin: 0, fontSize: 16, lineHeight: "22px", fontWeight: 600 }}>{q.line}</p>}
         {q.kind === "year" && q.song && (
           <p style={{ margin: 0, fontSize: 15, color: SOFT }}>
             {q.song.title} · {q.song.artist}

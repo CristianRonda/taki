@@ -1191,10 +1191,14 @@ fn fake_facts(text: &str, skip_first: bool) -> Vec<serde_json::Value> {
         .skip(usize::from(skip_first))
         .take(2)
         .map(|s| {
+            // La pregunta de mentira: qué palabra larga sale en la frase.
+            let word = s.split_whitespace().map(|w| w.trim_matches(|c: char| !c.is_alphanumeric())).max_by_key(|w| w.chars().count());
             serde_json::json!({
+                "pregunta": "¿Qué palabra sale en este dato?",
+                "respuesta": word.unwrap_or("canción"),
+                "otras": ["guitarra", "verano", "corazón"],
                 "dato": format!("{}.", s),
                 "cita": s,
-                "falso": format!("{}.", s.replace("19", "20").replace("es una", "no es una")),
             })
         })
         .collect()

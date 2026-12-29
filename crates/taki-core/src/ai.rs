@@ -280,18 +280,36 @@ pub fn trivia_batch_prompt(songs: &[BatchSong], pool: &[&str]) -> String {
 /// Cuántas canciones van en una tanda de datos curiosos: cada una lleva su texto.
 pub const FACTS_BATCH: usize = 3;
 
+/// Cómo se pide cada dato: la pregunta corta con cuatro opciones (como en un
+/// concurso de la tele), el dato para contarlo al revelar y la cita que lo
+/// respalda. Antes era la oración de Wikipedia con un detalle cambiado y
+/// «¿verdadero o falso?»: salía larga y se notaba copiada.
+const QUIZ_RULES: &str = "Para cada dato escribe:\n\
+- «pregunta»: una pregunta corta (máximo 14 palabras) como en un concurso de trivia en una fiesta, en español \
+de Ecuador, con tuteo, que termine en «?». Que suene natural y divertida, no copiada de una enciclopedia. \
+Ejemplos del tono: «¿En qué país se grabó el video de esta canción?», «¿Cuántas semanas fue número uno?», \
+«¿Con quién la cantó a dúo?», «¿Qué instrumento tocaba de niña?». No pongas la respuesta en la pregunta.\n\
+- «respuesta»: la respuesta correcta, de 1 a 5 palabras, sacada del texto.\n\
+- «otras»: 3 respuestas falsas pero creíbles, del mismo tipo y largo que la correcta (si es un año, otros años \
+cercanos; si es un país, otros países), distintas entre sí.\n\
+- «dato»: el dato en una oración corta (máximo 22 palabras), para contarlo después de responder.\n\
+- «cita»: la frase EXACTA del texto que lo respalda (tal cual, de 5 a 30 palabras).\n\
+Usa SOLO lo que dice el texto: si no lo dice, no lo pongas.";
+
+/// Lo que devuelve cada dato (dentro de `"datos"`).
+const QUIZ_SHAPE: &str =
+    "{\"pregunta\": \"...?\", \"respuesta\": \"...\", \"otras\": [\"...\", \"...\", \"...\"], \"dato\": \"...\", \"cita\": \"...\"}";
+
 /// Datos curiosos de varias canciones en una consulta: (título, artista, texto).
 /// Los textos ya vienen recortados a lo curioso (`extract::pick_sentences`).
 pub fn facts_batch_prompt(items: &[(&str, &str, &str)]) -> String {
     let texts: String = items.iter().enumerate().map(|(i, (t, a, src))| format!("### {}. «{t}» de {a}\n{src}\n\n", i + 1)).collect();
     format!(
         "Estos son trozos de Wikipedia, uno por canción. Para cada canción saca de 1 a 3 datos curiosos sobre ella (o su \
-         disco), en español, de una oración cada uno, que sirvan para una trivia. Usa SOLO lo que dice SU texto: si no lo \
-         dice, no lo pongas. Para cada dato copia en «cita» la frase EXACTA de su texto que lo respalda (tal cual, de 5 a 30 \
-         palabras) y escribe en «falso» la misma oración con un solo detalle cambiado para que sea falsa (otro año, otro \
-         disco, otro artista). Si su texto no habla de la canción ni de su disco, pon \"datos\": [].\n\n{texts}\
+         disco) que sirvan para una trivia, cada uno de SU texto. {QUIZ_RULES}\n\
+         Si su texto no habla de la canción ni de su disco, pon \"datos\": [].\n\n{texts}\
          Responde solo JSON, un elemento por canción con su número: \
-         {{{BATCH_MARK}: [{{\"n\": 1, \"datos\": [{{\"dato\": \"...\", \"cita\": \"...\", \"falso\": \"...\"}}]}}]}}"
+         {{{BATCH_MARK}: [{{\"n\": 1, \"datos\": [{QUIZ_SHAPE}]}}]}}"
     )
 }
 
@@ -321,12 +339,10 @@ pub fn retold_prompt(line: &str, title: &str) -> String {
 
 pub fn facts_prompt(title: &str, artist: &str, source: &str) -> String {
     format!(
-        "Este es un texto de Wikipedia. Saca de 1 a 3 datos curiosos sobre la canción «{title}» de {artist} (o su disco), \
-         en español, de una oración cada uno, que sirvan para una trivia. Usa SOLO lo que dice el texto: si no lo dice, no lo \
-         pongas. Para cada dato copia en «cita» la frase EXACTA del texto que lo respalda (tal cual, de 5 a 30 palabras) y \
-         escribe en «falso» la misma oración con un solo detalle cambiado para que sea falsa (otro año, otro disco, otro \
-         artista). Si el texto no habla de la canción ni de su disco, responde {{\"datos\": []}}. \
-         Responde solo JSON: {{\"datos\": [{{\"dato\": \"...\", \"cita\": \"...\", \"falso\": \"...\"}}]}}\n\nTexto:\n{source}"
+        "Este es un texto de Wikipedia. Saca de 1 a 3 datos curiosos sobre la canción «{title}» de {artist} (o su disco) \
+         que sirvan para una trivia. {QUIZ_RULES}\n\
+         Si el texto no habla de la canción ni de su disco, responde {{\"datos\": []}}. \
+         Responde solo JSON: {{\"datos\": [{QUIZ_SHAPE}]}}\n\nTexto:\n{source}"
     )
 }
 
@@ -334,11 +350,9 @@ pub fn facts_prompt(title: &str, artist: &str, source: &str) -> String {
 pub fn artist_facts_prompt(artist: &str, source: &str) -> String {
     format!(
         "Este es un texto de Wikipedia sobre {artist}. Saca de 1 a 3 datos curiosos sobre {artist} (su vida, su carrera, \
-         sus récords), en español, de una oración cada uno, que sirvan para una trivia en una fiesta. Usa SOLO lo que dice el \
-         texto. Para cada dato copia en «cita» la frase EXACTA del texto que lo respalda (tal cual, de 5 a 30 palabras) y \
-         escribe en «falso» la misma oración con un solo detalle cambiado para que sea falsa (otro año, otra ciudad, otro \
-         número). Si el texto no habla de {artist} como músico, responde {{\"datos\": []}}. \
-         Responde solo JSON: {{\"datos\": [{{\"dato\": \"...\", \"cita\": \"...\", \"falso\": \"...\"}}]}}\n\nTexto:\n{source}"
+         sus récords) que sirvan para una trivia en una fiesta. {QUIZ_RULES}\n\
+         Si el texto no habla de {artist} como músico, responde {{\"datos\": []}}. \
+         Responde solo JSON: {{\"datos\": [{QUIZ_SHAPE}]}}\n\nTexto:\n{source}"
     )
 }
 
@@ -557,8 +571,61 @@ fn check_retold(t: &str, title: &str, line: &str) -> Option<String> {
 pub struct RawFact {
     pub dato: String,
     pub cita: String,
+    /// La versión falsa de `dato` (los datos de antes: «¿verdadero o falso?»).
     #[serde(default)]
     pub falso: String,
+    #[serde(default)]
+    pub pregunta: String,
+    #[serde(default)]
+    pub respuesta: String,
+    #[serde(default)]
+    pub otras: Vec<String>,
+}
+
+/// Cuántas palabras puede tener la pregunta (un poco más de lo que se pide).
+pub const QUIZ_MAX_WORDS: usize = 18;
+/// Cuántas palabras puede tener una opción.
+pub const QUIZ_MAX_OPTION_WORDS: usize = 7;
+
+/// La pregunta de un dato si sirve para jugar: corta, que termine en «?», sin la
+/// respuesta adentro y con tres opciones falsas distintas de la correcta. Si no
+/// sirve, el dato se guarda igual (se puede corregir en el admin), sin pregunta.
+pub fn check_quiz(f: &RawFact) -> Option<crate::trivia::FactQuiz> {
+    let clean = |t: &str| {
+        t.trim().trim_end_matches('.').trim_matches(|c| c == '«' || c == '»' || c == '"').trim().trim_end_matches('.').to_string()
+    };
+    let mut question = f.pregunta.trim().to_string();
+    if question.is_empty() || question.split_whitespace().count() > QUIZ_MAX_WORDS {
+        return None;
+    }
+    if !question.ends_with('?') {
+        return None;
+    }
+    if !question.starts_with('¿') {
+        question.insert(0, '¿');
+    }
+    let answer = clean(&f.respuesta);
+    let fits = |t: &str| !t.is_empty() && t.split_whitespace().count() <= QUIZ_MAX_OPTION_WORDS;
+    if !fits(&answer) {
+        return None;
+    }
+    // Para comparar: sin tildes ni mayúsculas, solo letras y números.
+    let key = |t: &str| crate::genre::fold(t).split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
+    // La respuesta no puede estar en la pregunta (sería regalarla).
+    if key(&answer).is_empty() || format!(" {} ", key(&question)).contains(&format!(" {} ", key(&answer))) {
+        return None;
+    }
+    let mut wrong: Vec<String> = vec![];
+    for o in f.otras.iter().map(|o| clean(o)) {
+        if fits(&o) && !key(&o).is_empty() && key(&o) != key(&answer) && !wrong.iter().any(|w| key(w) == key(&o)) {
+            wrong.push(o);
+        }
+    }
+    if wrong.len() < 3 {
+        return None;
+    }
+    wrong.truncate(3);
+    Some(crate::trivia::FactQuiz { question, answer, wrong })
 }
 
 pub fn parse_facts(content: &str) -> Option<Vec<RawFact>> {

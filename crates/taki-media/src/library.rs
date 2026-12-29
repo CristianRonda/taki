@@ -9,7 +9,7 @@ use taki_core::protocol::LibraryMatch;
 use taki_core::{Character, LyricLine, Song};
 
 /// Versión del esquema. Subirla y agregar el paso en `init` al cambiarlo.
-const SCHEMA_VERSION: i64 = 13;
+const SCHEMA_VERSION: i64 = 14;
 
 #[derive(Debug, Clone)]
 pub struct StoredSong {
@@ -469,6 +469,16 @@ impl Library {
                  );",
             )?;
             tracing::info!(target: "taki_media::library", "base de datos actualizada al esquema v13 (canciones informadas)");
+        }
+        if v < 14 {
+            // La pregunta corta de cada dato curioso, con su respuesta y las opciones falsas
+            // (una por línea). Los datos de antes quedan sin pregunta: «¿verdadero o falso?».
+            conn.execute_batch(
+                "ALTER TABLE trivia_facts ADD COLUMN question TEXT NOT NULL DEFAULT '';
+                 ALTER TABLE trivia_facts ADD COLUMN answer TEXT NOT NULL DEFAULT '';
+                 ALTER TABLE trivia_facts ADD COLUMN wrong TEXT NOT NULL DEFAULT '';",
+            )?;
+            tracing::info!(target: "taki_media::library", "base de datos actualizada al esquema v14 (preguntas de los datos curiosos)");
         }
         // Los géneros de fábrica: los que falten se agregan (sin pisar los editados).
         for g in taki_core::genre::default_genres() {

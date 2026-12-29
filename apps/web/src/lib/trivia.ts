@@ -14,8 +14,8 @@ export const KIND: Record<QuestionKind, { label: string; short: string; color: s
   fact: { label: "Dato curioso", short: "Dato", color: "var(--cloud)" },
 };
 
-/** Las de «verdadero o falso» (la de la biblioteca y la del dato curioso). */
-export const isTF = (q: Pick<Question, "kind">) => q.kind === "trueFalse" || q.kind === "fact";
+/** Las de «verdadero o falso»: la de la biblioteca y los datos curiosos de antes (los nuevos traen cuatro opciones). */
+export const isTF = (q: Pick<Question, "kind" | "options">) => q.kind === "trueFalse" || (q.kind === "fact" && q.options.length === 2);
 
 /** Las figuras de las opciones (iguales en la TV y el celular: se reconocen sin leer). */
 export const SHAPES = [

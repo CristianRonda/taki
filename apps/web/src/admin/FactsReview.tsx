@@ -1,6 +1,8 @@
 // «Datos curiosos» (canvas «Admin-Curiosos»): cada dato con la frase exacta de
-// Wikipedia que lo respalda, para compararlo, corregirlo y aprobarlo. Los que no
-// se aprueban salen en la trivia con «según Wikipedia»; los descartados no salen.
+// Wikipedia que lo respalda y la pregunta corta que sale en la trivia, para
+// compararlo, corregirlo y aprobarlo. Los que no se aprueban salen con «según
+// Wikipedia»; los descartados no salen. Se pueden elegir varios y aprobarlos o
+// descartarlos de una vez.
 import { useEffect, useState } from "react";
 import { getJson } from "../lib/api";
 import { usd, when } from "../lib/ai";
@@ -20,6 +22,10 @@ type Fact = {
   cover: string | null;
   text: string;
   falso: string;
+  /** Vacía en los datos de antes, que salen como «¿verdadero o falso?». */
+  question: string;
+  answer: string;
+  wrong: string[];
   pre: string;
   hit: string;
   post: string;
@@ -47,6 +53,39 @@ const TABS: { id: Status; label: string }[] = [
   { id: "ok", label: "Aprobados" },
   { id: "no", label: "Descartados" },
 ];
+
+/** Qué se puede hacer con los elegidos en cada pestaña. */
+const BULK: Record<Status, { to: Status; label: string; done: [string, string]; primary?: boolean; danger?: boolean }[]> = {
+  pending: [
+    { to: "no", label: "Descartar", done: ["descartado", "descartados"], danger: true },
+    { to: "ok", label: "Aprobar", done: ["aprobado", "aprobados"], primary: true },
+  ],
+  ok: [
+    { to: "no", label: "Descartar", done: ["descartado", "descartados"], danger: true },
+    { to: "pending", label: "Volver a revisar", done: ["de vuelta en «Por revisar»", "de vuelta en «Por revisar»"] },
+  ],
+  no: [
+    { to: "pending", label: "Volver a revisar", done: ["de vuelta en «Por revisar»", "de vuelta en «Por revisar»"] },
+    { to: "ok", label: "Aprobar", done: ["aprobado", "aprobados"], primary: true },
+  ],
+};
+
+type Draft = { id: number; text: string; falso: string; question: string; answer: string; wrong: string[] };
+const draftOf = (f: Fact): Draft => ({
+  id: f.id,
+  text: f.text,
+  falso: f.falso,
+  question: f.question,
+  answer: f.answer,
+  wrong: [0, 1, 2].map((i) => f.wrong[i] ?? ""),
+});
+/** Lo que se guarda al editar: la pregunta solo si está completa (si no, se queda la de antes). */
+function editBody(d: Draft) {
+  const wrong = d.wrong.map((w) => w.trim()).filter(Boolean);
+  const quiz = d.question.trim() && d.answer.trim() && wrong.length === 3;
+  return { text: d.text, falso: d.falso, ...(quiz ? { question: d.question, answer: d.answer, wrong } : {}), status: "ok" as const };
+}
+const draftReady = (d: Draft) => !!d.text.trim() && (d.question.trim() ? !!d.answer.trim() && d.wrong.every((w) => w.trim()) : true);
 
 const BADGE: Record<Status, { label: string; color: string }> = {
   pending: { label: "Por revisar", color: "var(--gold)" },
@@ -79,7 +118,10 @@ export function FactsReview({
   const [page, setPage] = useState(0);
   const [data, setData] = useState<Data | null>(null);
   const [failed, setFailed] = useState(false);
-  const [edit, setEdit] = useState<{ id: number; text: string; falso: string } | null>(null);
+  const [edit, setEdit] = useState<Draft | null>(null);
+  /** Los elegidos para aprobar o descartar de una vez (solo de esta pestaña). */
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; err?: boolean } | null>(null);
   const [req, setReq] = useState<number | null>(null);
   const [tick, setTick] = useState(0);
@@ -108,11 +150,12 @@ export function FactsReview({
     fn();
     setPage(0);
     setEdit(null);
+    setPicked(new Set());
     onFocusDone?.();
   };
   /** Las que se van de esta pestaña (aprobadas, descartadas o devueltas): salen con una animación. */
   const [leaving, setLeaving] = useState<Set<number>>(new Set());
-  const patch = async (id: number, body: { status?: Status; text?: string; falso?: string }, done: string) => {
+  const patch = async (id: number, body: { status?: Status } & Partial<Omit<Draft, "id">>, done: string) => {
     const moves = body.status != null && body.status !== tab && focus == null;
     if (moves) {
       // Al toque, sin esperar al servidor: sale de aquí y los números cambian.
@@ -135,6 +178,33 @@ export function FactsReview({
   };
   // Con la lista nueva, ya no hace falta recordar las que salieron.
   useEffect(() => setLeaving(new Set()), [data?.items]);
+  const toggle = (ids: number[], on: boolean) =>
+    setPicked((p) => {
+      const n = new Set(p);
+      ids.forEach((id) => (on ? n.add(id) : n.delete(id)));
+      return n;
+    });
+  /** Aprueba, descarta o devuelve los elegidos: salen todos a la vez, como uno solo. */
+  const bulk = async (to: Status, done: [string, string]) => {
+    const ids = [...picked];
+    if (!ids.length || busy) return;
+    setBusy(true);
+    setLeaving(new Set(ids));
+    const out = new Promise((r) => setTimeout(r, 420));
+    try {
+      const r = await send<{ changed: number }>("/api/admin/trivia/facts/bulk", "POST", { ids, status: to });
+      const one = r.changed === 1;
+      setMsg({ text: `${r.changed} ${one ? "dato" : "datos"} ${one ? done[0] : done[1]} ✓` });
+      setPicked(new Set());
+      onChanged?.();
+    } catch (e) {
+      setLeaving(new Set());
+      setMsg({ text: (e as Error).message, err: true });
+    }
+    await out;
+    setBusy(false);
+    reload();
+  };
   const search = async () => {
     if (onSearch) return onSearch();
     try {
@@ -146,6 +216,9 @@ export function FactsReview({
     }
   };
 
+  // Los que se quedan en esta pestaña: los que van saliendo (recién aprobados o
+  // descartados) no entran en «Elegir todos», o se cambiarían otra vez.
+  const here = (data?.items ?? []).filter((f) => !leaving.has(f.id));
   const counts = data?.counts ?? { pending: 0, ok: 0, no: 0 };
   const pages = data ? Math.max(1, Math.ceil(data.total / data.perPage)) : 1;
   const none = data && counts.pending + counts.ok + counts.no === 0;
@@ -191,6 +264,48 @@ export function FactsReview({
               style={{ marginLeft: "auto", width: 260, minHeight: 40 }}
             />
           )}
+        </div>
+      )}
+      {focus == null && here.length > 0 && (
+        <div className="row" style={{ gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+          <label className="row" style={{ gap: 8, alignItems: "center", fontSize: 14, cursor: "pointer" }}>
+            <input
+              type="checkbox"
+              className="st-sel"
+              checked={here.every((f) => picked.has(f.id))}
+              onChange={(e) =>
+                toggle(
+                  here.map((f) => f.id),
+                  e.target.checked,
+                )
+              }
+              data-testid="facts-select-all"
+            />
+            {here.length === 1 ? "Elegir el de esta página" : `Elegir los ${here.length} de esta página`}
+          </label>
+        </div>
+      )}
+      {focus == null && picked.size > 0 && (
+        <div className="bulk-bar" role="region" aria-label="Datos elegidos" data-testid="facts-bulk-bar">
+          <b style={{ fontSize: 15 }}>
+            {picked.size} {picked.size === 1 ? "elegido" : "elegidos"}
+          </b>
+          <span className="note">Se puede deshacer: los descartados quedan en «Descartados».</span>
+          <button type="button" className="btn btn-sm" onClick={() => setPicked(new Set())}>
+            Quitar selección
+          </button>
+          {BULK[tab].map((a) => (
+            <button
+              key={a.to}
+              type="button"
+              className={`btn btn-sm${a.primary ? " btn-primary" : ""}${a.danger ? " btn-ghost danger" : ""}`}
+              disabled={busy}
+              onClick={() => bulk(a.to, a.done)}
+              data-testid={`facts-bulk-${a.to}`}
+            >
+              {a.label} ({picked.size})
+            </button>
+          ))}
         </div>
       )}
       {failed && <div className="card err-card">No pudimos leer los datos curiosos. Mira el log para el detalle.</div>}
@@ -251,6 +366,16 @@ export function FactsReview({
         return (
           <article key={f.id} className={`qb-card${leaving.has(f.id) ? " fact-out" : ""}`} data-testid="fact-card">
             <div className="row" style={{ gap: 14, alignItems: "center", flexWrap: "wrap" }}>
+              {focus == null && (
+                <input
+                  type="checkbox"
+                  className="st-sel"
+                  checked={picked.has(f.id)}
+                  onChange={(e) => toggle([f.id], e.target.checked)}
+                  aria-label={`Elegir el dato de ${f.artistFact ? f.artist : f.song}`}
+                  data-testid="fact-pick"
+                />
+              )}
               {f.artistFact ? (
                 <span className="fc-avatar" aria-hidden="true">
                   {f.artist.slice(0, 1).toUpperCase()}
@@ -277,28 +402,86 @@ export function FactsReview({
             <div className="qb-grid">
               <div className="qb-box">
                 <span className="qb-eyebrow" style={{ color: "var(--brand-3)" }}>
-                  {editing ? "Editar el dato" : "El dato (sale en la trivia)"}
+                  {editing
+                    ? "Editar la pregunta y el dato"
+                    : f.question
+                      ? "La pregunta (sale en la trivia)"
+                      : "El dato (sale en la trivia)"}
                 </span>
                 {editing ? (
                   <>
+                    <input
+                      className="field"
+                      value={edit.question}
+                      onChange={(e) => setEdit({ ...edit, question: e.target.value })}
+                      placeholder="¿En qué año salió?"
+                      aria-label="La pregunta"
+                      data-testid="fact-question"
+                    />
+                    <div className="fc-options">
+                      <input
+                        className="field ok"
+                        value={edit.answer}
+                        onChange={(e) => setEdit({ ...edit, answer: e.target.value })}
+                        placeholder="La respuesta correcta"
+                        aria-label="La respuesta correcta"
+                        data-testid="fact-answer"
+                      />
+                      {edit.wrong.map((w, i) => (
+                        <input
+                          key={i}
+                          className="field"
+                          value={w}
+                          onChange={(e) => setEdit({ ...edit, wrong: edit.wrong.map((x, j) => (j === i ? e.target.value : x)) })}
+                          placeholder={`Opción falsa ${i + 1}`}
+                          aria-label={`Opción falsa ${i + 1}`}
+                        />
+                      ))}
+                    </div>
+                    <span className="faint" style={{ fontSize: 12 }}>
+                      El dato, para contarlo después de responder
+                    </span>
                     <textarea
                       className="field"
-                      rows={3}
+                      rows={2}
                       value={edit.text}
                       onChange={(e) => setEdit({ ...edit, text: e.target.value })}
                       aria-label="El dato"
                       data-testid="fact-text"
                     />
-                    <span className="faint" style={{ fontSize: 12 }}>
-                      La versión falsa (para «¿verdadero o falso?»): la misma frase con un detalle cambiado
+                    {!edit.question.trim() && (
+                      <>
+                        <span className="faint" style={{ fontSize: 12 }}>
+                          Sin pregunta sale como «¿verdadero o falso?»: la misma frase con un detalle cambiado
+                        </span>
+                        <textarea
+                          className="field"
+                          rows={2}
+                          value={edit.falso}
+                          onChange={(e) => setEdit({ ...edit, falso: e.target.value })}
+                          aria-label="La versión falsa"
+                        />
+                      </>
+                    )}
+                  </>
+                ) : f.question ? (
+                  <>
+                    <span style={{ fontSize: 18, lineHeight: "25px", fontWeight: 700 }} data-testid="fact-quiz">
+                      {f.question}
                     </span>
-                    <textarea
-                      className="field"
-                      rows={2}
-                      value={edit.falso}
-                      onChange={(e) => setEdit({ ...edit, falso: e.target.value })}
-                      aria-label="La versión falsa"
-                    />
+                    <div className="fc-options" aria-label="Opciones">
+                      <span className="fc-option ok" title="La correcta">
+                        ✓ {f.answer}
+                      </span>
+                      {f.wrong.map((w, i) => (
+                        <span key={i} className="fc-option">
+                          {w}
+                        </span>
+                      ))}
+                    </div>
+                    <span className="faint" style={{ fontSize: 13, lineHeight: "19px" }}>
+                      Al revelar: {f.text}
+                    </span>
                   </>
                 ) : (
                   <>
@@ -359,8 +542,8 @@ export function FactsReview({
                     <button
                       type="button"
                       className="btn btn-primary btn-sm"
-                      disabled={!edit.text.trim()}
-                      onClick={() => patch(f.id, { text: edit.text, falso: edit.falso, status: "ok" }, "Corregido y aprobado ✓")}
+                      disabled={!draftReady(edit)}
+                      onClick={() => patch(f.id, editBody(edit), "Corregido y aprobado ✓")}
                       data-testid="fact-save"
                     >
                       Guardar y aprobar
@@ -376,12 +559,7 @@ export function FactsReview({
                     >
                       Descartar
                     </button>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => setEdit({ id: f.id, text: f.text, falso: f.falso })}
-                      data-testid="fact-edit"
-                    >
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEdit(draftOf(f))} data-testid="fact-edit">
                       Editar
                     </button>
                     <button
@@ -395,11 +573,7 @@ export function FactsReview({
                   </>
                 ) : (
                   <>
-                    <button
-                      type="button"
-                      className="btn btn-ghost btn-sm"
-                      onClick={() => setEdit({ id: f.id, text: f.text, falso: f.falso })}
-                    >
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEdit(draftOf(f))}>
                       Editar
                     </button>
                     <button
@@ -422,7 +596,7 @@ export function FactsReview({
         <Pages
           page={page}
           pages={pages}
-          onPage={(p) => (setPage(p), setEdit(null))}
+          onPage={(p) => (setPage(p), setEdit(null), setPicked(new Set()))}
           label={`${page * data.perPage + 1}–${Math.min(data.total, (page + 1) * data.perPage)} de ${data.total}`}
         />
       )}

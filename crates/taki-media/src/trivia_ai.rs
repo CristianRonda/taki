@@ -40,6 +40,10 @@ pub struct FactItem {
     pub cover: Option<String>,
     pub text: String,
     pub falso: String,
+    /// La pregunta corta (vacía en los datos de antes, que salen como «¿verdadero o falso?»).
+    pub question: String,
+    pub answer: String,
+    pub wrong: Vec<String>,
     pub pre: String,
     pub hit: String,
     pub post: String,
@@ -68,6 +72,23 @@ pub struct FactPatch {
     pub status: Option<String>,
     pub text: Option<String>,
     pub falso: Option<String>,
+    pub question: Option<String>,
+    pub answer: Option<String>,
+    pub wrong: Option<Vec<String>>,
+}
+
+/// Las opciones falsas se guardan una por línea.
+fn wrong_lines(wrong: &[String]) -> String {
+    wrong.iter().map(|w| w.trim().replace('\n', " ")).filter(|w| !w.is_empty()).collect::<Vec<_>>().join("\n")
+}
+
+fn quiz_of(question: String, answer: String, wrong: &str) -> Option<taki_core::trivia::FactQuiz> {
+    let wrong: Vec<String> = wrong.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
+    (!question.trim().is_empty() && !answer.trim().is_empty() && wrong.len() >= 3).then_some(taki_core::trivia::FactQuiz {
+        question,
+        answer,
+        wrong,
+    })
 }
 
 /// Lo que tiene una canción para la trivia.
@@ -122,11 +143,19 @@ impl Library {
                 _ => {}
             }
         }
-        let mut st = c.prepare("SELECT id, song_id, text, falso, status FROM trivia_facts WHERE status != 'no' ORDER BY id")?;
+        let mut st = c.prepare(
+            "SELECT id, song_id, text, falso, status, question, answer, wrong FROM trivia_facts WHERE status != 'no' ORDER BY id",
+        )?;
         let rows = st.query_map([], |r| {
             Ok((
                 r.get::<_, String>(1)?,
-                FactRef { id: r.get(0)?, text: r.get(2)?, falso: r.get(3)?, approved: r.get::<_, String>(4)? == "ok" },
+                FactRef {
+                    id: r.get(0)?,
+                    text: r.get(2)?,
+                    falso: r.get(3)?,
+                    approved: r.get::<_, String>(4)? == "ok",
+                    quiz: quiz_of(r.get(5)?, r.get(6)?, &r.get::<_, String>(7)?),
+                },
             ))
         })?;
         for row in rows {
@@ -192,6 +221,7 @@ impl Library {
         artist: Option<&str>,
         text: &str,
         falso: &str,
+        quiz: Option<&taki_core::trivia::FactQuiz>,
         quote: (&str, &str, &str),
         page: &str,
         url: &str,
@@ -201,9 +231,27 @@ impl Library {
     ) -> anyhow::Result<i64> {
         let c = self.c();
         c.execute(
-            "INSERT INTO trivia_facts (song_id,text,falso,quote_pre,quote_hit,quote_post,page,url,section,request_id,model,created_at,artist)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
-            params![song_id, text, falso, quote.0, quote.1, quote.2, page, url, section, request_id, model, now(), artist],
+            "INSERT INTO trivia_facts (song_id,text,falso,quote_pre,quote_hit,quote_post,page,url,section,request_id,model,created_at,artist,
+                                       question,answer,wrong)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
+            params![
+                song_id,
+                text,
+                falso,
+                quote.0,
+                quote.1,
+                quote.2,
+                page,
+                url,
+                section,
+                request_id,
+                model,
+                now(),
+                artist,
+                quiz.map(|q| q.question.as_str()).unwrap_or(""),
+                quiz.map(|q| q.answer.as_str()).unwrap_or(""),
+                quiz.map(|q| wrong_lines(&q.wrong)).unwrap_or_default(),
+            ],
         )?;
         Ok(c.last_insert_rowid())
     }
@@ -246,7 +294,8 @@ impl Library {
         )?;
         let mut st = c.prepare(&format!(
             "SELECT f.id,f.song_id,COALESCE(s.title,''),COALESCE(s.artist,f.artist,''),s.year,s.cover,f.text,f.falso,f.quote_pre,f.quote_hit,
-                    f.quote_post,f.page,f.url,f.section,f.status,f.edited,f.request_id,f.model,r.cost,f.created_at
+                    f.quote_post,f.page,f.url,f.section,f.status,f.edited,f.request_id,f.model,r.cost,f.created_at,
+                    f.question,f.answer,f.wrong
              FROM trivia_facts f LEFT JOIN songs s ON s.id=f.song_id LEFT JOIN ai_requests r ON r.id=f.request_id
              WHERE {} ORDER BY f.id DESC LIMIT ?3 OFFSET ?4",
             w(5, 6)
@@ -264,6 +313,9 @@ impl Library {
                     cover: r.get(5)?,
                     text: r.get(6)?,
                     falso: r.get(7)?,
+                    question: r.get(20)?,
+                    answer: r.get(21)?,
+                    wrong: r.get::<_, String>(22)?.lines().map(String::from).collect(),
                     pre: r.get(8)?,
                     hit: r.get(9)?,
                     post: r.get(10)?,
@@ -388,11 +440,39 @@ impl Library {
         if let Some(t) = p.falso.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
             n += c.execute("UPDATE trivia_facts SET falso=?2, edited=1 WHERE id=?1", params![id, t])?;
         }
+        // La pregunta se puede vaciar (vuelve a «¿verdadero o falso?»): se guarda tal cual.
+        let quiz_edit = p.question.is_some() || p.answer.is_some() || p.wrong.is_some();
+        if let Some(t) = p.question.as_deref() {
+            n += c.execute("UPDATE trivia_facts SET question=?2, edited=1 WHERE id=?1", params![id, t.trim()])?;
+        }
+        if let Some(t) = p.answer.as_deref() {
+            n += c.execute("UPDATE trivia_facts SET answer=?2, edited=1 WHERE id=?1", params![id, t.trim()])?;
+        }
+        if let Some(w) = p.wrong.as_deref() {
+            n += c.execute("UPDATE trivia_facts SET wrong=?2, edited=1 WHERE id=?1", params![id, wrong_lines(w)])?;
+        }
         // La pregunta del dato se vuelve a armar con el texto nuevo.
-        if p.text.is_some() || p.falso.is_some() || p.status.as_deref() == Some("no") {
+        if p.text.is_some() || p.falso.is_some() || quiz_edit || p.status.as_deref() == Some("no") {
             c.execute("DELETE FROM trivia_questions WHERE id=?1 AND edited=0", [taki_core::trivia::fact_id(id)])?;
         }
         Ok(n > 0)
+    }
+
+    /// Aprueba, descarta o devuelve a «Por revisar» varios datos de una vez. Devuelve
+    /// cuántos cambiaron.
+    pub fn facts_set_status(&self, ids: &[i64], status: &str) -> anyhow::Result<usize> {
+        anyhow::ensure!(["pending", "ok", "no"].contains(&status), "estado desconocido: {status}");
+        let mut c = self.c();
+        let tx = c.transaction()?;
+        let mut n = 0;
+        for id in ids {
+            n += tx.execute("UPDATE trivia_facts SET status=?2 WHERE id=?1 AND status != ?2", params![id, status])?;
+            if status == "no" {
+                tx.execute("DELETE FROM trivia_questions WHERE id=?1 AND edited=0", [taki_core::trivia::fact_id(*id)])?;
+            }
+        }
+        tx.commit()?;
+        Ok(n)
     }
 
     /// La consulta con la que la IA armó `kind` para esa canción: (id, modelo, costo).
@@ -656,11 +736,16 @@ impl Ai {
             let (pre, hit, post) = rules::quote_context(source, range);
             let section = rules::section_at(source, range.0);
             let falso = if fold(&f.falso) == fold(&f.dato) { "" } else { f.falso.trim() };
+            let quiz = rules::check_quiz(f);
+            if quiz.is_none() && !f.pregunta.trim().is_empty() {
+                tracing::info!(clave = %key, "la pregunta del dato no sirve (larga, sin opciones o regala la respuesta): queda sin pregunta");
+            }
             self.library.fact_add(
                 key,
                 artist,
                 f.dato.trim(),
                 falso,
+                quiz.as_ref(),
                 (&pre, &hit, &post),
                 &page.title,
                 &page.url,
@@ -937,15 +1022,46 @@ mod tests {
         let f = &items[0];
         assert!(f.url.starts_with("https://es.wikipedia.org/wiki/"));
         assert!(!f.hit.is_empty() && f.cost.unwrap_or(0.0) > 0.0);
+        // Cada dato llega con su pregunta corta y tres opciones falsas.
+        assert!(f.question.ends_with('?') && !f.answer.is_empty() && f.wrong.len() == 3, "{f:?}");
         // Aprobar y ver que sale como dato aprobado.
         assert!(l.fact_set(f.id, &FactPatch { status: Some("ok".into()), ..Default::default() }).unwrap());
         let a = l.trivia_ai().unwrap();
-        assert!(a["s1"].facts.iter().any(|x| x.id == f.id && x.approved));
+        assert!(a["s1"].facts.iter().any(|x| x.id == f.id && x.approved && x.quiz.as_ref().is_some_and(|q| q.answer == f.answer)));
+        // Corregir la pregunta a mano; vaciarla la vuelve «¿verdadero o falso?».
+        let fix = FactPatch {
+            question: Some("¿Qué toca la banda?".into()),
+            answer: Some("Swing".into()),
+            wrong: Some(vec!["Salsa".into(), " ".into(), "Rock".into(), "Cumbia".into()]),
+            ..Default::default()
+        };
+        assert!(l.fact_set(f.id, &fix).unwrap());
+        let q = l.trivia_ai().unwrap()["s1"].facts.iter().find(|x| x.id == f.id).unwrap().quiz.clone().unwrap();
+        assert_eq!((q.question.as_str(), q.answer.as_str(), q.wrong.len()), ("¿Qué toca la banda?", "Swing", 3));
+        l.fact_set(f.id, &FactPatch { question: Some(String::new()), ..Default::default() }).unwrap();
+        assert!(l.trivia_ai().unwrap()["s1"].facts.iter().find(|x| x.id == f.id).unwrap().quiz.is_none());
         let (rows, _, totals) = ai.requests(&crate::ai::RequestFilter { limit: 10, ..Default::default() }).unwrap();
         assert_eq!(rows[0].task, "facts");
         assert!(totals.cost > 0.0);
         // Ya se buscó: no se vuelve a buscar.
         assert!(!l.trivia_ai_missing("wiki").unwrap().contains(&"s1".to_string()));
+    }
+
+    #[test]
+    fn several_facts_are_approved_or_dropped_at_once() {
+        let (_d, l) = lib();
+        let ids: Vec<i64> = (0..4)
+            .map(|i| {
+                l.fact_add("s1", None, &format!("Dato {i}"), "", None, ("", "cita", ""), "Página", "https://x", None, None, "m").unwrap()
+            })
+            .collect();
+        assert_eq!(l.facts_set_status(&ids[..3], "ok").unwrap(), 3);
+        // Los que ya estaban así no cuentan.
+        assert_eq!(l.facts_set_status(&ids[..2], "ok").unwrap(), 0);
+        assert_eq!(l.facts_set_status(&[ids[0], ids[3]], "no").unwrap(), 2);
+        let (_, _, c) = l.facts_list("pending", "", None, None, 10, 0).unwrap();
+        assert_eq!((c.pending, c.ok, c.no), (0, 2, 2));
+        assert!(l.facts_set_status(&ids, "borrado").is_err());
     }
 
     #[tokio::test]

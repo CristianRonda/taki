@@ -201,3 +201,45 @@ fn background_goes_at_the_set_pace_and_keeps_a_reserve() {
     let big = RateInfo { req_limit: Some(14_400), req_left: Some(100), ..Default::default() };
     assert_eq!(background_pace(&big, 0.0, 30), Some(Pace::Reserve(60.0)));
 }
+
+fn quiz_raw(pregunta: &str, respuesta: &str, otras: &[&str]) -> RawFact {
+    RawFact {
+        dato: "Fue número uno en España durante 12 semanas.".into(),
+        cita: "estuvo doce semanas en el número uno".into(),
+        falso: String::new(),
+        pregunta: pregunta.into(),
+        respuesta: respuesta.into(),
+        otras: otras.iter().map(|o| o.to_string()).collect(),
+    }
+}
+
+#[test]
+fn the_ai_writes_a_short_question_with_four_options() {
+    let p = facts_prompt("Aquí", "Berny", "Texto.");
+    assert!(p.contains("«pregunta»") && p.contains("«otras»") && p.contains("tuteo") && !p.contains("«falso»"), "{p}");
+    let raw = r#"{"datos": [{"pregunta": "¿Cuántas semanas fue número uno en España?", "respuesta": "12", "otras": ["4", "8", "20"], "dato": "D", "cita": "C"}]}"#;
+    let f = &parse_facts(raw).unwrap()[0];
+    let q = check_quiz(f).expect("sirve");
+    assert_eq!(q.question, "¿Cuántas semanas fue número uno en España?");
+    assert_eq!((q.answer.as_str(), q.wrong.len()), ("12", 3));
+}
+
+#[test]
+fn a_question_that_gives_away_the_answer_or_is_long_is_left_out() {
+    let ok = ["Italia", "Francia", "México"];
+    // Sin «¿» se agrega; las comillas y el punto de la respuesta se quitan.
+    let q = check_quiz(&quiz_raw("En qué país se grabó el video?", "«España».", &ok)).unwrap();
+    assert_eq!((q.question.as_str(), q.answer.as_str()), ("¿En qué país se grabó el video?", "España"));
+    // La respuesta en la pregunta (sin importar tildes ni mayúsculas).
+    assert!(check_quiz(&quiz_raw("¿Se grabó en ESPAÑA o en otro país?", "España", &ok)).is_none());
+    // No es pregunta, o es muy larga.
+    assert!(check_quiz(&quiz_raw("Dónde se grabó el video", "España", &ok)).is_none());
+    let long = "¿Es cierto que ".to_string() + &"palabra ".repeat(20) + "?";
+    assert!(check_quiz(&quiz_raw(&long, "España", &ok)).is_none());
+    // Opciones repetidas o iguales a la respuesta: no alcanzan tres.
+    assert!(check_quiz(&quiz_raw("¿Dónde se grabó?", "España", &["Italia", "italia", "ESPAÑA"])).is_none());
+    // Una respuesta muy larga no cabe en un botón.
+    assert!(check_quiz(&quiz_raw("¿Dónde se grabó?", "en una casa vieja de la costa de Italia", &ok)).is_none());
+    // Respuestas cortas («EE. UU.») sí sirven.
+    assert_eq!(check_quiz(&quiz_raw("¿Dónde se grabó?", "EE. UU.", &ok)).unwrap().answer, "EE. UU");
+}

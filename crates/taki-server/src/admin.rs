@@ -58,6 +58,7 @@ pub fn routes() -> Router<Arc<AppState>> {
         .route("/trivia/generate", post(crate::trivia::bank_generate))
         .route("/trivia/settings", get(crate::trivia::settings_get).put(crate::trivia::settings_put))
         .route("/trivia/facts", get(crate::ai::facts))
+        .route("/trivia/facts/bulk", axum::routing::post(crate::ai::facts_bulk))
         .route("/trivia/facts/{id}", axum::routing::patch(crate::ai::fact_edit))
         .route("/ai", get(crate::ai::status))
         .route("/ai/settings", axum::routing::put(crate::ai::settings_put))

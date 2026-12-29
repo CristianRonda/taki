@@ -314,21 +314,54 @@ pub async fn facts(State(st): St, Query(q): Query<FactsQ>) -> Response {
 }
 
 /// `PATCH /api/admin/trivia/facts/{id}`: aprobar, descartar, deshacer o corregir.
+/// El banco se rearma después: con una biblioteca grande tarda, y la pantalla
+/// tiene que responder al toque.
+fn refresh_bank_later(st: &Arc<AppState>) {
+    let st2 = st.clone();
+    tokio::task::spawn_blocking(move || {
+        if let Err(e) = crate::trivia::refresh_bank(&st2) {
+            tracing::error!(error = %format!("{e:#}"), "no pude rearmar el banco tras cambiar un dato");
+        }
+    });
+}
+
 pub async fn fact_edit(State(st): St, Path(id): Path<i64>, Json(p): Json<FactPatch>) -> Response {
     match st.library.fact_set(id, &p) {
         Ok(true) => {
-            tracing::info!(id, estado = ?p.status, corregido = p.text.is_some(), "dato curioso actualizado");
-            // El banco se rearma después: con una biblioteca grande tarda, y la
-            // pantalla tiene que responder al toque.
-            let st2 = st.clone();
-            tokio::task::spawn_blocking(move || {
-                if let Err(e) = crate::trivia::refresh_bank(&st2) {
-                    tracing::error!(error = %format!("{e:#}"), "no pude rearmar el banco tras cambiar un dato");
-                }
-            });
+            tracing::info!(id, estado = ?p.status, corregido = p.text.is_some() || p.question.is_some(), "dato curioso actualizado");
+            refresh_bank_later(&st);
             Json(json!({ "ok": true })).into_response()
         }
         Ok(false) => err(StatusCode::BAD_REQUEST, "No hay nada que cambiar"),
         Err(e) => fail(e, "No se pudo guardar el dato"),
+    }
+}
+
+/// Varios datos a la vez (los que se marcaron en el admin).
+#[derive(Debug, serde::Deserialize)]
+pub struct FactsBulk {
+    ids: Vec<i64>,
+    status: String,
+}
+
+/// Cuántos datos se pueden cambiar en un pedido (una página llena varias veces).
+const BULK_MAX: usize = 500;
+
+pub async fn facts_bulk(State(st): St, Json(b): Json<FactsBulk>) -> Response {
+    if b.ids.is_empty() || b.ids.len() > BULK_MAX {
+        return err(StatusCode::BAD_REQUEST, "Elige de 1 a 500 datos");
+    }
+    if !["pending", "ok", "no"].contains(&b.status.as_str()) {
+        return err(StatusCode::BAD_REQUEST, "No sé qué hacer con esos datos");
+    }
+    match st.library.facts_set_status(&b.ids, &b.status) {
+        Ok(n) => {
+            tracing::info!(datos = n, estado = %b.status, "datos curiosos cambiados de una vez");
+            if n > 0 {
+                refresh_bank_later(&st);
+            }
+            Json(json!({ "ok": true, "changed": n })).into_response()
+        }
+        Err(e) => fail(e, "No se pudieron guardar los datos"),
     }
 }

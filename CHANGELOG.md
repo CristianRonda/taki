@@ -6,7 +6,21 @@ Todos los cambios importantes de Taki. El formato sigue
 
 ## [Sin publicar]
 
+### Nuevo
+
+- **Preguntas de trivia más humanas.** Los datos curiosos ya no salen como una oración
+  larga de Wikipedia con un detalle cambiado: la IA arma una pregunta corta con cuatro
+  opciones, como en un concurso («¿Con quién la cantó a dúo?»), y al revelar la TV
+  cuenta el dato. En el admin puedes corregir la pregunta y cada opción. Los datos de
+  antes siguen como «¿verdadero o falso?».
+- **Aprobar o descartar varios datos curiosos a la vez.** Marca los que quieras (o
+  todos los de la página) y apruébalos o descártalos de una vez.
+
 ### Arreglos
+
+- **La key de Groq ya no se pierde al actualizar en Linux.** Se guardaba en un llavero
+  que se borra al reiniciar; ahora queda también en el llavero del escritorio (GNOME
+  Keyring o KWallet).
 
 - **El «¡Gracias!» de informar una canción se ve.** Si pedías saltarla, el celular pasaba
   a la votación antes de mostrarlo; ahora sale primero y la canción se salta después.

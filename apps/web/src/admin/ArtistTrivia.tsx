@@ -152,8 +152,8 @@ export function ArtistTriviaModal({
                 Datos curiosos de {name}
               </b>
               <span className="muted" style={{ fontSize: 13 }}>
-                De su página en Wikipedia. Salen en la respuesta de cualquier canción suya que no tenga dato propio, y como «¿Verdadero o
-                falso?».
+                De su página en Wikipedia. Salen como pregunta en la trivia y en la respuesta de cualquier canción suya que no tenga dato
+                propio.
               </span>
             </div>
             <button

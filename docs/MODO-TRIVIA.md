@@ -133,14 +133,22 @@ sabemos (el título en emojis, una línea de la letra «contada raro») o resume
 texto de Wikipedia citando la frase exacta.
 
 - **Tipos nuevos**: `Emoji`, `Retold` (letra contada raro) y `Fact` (dato
-  curioso como verdadero o falso). En la respuesta, la TV muestra la tarjeta
+  curioso: una pregunta corta con cuatro opciones; los datos guardados antes de
+  la 0.2.8, sin pregunta, salen como verdadero o falso). En la respuesta, la TV muestra la tarjeta
   «Dato curioso»; si no está aprobado dice «Según Wikipedia».
 - **Datos curiosos**: se busca la página de la canción (o del disco) en
   Wikipedia en español, que debe nombrar al artista. La IA devuelve hasta 3
   datos, cada uno con su cita; `find_quote` comprueba que la cita esté en el
-  texto (si ninguna está, la consulta se marca como fallida). Se revisan en el
-  admin («Datos curiosos»): aprobar, corregir, descartar o deshacer. Editar o
-  descartar borra la pregunta que salió de ese dato.
+  texto (si ninguna está, la consulta se marca como fallida). Cada dato trae
+  además su pregunta, al estilo de un concurso: `pregunta` (máximo 14 palabras,
+  con tuteo), `respuesta` (1 a 5 palabras) y `otras` (3 falsas del mismo tipo).
+  `check_quiz` la descarta si no termina en «?», pasa de 18 palabras, regala la
+  respuesta en la pregunta o no trae tres opciones distintas; entonces el dato
+  se guarda sin pregunta (esquema v14: `question`, `answer`, `wrong`, una opción
+  por línea). Se revisan en el admin («Datos curiosos»): aprobar, corregir la
+  pregunta y cada opción, descartar o deshacer, uno por uno o varios a la vez
+  (`POST /api/admin/trivia/facts/bulk`). Editar o descartar borra la pregunta que
+  salió de ese dato.
 - **Reglas puras** (`taki-core/src/ai.rs`): costos (`text_cost`, `audio_cost`),
   tope (`can_spend`), tabla de precios de Groq (`parse_price_table`), prompts y
   lectores de respuestas, búsqueda de la cita.

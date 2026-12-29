@@ -575,7 +575,7 @@ export function TvAnswer({ room, g }: { room: RoomView; g: TriviaGame }) {
             «{q.line}» → <b style={{ color: INK }}>«{truth(q)}»</b>
           </div>
         )}
-        {(isTF(q) || q.kind === "retold") && (
+        {(isTF(q) || q.kind === "retold" || q.kind === "fact") && (
           <div style={{ fontSize: 20, lineHeight: "28px", color: SOFT }}>{q.kind === "retold" ? `«${q.line}»` : q.line}</div>
         )}
         {q.kind === "emoji" && <div style={{ fontSize: 44, lineHeight: "52px" }}>{q.line}</div>}

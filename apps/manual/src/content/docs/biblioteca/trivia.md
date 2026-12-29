@@ -35,5 +35,15 @@ tiene 5 s más). **Generar más ahora** arma más.
 
 ![Datos curiosos: los que esperan revisión](../../../assets/capturas/admin-datos.webp)
 
-Cada dato trae la frase exacta de la fuente que lo respalda. Compáralos, corrige si hace
-falta y apruébalos. Los que no apruebes salen en la trivia con «según Wikipedia».
+Cada dato llega con una pregunta corta y cuatro opciones, como en un concurso («¿Con
+quién la cantó a dúo?»), y con la frase exacta de la fuente que lo respalda. Compáralos,
+corrige la pregunta o cualquier opción si hace falta y apruébalos. Al revelar, la TV
+cuenta el dato. Los que no apruebes salen en la trivia con «según Wikipedia».
+
+Para revisar varios de una vez, marca la casilla de cada uno (o **Elegir los de esta
+página**) y toca **Aprobar** o **Descartar**. Los descartados quedan en **Descartados**
+por si cambias de opinión.
+
+Los datos que se buscaron antes de la versión 0.2.8 no tienen pregunta y salen como
+«¿verdadero o falso?». Si quieres la pregunta nueva, abre la trivia de la canción y
+rehaz **Datos curiosos** con la IA.

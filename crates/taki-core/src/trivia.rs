@@ -462,9 +462,19 @@ pub struct Retold {
 pub struct FactRef {
     pub id: i64,
     pub text: String,
-    /// La misma frase con un detalle cambiado (para «falso»).
+    /// La misma frase con un detalle cambiado (para «falso»; los datos de antes).
     pub falso: String,
     pub approved: bool,
+    /// La pregunta con cuatro opciones. Si está, se juega esa y no «¿verdadero o falso?».
+    pub quiz: Option<FactQuiz>,
+}
+
+/// La pregunta corta de un dato curioso, con su respuesta y tres opciones falsas.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct FactQuiz {
+    pub question: String,
+    pub answer: String,
+    pub wrong: Vec<String>,
 }
 
 impl FactRef {
@@ -895,22 +905,38 @@ pub fn template(kind: QuestionKind, song: &SongFacts, all: &[SongFacts], variant
     }
 }
 
-/// «Dato curioso»: la frase tal cual (verdadero) o con un detalle cambiado
-/// (falso). Mientras se responde suena la canción.
+/// «Dato curioso»: la pregunta corta con cuatro opciones (los datos nuevos) o,
+/// en los de antes, la frase tal cual (verdadero) o con un detalle cambiado
+/// (falso). Mientras se responde suena la canción; al revelar se cuenta el dato.
 pub fn fact_question(song: &SongFacts, fact: &FactRef, variant: u32) -> Option<Question> {
-    if fact.falso.trim().is_empty() || fact.text.trim().is_empty() {
+    if fact.text.trim().is_empty() {
         return None;
     }
     let mut rng = rand::rngs::StdRng::seed_from_u64(seed_of(&format!("{}:{}", song.id, fact.id), QuestionKind::Fact, variant));
-    let truth = rng.gen_bool(0.5);
     let c = clip(song, Track::Original, chorus_ms(&song.lyrics).saturating_sub(2_000), None);
+    let (prompt, line, options, answer) = match fact.quiz.as_ref().filter(|q| q.wrong.len() >= 3) {
+        Some(q) => {
+            let mut options: Vec<String> = q.wrong.iter().take(3).cloned().chain([q.answer.clone()]).collect();
+            options.shuffle(&mut rng);
+            let at = options.iter().position(|o| *o == q.answer).unwrap_or(0);
+            ("¿Te la sabes?".to_string(), q.question.clone(), options, at as u16)
+        }
+        None => {
+            if fact.falso.trim().is_empty() {
+                return None;
+            }
+            let truth = rng.gen_bool(0.5);
+            let line = if truth { fact.text.clone() } else { fact.falso.clone() };
+            ("¿Verdadero o falso?".to_string(), line, vec!["Verdadero".into(), "Falso".into()], if truth { 0 } else { 1 })
+        }
+    };
     Some(Question {
         id: fact_id(fact.id),
         kind: QuestionKind::Fact,
-        prompt: "¿Verdadero o falso?".into(),
-        line: Some(if truth { fact.text.clone() } else { fact.falso.clone() }),
-        options: vec!["Verdadero".into(), "Falso".into()],
-        answer: Some(if truth { 0 } else { 1 }),
+        prompt,
+        line: Some(line),
+        options,
+        answer: Some(answer),
         clip: Some(c.clone()),
         bed: None,
         after: Some(c),

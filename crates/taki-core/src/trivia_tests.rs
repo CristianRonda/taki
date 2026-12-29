@@ -36,6 +36,7 @@ fn song(i: usize, artist: &str, year: u16, style: &str) -> SongFacts {
                 text: format!("La {i} salió en un disco"),
                 falso: format!("La {i} salió en otro disco"),
                 approved: i.is_multiple_of(8),
+                quiz: None,
             }]
         } else {
             vec![]
@@ -685,4 +686,29 @@ fn emoji_options_are_the_lookalikes_the_ai_picked() {
         assert!(!q.options.iter().any(|o| o == "Una que borraron"));
         assert_eq!(q.options.len(), 4);
     }
+}
+
+#[test]
+fn a_fact_with_a_question_plays_with_four_options_and_old_ones_as_true_or_false() {
+    let s = song(4, "Ana Torres", 1994, "pop");
+    let quiz = FactQuiz {
+        question: "¿Con quién la cantó a dúo?".into(),
+        answer: "Carla".into(),
+        wrong: vec!["Diego".into(), "Mora".into(), "Sol".into()],
+    };
+    let f = FactRef { id: 9, text: "La cantó a dúo con Carla.".into(), falso: String::new(), approved: true, quiz: Some(quiz) };
+    for v in 0..6 {
+        let q = fact_question(&s, &f, v).unwrap();
+        assert_eq!((q.prompt.as_str(), q.line.as_deref()), ("¿Te la sabes?", Some("¿Con quién la cantó a dúo?")));
+        assert_eq!(q.options.len(), 4);
+        assert_eq!(q.options[q.answer.unwrap() as usize], "Carla", "variante {v}");
+        assert_eq!(q.fact.as_ref().unwrap().text, "La cantó a dúo con Carla.");
+    }
+    // Las opciones se mezclan: la correcta no queda siempre en el mismo lugar.
+    let spots: std::collections::HashSet<u16> = (0..12).map(|v| fact_question(&s, &f, v).unwrap().answer.unwrap()).collect();
+    assert!(spots.len() > 1);
+    // Un dato de antes, sin pregunta: «¿verdadero o falso?»; sin versión falsa, no sale.
+    let old = FactRef { quiz: None, falso: "La cantó sola.".into(), ..f.clone() };
+    assert_eq!(fact_question(&s, &old, 0).unwrap().options, ["Verdadero", "Falso"]);
+    assert!(fact_question(&s, &FactRef { falso: String::new(), ..old }, 0).is_none());
 }
