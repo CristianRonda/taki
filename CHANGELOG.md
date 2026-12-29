@@ -6,6 +6,8 @@ Todos los cambios importantes de Taki. El formato sigue
 
 ## [Sin publicar]
 
+## [0.2.7] · 2026-12-29
+
 ### Nuevo
 
 - **Agentes de IA con MCP.** Claude, Codex, OpenCode, Cursor o Gemini CLI se pueden
@@ -254,6 +256,7 @@ Todos los cambios importantes de Taki. El formato sigue
 - App de escritorio con Tauri 2, Docker, scripts de chequeo y CI.
 - Diseño v1, puntaje de voz, separación de voz con IA y voces de la canción.
 
+[0.2.7]: https://github.com/CristianRonda/taki/releases/tag/v0.2.7
 [0.2.6]: https://github.com/CristianRonda/taki/releases/tag/v0.2.6
 [0.2.5]: https://github.com/CristianRonda/taki/releases/tag/v0.2.5
 [0.2.4]: https://github.com/CristianRonda/taki/releases/tag/v0.2.4

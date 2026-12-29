@@ -1,6 +1,6 @@
 {
   "name": "@taki/desktop",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "private": true,
   "description": "App de escritorio (Mac/Windows): abre el servidor de Taki por dentro y muestra la TV.",
   "scripts": {

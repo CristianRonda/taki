@@ -11,7 +11,7 @@ pega un link de YouTube y canta con la letra a tiempo y su voz puntuada en vivo.
 
 _Taki_ es «canción» en kichwa.
 
-[![Versión](https://img.shields.io/badge/versión-0.2.6-FF4FA3?style=flat-square)](CHANGELOG.md)
+[![Versión](https://img.shields.io/badge/versión-0.2.7-FF4FA3?style=flat-square)](CHANGELOG.md)
 ![Licencia](https://img.shields.io/badge/licencia-privada%20·%20sin%20entrenar%20IA-B892FF?style=flat-square)
 [![CI](https://img.shields.io/github/actions/workflow/status/CristianRonda/taki/ci.yml?branch=main&style=flat-square&label=CI)](.github/workflows/ci.yml)
 ![Plataformas](https://img.shields.io/badge/compu-macOS%20·%20Windows%20·%20Linux-3FD8FF?style=flat-square)
@@ -207,9 +207,9 @@ cd apps/desktop && bun run build
 
 | Sistema | Lo que sale                                          | Dónde                                                               |
 | ------- | ---------------------------------------------------- | ------------------------------------------------------------------- |
-| macOS   | `Taki.app` y `Taki_0.2.6_*.dmg`                      | `apps/desktop/src-tauri/target/release/bundle/macos/` y `…/dmg/`    |
-| Windows | Instalador NSIS `Taki_0.2.6_x64-setup.exe`           | `apps/desktop/src-tauri/target/release/bundle/nsis/`                |
-| Linux   | `Taki_0.2.6_amd64.deb` y `Taki_0.2.6_amd64.AppImage` | `apps/desktop/src-tauri/target/release/bundle/deb/` y `…/appimage/` |
+| macOS   | `Taki.app` y `Taki_0.2.7_*.dmg`                      | `apps/desktop/src-tauri/target/release/bundle/macos/` y `…/dmg/`    |
+| Windows | Instalador NSIS `Taki_0.2.7_x64-setup.exe`           | `apps/desktop/src-tauri/target/release/bundle/nsis/`                |
+| Linux   | `Taki_0.2.7_amd64.deb` y `Taki_0.2.7_amd64.AppImage` | `apps/desktop/src-tauri/target/release/bundle/deb/` y `…/appimage/` |
 
 - Identificador `app.taki.karaoke`, categoría Música. Los íconos se rehacen con
   `bun run icons` desde `apps/desktop/app-icon.png`.
@@ -307,7 +307,7 @@ Taki sigue [versionado semántico](https://semver.org/lang/es/). La versión viv
 `Cargo.toml` (`[workspace.package]`) y en cada `package.json`; cada versión tiene un tag
 `vX.Y.Z`. Los cambios de cada una están en [CHANGELOG.md](CHANGELOG.md).
 
-Versión actual: **0.2.6**.
+Versión actual: **0.2.7**.
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 
