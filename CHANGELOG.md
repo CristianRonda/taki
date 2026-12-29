@@ -6,6 +6,11 @@ Todos los cambios importantes de Taki. El formato sigue
 
 ## [Sin publicar]
 
+### Arreglos
+
+- **El «¡Gracias!» de informar una canción se ve.** Si pedías saltarla, el celular pasaba
+  a la votación antes de mostrarlo; ahora sale primero y la canción se salta después.
+
 ## [0.2.7] · 2026-12-29
 
 ### Nuevo

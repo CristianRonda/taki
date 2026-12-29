@@ -116,10 +116,20 @@ function ReportSheet({ songId, send, onClose }: { songId: string; send: Send; on
   const [sent, setSent] = useState(false);
   const submit = () => {
     if (!reason) return;
-    send({ type: "reportSong", songId, reason, skip });
     buzz();
     setSent(true);
-    setTimeout(onClose, 1400);
+    // Si se salta, el aviso sale después del «¡Gracias!»: al saltar, el celular pasa a
+    // la votación y esta hoja desaparece antes de que alguien alcance a leerlo.
+    const report = () => send({ type: "reportSong", songId, reason, skip });
+    if (skip) {
+      setTimeout(() => {
+        report();
+        onClose();
+      }, 1200);
+    } else {
+      report();
+      setTimeout(onClose, 1400);
+    }
   };
   return createPortal(
     <div className="sheet-bg share-bg" onClick={onClose}>
@@ -127,7 +137,7 @@ function ReportSheet({ songId, send, onClose }: { songId: string; send: Send; on
         {sent ? (
           <div className="col" style={{ alignItems: "center", textAlign: "center", gap: 6, padding: "12px 0" }} data-testid="report-sent">
             <b style={{ fontSize: 20 }}>¡Gracias!</b>
-            <span className="soft">La marcamos para revisarla en la compu.</span>
+            <span className="soft">La marcamos para revisarla en la compu{skip ? " y la saltamos" : ""}.</span>
           </div>
         ) : (
           <>
