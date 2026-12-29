@@ -20,7 +20,10 @@ reqwest.workspace = true
 dirs.workspace = true
 rusqlite = { version = "0.44", features = ["bundled", "fallible_uint"] }
 async-trait = "0.1"
-keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native"] }
+# Linux: keyutils solo vive en memoria y se borra al reiniciar; con «persistent» la key
+# también queda en el llavero del escritorio (Secret Service: GNOME Keyring, KWallet).
+# «vendored» compila libdbus adentro, para no pedir libdbus-1-dev al compilar.
+keyring = { version = "3", features = ["apple-native", "windows-native", "linux-native-sync-persistent", "crypto-rust", "vendored"] }
 zip = { version = "9.10.0", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
