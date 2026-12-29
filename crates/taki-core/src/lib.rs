@@ -9,6 +9,7 @@
 //! - [`teams`]: Modo Equipos (sorteo, relevo, puntaje por ronda, filtro de voces).
 
 pub mod ai;
+pub mod ai_json;
 pub mod extract;
 pub mod genre;
 pub mod model;

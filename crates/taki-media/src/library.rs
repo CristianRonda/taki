@@ -9,7 +9,7 @@ use taki_core::protocol::LibraryMatch;
 use taki_core::{Character, LyricLine, Song};
 
 /// Versión del esquema. Subirla y agregar el paso en `init` al cambiarlo.
-const SCHEMA_VERSION: i64 = 14;
+const SCHEMA_VERSION: i64 = 15;
 
 #[derive(Debug, Clone)]
 pub struct StoredSong {
@@ -479,6 +479,16 @@ impl Library {
                  ALTER TABLE trivia_facts ADD COLUMN wrong TEXT NOT NULL DEFAULT '';",
             )?;
             tracing::info!(target: "taki_media::library", "base de datos actualizada al esquema v14 (preguntas de los datos curiosos)");
+        }
+        if v < 15 {
+            // Las respuestas de la IA que «no eran JSON» casi siempre lo eran, solo revueltas
+            // (ahora `ai_json` las lee): esas canciones y artistas se vuelven a buscar.
+            let n = conn.execute(
+                "DELETE FROM trivia_ai WHERE kind='wiki' AND text IS NULL
+                   AND request_id IN (SELECT id FROM ai_requests WHERE err_title='La respuesta no era JSON')",
+                [],
+            )?;
+            tracing::info!(target: "taki_media::library", canciones = n, "base de datos actualizada al esquema v15 (datos curiosos por volver a buscar)");
         }
         // Los géneros de fábrica: los que falten se agregan (sin pisar los editados).
         for g in taki_core::genre::default_genres() {

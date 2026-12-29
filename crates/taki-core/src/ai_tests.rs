@@ -145,8 +145,9 @@ fn a_batch_of_emojis_is_one_request_and_each_answer_is_checked_alone() {
     // Sin «n»: por su lugar en la lista. Sin parecidas también sirve. Las que faltan, None.
     let got = parse_emoji_batch(r#"{"items": [{"emojis": "🌙"}]}"#, &["Luna", "A", "B"], &pool).unwrap();
     assert_eq!(got, vec![Some(EmojiPick { emojis: "🌙".into(), lookalikes: vec![] }), None, None]);
-    // Si no es la lista pedida, nada.
-    assert_eq!(parse_emoji_batch(r#"{"emojis": "🌙"}"#, &["Luna"], &pool), None);
+    // Sin la lista, la respuesta de la única canción también sirve; sin nada de lo pedido, nada.
+    assert_eq!(parse_emoji_batch(r#"{"emojis": "🌙"}"#, &["Luna"], &pool).unwrap()[0].as_ref().map(|e| e.emojis.as_str()), Some("🌙"));
+    assert_eq!(parse_emoji_batch(r#"{"otra": 1}"#, &["Luna"], &pool), None);
 }
 
 #[test]
@@ -179,7 +180,7 @@ fn facts_for_several_songs_come_back_in_their_place() {
     assert!(got[0].is_empty() && got[2].is_empty());
     assert_eq!(got[1].len(), 1);
     assert_eq!(got[1][0].dato, "D");
-    assert_eq!(parse_facts_batch(r#"{"datos": []}"#, 1), None);
+    assert_eq!(parse_facts_batch(r#"{"otra": 1}"#, 1), None);
 }
 
 #[test]

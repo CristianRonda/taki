@@ -18,6 +18,10 @@ Todos los cambios importantes de Taki. El formato sigue
 
 ### Arreglos
 
+- **Menos datos curiosos perdidos por respuestas raras de la IA.** Cuando la IA devolvía
+  el JSON revuelto, cortado o con un dato vacío, Taki botaba la respuesta entera («La
+  respuesta no era JSON»). Ahora la arregla sola y se queda con lo que sirve; las
+  canciones que habían fallado así se vuelven a buscar.
 - **La key de Groq ya no se pierde al actualizar en Linux.** Se guardaba en un llavero
   que se borra al reiniciar; ahora queda también en el llavero del escritorio (GNOME
   Keyring o KWallet).

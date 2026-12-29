@@ -1048,6 +1048,33 @@ mod tests {
     }
 
     #[test]
+    fn songs_whose_answer_was_not_read_are_searched_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        {
+            let l = Library::open(&path).unwrap();
+            let c = l.c();
+            for (id, title) in [(1, "La respuesta no era JSON"), (2, "Se demoró demasiado")] {
+                c.execute(
+                    "INSERT INTO ai_requests (id,at,task,model,ok,err_title,prompt) VALUES (?1,'2026-12-01','facts','m',0,?2,'p')",
+                    params![id, title],
+                )
+                .unwrap();
+            }
+            for (song, req) in [("s1", 1), ("s2", 2)] {
+                c.execute("INSERT INTO trivia_ai (song_id,kind,text,request_id,at) VALUES (?1,'wiki',NULL,?2,'x')", params![song, req])
+                    .unwrap();
+            }
+            c.pragma_update(None, "user_version", 14).unwrap();
+        }
+        let l = Library::open(&path).unwrap();
+        let left: Vec<String> =
+            l.c().prepare("SELECT song_id FROM trivia_ai").unwrap().query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
+        // Solo se olvida la que falló por el JSON; la otra no se toca.
+        assert_eq!(left, ["s2"]);
+    }
+
+    #[test]
     fn several_facts_are_approved_or_dropped_at_once() {
         let (_d, l) = lib();
         let ids: Vec<i64> = (0..4)

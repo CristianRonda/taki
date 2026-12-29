@@ -149,6 +149,13 @@ texto de Wikipedia citando la frase exacta.
   pregunta y cada opción, descartar o deshacer, uno por uno o varios a la vez
   (`POST /api/admin/trivia/facts/bulk`). Editar o descartar borra la pregunta que
   salió de ese dato.
+- **Respuestas que vienen mal** (`taki-core/src/ai_json.rs`): `repair` cierra
+  comillas y llaves de una respuesta cortada y quita comas sobrantes y bloques
+  ```` ```json ````; `items` encuentra los elementos de una tanda aunque vengan en
+  una lista, dentro de `items` o partidos en pedazos (`"n", ":3", "datos", ":", […]`),
+  como los devolvía `gpt-oss-20b`. Cada dato se lee por separado: uno vacío ya no
+  tumba la respuesta. El esquema v15 vuelve a buscar las canciones que habían
+  fallado con «La respuesta no era JSON».
 - **Reglas puras** (`taki-core/src/ai.rs`): costos (`text_cost`, `audio_cost`),
   tope (`can_spend`), tabla de precios de Groq (`parse_price_table`), prompts y
   lectores de respuestas, búsqueda de la cita.

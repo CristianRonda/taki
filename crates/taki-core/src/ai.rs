@@ -315,16 +315,15 @@ pub fn facts_batch_prompt(items: &[(&str, &str, &str)]) -> String {
 
 /// Los datos de cada canción de la tanda, en orden (vacío si no vinieron).
 pub fn parse_facts_batch(content: &str, n: usize) -> Option<Vec<Vec<RawFact>>> {
-    let v = extract_json(content)?;
-    let items = v.get("items")?.as_array()?;
+    let items = batch_of(content)?;
     let mut out: Vec<Option<Vec<RawFact>>> = vec![None; n];
-    for (pos, it) in items.iter().enumerate() {
-        let i = it.get("n").and_then(|x| x.as_u64()).map(|x| x as usize).filter(|x| (1..=n).contains(x)).map(|x| x - 1).unwrap_or(pos);
-        if i >= n || out[i].is_some() {
+    for (i, it) in placed(&items, n) {
+        if out[i].is_some() {
             continue;
         }
-        let Some(list) = it.get("datos").and_then(|d| serde_json::from_value::<Vec<RawFact>>(d.clone()).ok()) else { continue };
-        out[i] = Some(list.into_iter().filter(|f| !f.dato.trim().is_empty() && !f.cita.trim().is_empty()).take(3).collect());
+        if let Some(d) = it.get("datos") {
+            out[i] = Some(facts_in(d));
+        }
     }
     Some(out.into_iter().map(Option::unwrap_or_default).collect())
 }
@@ -453,17 +452,12 @@ pub fn is_daily(info: &RateInfo, retry_after_s: f64) -> bool {
 
 /// El JSON de una respuesta (sin bloques de código ni texto alrededor).
 pub fn extract_json(content: &str) -> Option<serde_json::Value> {
-    let s = content.trim();
-    if let Ok(v) = serde_json::from_str::<serde_json::Value>(s) {
-        return Some(v);
-    }
-    let (a, b) = (s.find('{')?, s.rfind('}')?);
-    serde_json::from_str(s.get(a..=b)?).ok()
+    crate::ai_json::parse(content)
 }
 
 /// Emojis válidos: sin letras ni números, y no muchos.
 pub fn parse_emojis(content: &str) -> Option<String> {
-    check_emojis(extract_json(content)?.get("emojis")?.as_str()?)
+    check_emojis(crate::ai_json::field(&extract_json(content)?, "emojis")?)
 }
 
 fn check_emojis(e: &str) -> Option<String> {
@@ -481,7 +475,7 @@ fn words(s: &str) -> Vec<String> {
 
 /// La línea contada raro: que no regale el título ni copie la línea.
 pub fn parse_retold(content: &str, title: &str, line: &str) -> Option<String> {
-    check_retold(extract_json(content)?.get("contada")?.as_str()?, title, line)
+    check_retold(crate::ai_json::field(&extract_json(content)?, "contada")?, title, line)
 }
 
 /// Las respuestas de una tanda, en el orden de la lista: `None` en la que no
@@ -492,13 +486,10 @@ fn batch_items<'a>(
     field: &str,
     check: impl Fn(usize, &str) -> Option<String> + 'a,
 ) -> Option<Vec<Option<String>>> {
-    let v = extract_json(content)?;
-    let items = v.get("items")?.as_array()?;
+    let items = batch_of(content)?;
     let mut out = vec![None; n];
-    for (pos, it) in items.iter().enumerate() {
-        // Por su número; si no lo trae, por su lugar en la lista.
-        let i = it.get("n").and_then(|x| x.as_u64()).map(|x| x as usize).filter(|x| (1..=n).contains(x)).map(|x| x - 1).unwrap_or(pos);
-        if i >= n || out[i].is_some() {
+    for (i, it) in placed(&items, n) {
+        if out[i].is_some() {
             continue;
         }
         if let Some(text) = it.get(field).and_then(|x| x.as_str()) {
@@ -506,6 +497,26 @@ fn batch_items<'a>(
         }
     }
     Some(out)
+}
+
+/// Los elementos de una tanda, aunque vengan revueltos (ver `ai_json`). `None`
+/// si no hay ninguno: la respuesta no era una tanda.
+fn batch_of(content: &str) -> Option<Vec<serde_json::Map<String, serde_json::Value>>> {
+    let items = crate::ai_json::items(&extract_json(content)?);
+    (!items.is_empty()).then_some(items)
+}
+
+/// Cada elemento con el lugar que le toca (0 a `n`-1): por su número y, si no lo
+/// trae (o es de otra canción), por su lugar en la lista.
+fn placed(items: &[serde_json::Map<String, serde_json::Value>], n: usize) -> Vec<(usize, &serde_json::Map<String, serde_json::Value>)> {
+    items
+        .iter()
+        .enumerate()
+        .filter_map(|(pos, it)| {
+            let i = crate::ai_json::item_number(it).filter(|x| (1..=n).contains(x)).map(|x| x - 1).unwrap_or(pos);
+            (i < n).then_some((i, it))
+        })
+        .collect()
 }
 
 /// Emojis de una canción y las opciones falsas que eligió el modelo.
@@ -518,9 +529,8 @@ pub struct EmojiPick {
 
 /// `titles`: los de la tanda, en orden; `pool`: los que podía elegir como parecidos.
 pub fn parse_emoji_batch(content: &str, titles: &[&str], pool: &[&str]) -> Option<Vec<Option<EmojiPick>>> {
-    let v = extract_json(content)?;
     let emojis = batch_items(content, titles.len(), "emojis", |_, t| check_emojis(t))?;
-    let items = v.get("items")?.as_array()?;
+    let items = batch_of(content)?;
     let key = crate::genre::fold;
     Some(
         emojis
@@ -531,7 +541,7 @@ pub fn parse_emoji_batch(content: &str, titles: &[&str], pool: &[&str]) -> Optio
                 // Sus parecidos: los del elemento con su número (o en su lugar).
                 let it = items
                     .iter()
-                    .find(|it| it.get("n").and_then(|x| x.as_u64()) == Some(i as u64 + 1))
+                    .find(|it| crate::ai_json::item_number(it) == Some(i + 1))
                     .or_else(|| items.get(i).filter(|it| it.get("n").is_none()));
                 let mut lookalikes: Vec<String> = vec![];
                 for t in it.and_then(|it| it.get("parecidas")).and_then(|x| x.as_array()).into_iter().flatten() {
@@ -630,8 +640,24 @@ pub fn check_quiz(f: &RawFact) -> Option<crate::trivia::FactQuiz> {
 
 pub fn parse_facts(content: &str) -> Option<Vec<RawFact>> {
     let v = extract_json(content)?;
-    let list: Vec<RawFact> = serde_json::from_value(v.get("datos")?.clone()).ok()?;
-    Some(list.into_iter().filter(|f| !f.dato.trim().is_empty() && !f.cita.trim().is_empty()).take(3).collect())
+    // `{"datos": […]}`, o eso mismo dentro de una lista o de `items`.
+    let d = match v.get("datos") {
+        Some(d) => d.clone(),
+        None => crate::ai_json::items(&v).into_iter().find_map(|mut it| it.remove("datos"))?,
+    };
+    Some(facts_in(&d))
+}
+
+/// Los datos de una lista, uno por uno: uno vacío o mal armado se salta sin
+/// perder los demás (antes, uno solo tumbaba la respuesta entera).
+fn facts_in(d: &serde_json::Value) -> Vec<RawFact> {
+    d.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|f| serde_json::from_value::<RawFact>(f.clone()).ok())
+        .filter(|f| !f.dato.trim().is_empty() && !f.cita.trim().is_empty())
+        .take(3)
+        .collect()
 }
 
 /// Normaliza para comparar citas: minúsculas, sin tildes, comillas iguales y un
