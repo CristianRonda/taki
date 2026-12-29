@@ -6,6 +6,7 @@
 //! taki doctor             # revisa que todo esté listo
 //! taki doctor --fix-all   # instala lo que falte
 //! taki report             # imprime el reporte de debug
+//! taki mcp                # servidor MCP por stdio para agentes (Claude, Codex…)
 //! ```
 
 use clap::{Parser, Subcommand};
@@ -53,6 +54,12 @@ enum Cmd {
     },
     /// Imprime el reporte de debug (sistema + logs) para mandarlo.
     Report {
+        #[arg(long, env = "TAKI_PORT", default_value_t = 7777)]
+        port: u16,
+    },
+    /// Servidor MCP por stdio: un agente (Claude, Codex, OpenCode…) maneja la
+    /// biblioteca del Taki que está abierto en esta compu.
+    Mcp {
         #[arg(long, env = "TAKI_PORT", default_value_t = 7777)]
         port: u16,
     },
@@ -140,6 +147,10 @@ async fn main() -> anyhow::Result<()> {
                 print!("{}", taki_doctor::render_table(&r));
             }
             std::process::exit(if r.ready { 0 } else { 1 });
+        }
+        Cmd::Mcp { port } => {
+            // Sin logs de consola: stdout es del protocolo.
+            taki_server::mcp::serve_stdio(taki_server::mcp::Http::new(port)?).await
         }
         Cmd::Report { port } => {
             // Si el servidor está abierto, trae su reporte (tiene los logs en memoria).

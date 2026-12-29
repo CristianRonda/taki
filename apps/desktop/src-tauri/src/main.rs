@@ -1,4 +1,4 @@
-//! Taki para Mac y Windows. Al abrir:
+//! Taki para Mac, Windows y Linux. Al abrir:
 //! 1. Prende los logs (carpeta de datos del sistema → `logs/`).
 //! 2. Arranca el servidor (Doctor, actualización de yt-dlp, puerto 7777).
 //! 3. Abre una ventana con la pantalla de la TV.
@@ -9,6 +9,9 @@
 //! un Android TV y para los celulares. Se apaga con «Salir de Taki» en la bandeja.
 //!
 //! Si algo falla al arrancar, la ventana muestra el error y dónde están los logs.
+//!
+//! `Taki mcp` no abre nada de eso: es el servidor MCP para agentes (ver
+//! `taki_server::mcp`), así quien solo instaló la app no necesita el comando `taki`.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -97,7 +100,27 @@ fn percent_encode(s: &str) -> String {
         .collect()
 }
 
+/// `Taki mcp`: un agente (Claude, Codex…) lo abre y conversa por stdio con el Taki
+/// que ya está abierto. Devuelve el código de salida.
+fn run_mcp() -> i32 {
+    let port = std::env::var("TAKI_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(7777);
+    let r = tauri::async_runtime::block_on(async { taki_server::mcp::serve_stdio(taki_server::mcp::Http::new(port)?).await });
+    match r {
+        Ok(()) => 0,
+        Err(e) => {
+            // stdout es del protocolo: el error va por stderr, que el agente muestra.
+            eprintln!("Taki MCP se cerró: {e:#}");
+            1
+        }
+    }
+}
+
 fn main() {
+    // Antes de los logs y de la instancia única: si no, esta copia solo mostraría la
+    // ventana de la que ya está abierta y el agente se quedaría sin respuesta.
+    if std::env::args().nth(1).as_deref() == Some("mcp") {
+        std::process::exit(run_mcp());
+    }
     let paths = taki_media::Paths::from_env();
     let _ = paths.ensure();
     let _guard = taki_logging::init(taki_logging::LogConfig {

@@ -6,6 +6,15 @@ Todos los cambios importantes de Taki. El formato sigue
 
 ## [Sin publicar]
 
+### Nuevo
+
+- **Agentes de IA con MCP.** Claude, Codex, OpenCode, Cursor o Gemini CLI se pueden
+  conectar a Taki y ayudarte con la biblioteca: buscar, agregar canciones desde
+  YouTube, corregir datos, sincronizar y arreglar letras, correr el Doctor y leer los
+  logs. Se conectan con `Taki mcp` (el mismo programa de la app; `taki mcp` en la
+  consola) y solo desde la compu donde corre Taki. No pueden borrar canciones ni sacar
+  a nadie. Cómo conectarlo, en el manual: Biblioteca › Agentes de IA (MCP).
+
 ## [0.2.6] · 2026-12-28
 
 ### Nuevo

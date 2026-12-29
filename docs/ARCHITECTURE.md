@@ -214,6 +214,23 @@ Suena bajito la pista sin voz de una canción de la biblioteca (`GET /api/wait-m
 
 En el celular: «Te toca después de…» con un vinilo, estrellas mientras llegan los votos, signos flotando en la trivia y tu equipo que respira.
 
+## Agentes de IA (MCP)
+
+`taki mcp` (o la app con el argumento `mcp`) es un servidor MCP por stdio: JSON-RPC,
+un mensaje por línea. Lo abre el agente (Claude, Codex, OpenCode, Cursor…) y no toca
+la biblioteca por su cuenta: llama a la API del Taki que ya está abierto en
+`http://127.0.0.1:<TAKI_PORT>`, así que pasa por las mismas reglas que la pantalla
+de la biblioteca (`local_only` y `guard.rs`). Código en `crates/taki-server/src/mcp/`.
+
+- **Herramientas**: estado, buscar en la biblioteca y en YouTube, agregar, ver la
+  carga, corregir datos, sincronizar o volver a analizar, la revisión de letras y
+  «Arreglar todas», Doctor, logs y reporte de debug.
+- **Fuera a propósito**: borrar canciones, olvidar o sacar personas, y los nombres de
+  los invitados. Las que cambian algo llevan `readOnlyHint: false` para que el agente
+  pida permiso.
+- **stdout es del protocolo**: el comando no prende los logs de consola.
+- Sin servidor remoto: ChatGPT necesitaría exponer Taki a internet.
+
 ## Permisos
 
 | Acción | Quién |

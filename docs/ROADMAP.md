@@ -160,6 +160,9 @@ Paso a paso, de lo más útil y seguro a lo más difícil.
 
 Sin fecha; se decide según lo que diga el feedback y el registro de uso.
 
+- **MCP, segunda fase**: armar la cola de la noche y generar trivia desde el agente, y
+  un botón en la app que copie la configuración para cada agente.
+
 - **Torneos y temporadas**: varias noches que suman, con ranking histórico de la casa.
 - **Logros** («Primera canción», «10 dúos», «Récord de la noche»).
 - **Listas de la noche** armadas antes (cumpleaños, navidad, años 80).

@@ -19,6 +19,7 @@ mod census;
 mod guard;
 mod import;
 mod jobs;
+pub mod mcp;
 mod people;
 mod review;
 mod state;
