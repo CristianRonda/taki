@@ -13,15 +13,33 @@ export interface Card {
 
 // La bajada del hero. También es la descripción de Taki en los datos estructurados (seo.ts).
 export const HERO = {
+  // El nombre accesible del h1: el logo «taki.» va con aria-hidden, así que el nombre va aquí.
+  title: "Taki: karaoke gratis para tu casa",
   lead: "El karaoke gratis para tu casa. Pega un link de YouTube y canten con la letra a tiempo, desde el celular.",
+  // Solo se ve cuando el logo de notas ya está pintando (hero.css, [data-hero-live]).
+  hint: "Baja y mira cómo el logo se vuelve música",
+};
+
+// Los tres pasos de «Cómo funciona» (Story.astro).
+export const STORY = {
+  title: "Cómo funciona",
+  steps: [
+    { title: "Conecta la compu a la TV", body: "Abre Taki y la TV se vuelve el escenario." },
+    { title: "Escanean el QR", body: "Los invitados entran desde el celular. No instalan nada." },
+    { title: "Pegan un link y cantan", body: "Taki quita la voz, pinta la letra a tiempo y puntúa cómo cantas." },
+  ],
 };
 
 export const FEATURES = {
   title: "Lo difícil lo hace sola",
   lead: "Cualquier canción de YouTube, no solo las versiones karaoke.",
   cards: [
-    { icon: "voice", title: "Quita la voz", body: "Separa la voz de la música con IA para que cantes tú." },
-    { icon: "lyrics", title: "Letra a tiempo", body: "La busca con sus tiempos y, si no está, la escribe escuchando la canción." },
+    { icon: "voice", title: "Quita la voz", body: "Separa la voz de la música con la IA que instala el Doctor, para que cantes tú." },
+    {
+      icon: "lyrics",
+      title: "Letra a tiempo",
+      body: "La busca con sus tiempos y, si no está, la escribe escuchando la canción (con Whisper o una key de Groq).",
+    },
     { icon: "score", title: "Puntaje en vivo", body: "Mide tu afinación mientras cantas, desde el micrófono de tu celular." },
     {
       icon: "ready",
@@ -62,9 +80,10 @@ export const PRIVACY = {
     "Sin cuentas ni nube: la música, la biblioteca y los nombres se quedan en tu compu.",
     "Tu voz no se graba ni sale de la casa: solo viaja el número de tu nota.",
     // La lista entera de a dónde sale algo está en la privacidad del manual; aquí va lo que
-    // más importa sin prometer de menos: la trivia busca datos curiosos y Groq recibe el audio.
-    "Internet se usa para bajar canciones, letras, portadas y los datos curiosos de la trivia. Si pones una key de Groq, el audio va a Groq solo para sacar la letra.",
-    "La app manda un registro de uso anónimo (sin nombres, títulos, letras ni audio) para saber qué mejorar.",
+    // más importa sin prometer de menos: la trivia busca datos curiosos y Groq, si hay key,
+    // recibe el audio y también los títulos y artistas (tabla «Qué sale a internet»).
+    "Internet se usa para bajar canciones, letras, portadas y los datos curiosos de la trivia. Si pones una key de Groq, Groq recibe el audio para sacar la letra y los títulos y artistas para la trivia.",
+    "La app manda un registro de uso anónimo (sin nombres, títulos, letras ni audio) para saber qué mejorar. Es parte de Taki y no se apaga.",
   ],
   link: { label: "Lee la privacidad", href: "/manual/ayuda/privacidad/" },
   // El servidor MCP solo maneja la biblioteca (buscar, agregar, corregir datos y letras),
@@ -100,11 +119,11 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "¿Necesito internet?",
-    a: "Solo para bajar canciones, letras, portadas y los datos curiosos de la trivia. Lo que ya bajaste queda en la biblioteca de tu compu y se canta igual.",
+    a: "Para bajar canciones, letras, portadas y los datos curiosos de la trivia, y la primera vez, para que el Doctor instale lo que falta. Lo que ya bajaste queda en la biblioteca de tu compu y se canta igual.",
   },
   {
     q: "¿Funciona con mi Smart TV?",
-    a: "La TV muestra la pantalla de la compu: conéctala por cable HDMI o por AirPlay. No hace falta instalar nada en la TV.",
+    a: "La TV muestra la pantalla de la compu: conéctala por HDMI o, desde una Mac, por AirPlay. No hace falta instalar nada en la TV.",
   },
   {
     q: "¿Los invitados tienen que instalar algo?",
@@ -116,7 +135,7 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "¿Mi voz o mis datos salen de la casa?",
-    a: "Tu voz no se graba ni sale: solo viaja el número de tu nota. La música, la biblioteca y los nombres se quedan en la compu. Si pones una key de Groq, el audio de la canción va a Groq para sacar la letra. La app manda un registro de uso anónimo, sin nombres, títulos, letras ni audio.",
+    a: "Tu voz no se graba ni sale: solo viaja el número de tu nota. La música, la biblioteca y los nombres se quedan en la compu. Si pones una key de Groq, Groq recibe el audio para sacar la letra y los títulos y artistas para la trivia. La app manda un registro de uso anónimo, sin nombres, títulos, letras ni audio.",
   },
   {
     q: "¿Puedo usar canciones de YouTube?",

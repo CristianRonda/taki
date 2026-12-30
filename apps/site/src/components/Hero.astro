@@ -13,7 +13,7 @@ import { RELEASES_URL, REPO_URL } from "../lib/links";
     <div class="hero-stage">
       <h1 class="hero-title" data-testid="hero-title">
         <span class="hero-logo" data-hero-logo aria-hidden="true"><span data-hero-word>taki<span class="dot">.</span></span></span>
-        <span class="sr-only">Karaoke gratis para tu casa</span>
+        <span class="sr-only">{HERO.title}</span>
       </h1>
     </div>
     <div class="hero-copy">
@@ -22,7 +22,7 @@ import { RELEASES_URL, REPO_URL } from "../lib/links";
         <a class="btn primary" href={RELEASES_URL} data-testid="download" data-download-label>Descargar gratis</a>
         <a class="btn ghost" href={REPO_URL} data-testid="github">Ver en GitHub</a>
       </div>
-      <p class="hero-hint">Baja y mira cómo el logo se vuelve música <span aria-hidden="true">↓</span></p>
+      <p class="hero-hint" data-testid="hero-hint">{HERO.hint} <span aria-hidden="true">↓</span></p>
     </div>
   </div>
 </section>

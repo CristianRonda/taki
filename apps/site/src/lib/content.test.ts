@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { FAQ } from "./content";
+import * as content from "./content";
+import { FAQ, PRIVACY } from "./content";
 
 // Formas del voseo que se cuelan al escribir rápido: la landing va con tuteo, como la app.
 // Con lookarounds de Unicode y no \b: para \b la «á» final no es letra y «tocá» no daría match.
@@ -28,5 +29,37 @@ describe("FAQ", () => {
       expect(q).not.toMatch(VOSEO);
       expect(a).not.toMatch(VOSEO);
     }
+  });
+});
+
+// Todos los textos de content.ts, recorridos a cualquier profundidad.
+function strings(v: unknown): string[] {
+  if (typeof v === "string") return [v];
+  if (Array.isArray(v)) return v.flatMap(strings);
+  if (v && typeof v === "object") return Object.values(v).flatMap(strings);
+  return [];
+}
+
+describe("todos los textos", () => {
+  test("hay muchos que revisar (si no, el recorrido se rompió)", () => {
+    expect(strings(content).length).toBeGreaterThan(40);
+  });
+  test("nada de voseo en ninguna sección", () => {
+    for (const s of strings(content)) expect(s).not.toMatch(VOSEO);
+  });
+});
+
+describe("privacidad", () => {
+  // La privacidad del manual: con key, Groq recibe el audio y también títulos y artistas para la trivia.
+  test("lo de Groq no promete de menos: dice el audio y la trivia, sin «solo»", () => {
+    for (const text of [PRIVACY.points.join(" "), FAQ.find((f) => f.q.includes("datos salen"))!.a]) {
+      const groq = text.slice(text.indexOf("Groq"));
+      expect(groq).toContain("audio");
+      expect(groq).toContain("trivia");
+      expect(groq).not.toMatch(/Groq solo/);
+    }
+  });
+  test("el registro de uso dice que no se apaga", () => {
+    expect(PRIVACY.points.join(" ")).toContain("no se apaga");
   });
 });
