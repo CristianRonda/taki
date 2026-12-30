@@ -286,10 +286,64 @@
   margin-top: 30px;
 }
 
+/* Preguntas frecuentes: una tarjeta de vidrio con las preguntas separadas por una línea. El
+   «+» gira a «×» al abrir; el foco se ve en toda la fila de la pregunta. */
+.faq {
+  max-width: 860px;
+  margin-inline: auto;
+  padding: 8px 32px;
+}
+.faq-item + .faq-item {
+  border-top: 1px solid var(--line);
+}
+.faq-item summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 48px;
+  padding: 20px 0;
+  cursor: pointer;
+  list-style: none;
+  border-radius: 10px;
+}
+.faq-item summary::-webkit-details-marker {
+  display: none;
+}
+.faq-item summary:focus-visible {
+  outline: 2px solid var(--brand-2);
+  outline-offset: 4px;
+}
+.faq-q {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.faq-icon {
+  flex: none;
+  color: var(--brand);
+  transition: transform 0.25s ease-out;
+}
+.faq-item[open] .faq-icon {
+  transform: rotate(45deg);
+}
+.faq-item summary:hover .faq-q {
+  color: var(--brand-2);
+}
+.card .faq-a {
+  margin: -4px 0 0;
+  padding: 0 44px 22px 0;
+  font-size: 17px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
 /* Las tarjetas suben al entrar a la vista, solo donde el navegador lo sabe hacer con el scroll. */
 @supports (animation-timeline: view()) {
   .cards > li,
   .privacy,
+  .faq,
   .open {
     animation: sec-rise linear both;
     animation-timeline: view();
@@ -351,6 +405,19 @@
   .open {
     padding: 32px 22px;
   }
+  .faq {
+    padding: 4px 20px;
+  }
+  .faq-item summary {
+    padding: 18px 0;
+  }
+  .faq-q {
+    font-size: 18px;
+  }
+  .card .faq-a {
+    padding-right: 0;
+    font-size: 16px;
+  }
   .open .open-body {
     font-size: 17px;
   }
@@ -368,11 +435,13 @@
 @media (prefers-reduced-motion: reduce) {
   .cards > li,
   .privacy,
+  .faq,
   .open {
     animation: none;
   }
   .card-link,
-  .dl-card {
+  .dl-card,
+  .faq-icon {
     transition: none;
   }
   .card-link:hover {

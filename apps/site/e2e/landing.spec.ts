@@ -171,3 +171,34 @@ test("el 404 también lleva el pie", async ({ page }) => {
   await page.goto("/no-existe/");
   await expect(page.getByTestId("footer")).toBeVisible();
 });
+
+test("las preguntas frecuentes se abren con un toque y con el teclado", async ({ page }) => {
+  await page.goto("/");
+  const faq = page.getByTestId("sec-faq");
+  await expect(faq.locator("details")).toHaveCount(9);
+  const first = page.getByTestId("faq-0");
+  await expect(first).not.toHaveAttribute("open", "");
+  await first.locator("summary").click();
+  await expect(first).toHaveAttribute("open", "");
+  await expect(first.locator(".faq-a")).toContainText("AGPL-3.0");
+
+  const second = page.getByTestId("faq-1");
+  await second.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(second).toHaveAttribute("open", "");
+  expect(await overflowOf(page)).toBeLessThanOrEqual(0);
+});
+
+test("en el celular el pie va en dos columnas y cada enlace se toca fácil", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Solo aplica al perfil del celular.");
+  await page.goto("/");
+  const footer = page.getByTestId("footer");
+  await footer.scrollIntoViewIfNeeded();
+  const cols = footer.locator(".footer-col");
+  const [product, project] = await Promise.all([cols.nth(0).boundingBox(), cols.nth(1).boundingBox()]);
+  // Producto y Proyecto lado a lado, a la misma altura.
+  expect(Math.abs(product!.y - project!.y)).toBeLessThan(2);
+  expect(project!.x).toBeGreaterThan(product!.x + product!.width - 1);
+  const heights = await footer.locator(".footer-col a").evaluateAll((as) => as.map((a) => a.getBoundingClientRect().height));
+  for (const h of heights) expect(h).toBeGreaterThanOrEqual(40);
+});

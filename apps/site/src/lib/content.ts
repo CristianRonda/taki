@@ -84,3 +84,45 @@ export const OPEN_SOURCE = {
   title: "Hecho a la vista de todos",
   body: "Taki es código abierto con la licencia AGPL-3.0. Puedes ver cómo funciona, proponer cambios o reportar un error.",
 };
+
+// Preguntas frecuentes. Las respuestas van en texto plano (sin HTML ni Markdown) porque de
+// aquí mismo sale el JSON-LD de FAQPage. Cada dato sale del README, la instalación, el manual
+// y la privacidad: los números del disco son los de la tabla de requisitos del README.
+export const FAQ: { q: string; a: string }[] = [
+  {
+    q: "¿Es gratis?",
+    a: "Sí. Taki es gratis y de código abierto, con la licencia AGPL-3.0. No tiene anuncios ni suscripción.",
+  },
+  {
+    q: "¿Necesito internet?",
+    a: "Solo para bajar canciones, letras, portadas y los datos curiosos de la trivia. Lo que ya bajaste queda en la biblioteca de tu compu y se canta igual.",
+  },
+  {
+    q: "¿Funciona con mi Smart TV?",
+    a: "La TV muestra la pantalla de la compu: conéctala por cable HDMI o por AirPlay. No hace falta instalar nada en la TV.",
+  },
+  {
+    q: "¿Los invitados tienen que instalar algo?",
+    a: "No. Escanean el QR de la TV y entran desde el navegador del celular, en iPhone o Android. Solo tienen que estar en el mismo WiFi que la compu.",
+  },
+  {
+    q: "¿Qué compu necesito?",
+    a: "Una con macOS, Windows 10/11 o Linux y 1 GB libre; cada canción ocupa unos 5 MB. Se recomiendan 5 GB, porque la IA que quita la voz ocupa unos 2 GB.",
+  },
+  {
+    q: "¿Mi voz o mis datos salen de la casa?",
+    a: "Tu voz no se graba ni sale: solo viaja el número de tu nota. La música, la biblioteca y los nombres se quedan en la compu. Si pones una key de Groq, el audio de la canción va a Groq para sacar la letra. La app manda un registro de uso anónimo, sin nombres, títulos, letras ni audio.",
+  },
+  {
+    q: "¿Puedo usar canciones de YouTube?",
+    a: "Taki baja el audio que tú eliges para cantarlo en tu casa. Úsalo solo para un karaoke personal y privado: no lo vendas, no lo compartas fuera de tu casa ni lo uses en eventos públicos. Lo explican los términos.",
+  },
+  {
+    q: "¿Cómo uso el micrófono del celular?",
+    a: "Tu celular es el micrófono. La primera vez, el navegador dice que la conexión no es privada, porque Taki usa un certificado de tu casa. En Android toca Avanzado y Continuar; en iPhone, Mostrar detalles y visitar este sitio web. Luego permite el micrófono. Sin él igual cantas, pero sin puntaje.",
+  },
+  {
+    q: "¿Puedo cantar a dúo o por equipos?",
+    a: "Sí: puedes cantar a dúo, retar a alguien en una Batalla, jugar en Modo Equipos (de 2 a 4 equipos) o en Modo Trivia.",
+  },
+];

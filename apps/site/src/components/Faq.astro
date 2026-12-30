@@ -1,0 +1,39 @@
+---
+// Preguntas frecuentes con <details>/<summary>: se abren con el teclado y sin JavaScript, y el
+// buscador lee las respuestas aunque estén cerradas. Van después de las descargas porque ahí
+// aparecen las dudas («¿necesito internet?», «¿qué compu?») justo antes de bajarlo.
+import "../styles/sections.css";
+import { FAQ } from "../lib/content";
+---
+
+<section class="sec wrap" id="preguntas" data-testid="sec-faq" aria-labelledby="faq-title">
+  <div class="sec-head">
+    <h2 id="faq-title">Preguntas frecuentes</h2>
+  </div>
+  <div class="faq card">
+    {
+      FAQ.map((f, i) => (
+        <details class="faq-item" data-testid={`faq-${i}`}>
+          <summary>
+            <span class="faq-q">{f.q}</span>
+            <svg
+              class="faq-icon"
+              viewBox="0 0 24 24"
+              width="22"
+              height="22"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </summary>
+          <p class="faq-a">{f.a}</p>
+        </details>
+      ))
+    }
+  </div>
+</section>

@@ -79,17 +79,25 @@
   .footer {
     padding-top: 44px;
   }
-  /* Las columnas se apilan, una debajo de otra, con espacio para el pulgar entre enlaces. */
+  /* El logo arriba a lo ancho y los enlaces en dos columnas (Legal cae debajo): así el pie
+     no se vuelve una tira larga. Cada enlace mide 40 px de alto para tocarlo con el pulgar. */
   .footer-grid {
-    grid-template-columns: 1fr;
-    gap: 30px;
+    grid-template-columns: 1fr 1fr;
+    gap: 28px 20px;
+  }
+  .footer-brand {
+    grid-column: 1 / -1;
+  }
+  .footer-col h2 {
+    margin-bottom: 6px;
   }
   .footer-col ul {
-    gap: 4px;
+    gap: 0;
   }
   .footer-col a {
-    display: inline-block;
-    padding-block: 6px;
+    display: flex;
+    align-items: center;
+    min-height: 40px;
   }
   .footer-made {
     margin-top: 32px;
