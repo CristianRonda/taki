@@ -8,6 +8,7 @@ import "@fontsource/space-grotesk/700.css";
 import "../styles/site.css";
 import { color } from "@taki/design-tokens";
 import ConsentBanner from "@taki/site-kit/ConsentBanner.astro";
+import { micCursorCss } from "../lib/cursor";
 
 interface Props {
   title: string;
@@ -24,6 +25,14 @@ const image = new URL(ogImage, Astro.site);
 const isRoot = Astro.url.pathname === "/";
 // Con «<» escapado, un texto con «</script>» no puede cerrar la etiqueta antes de tiempo.
 const ldJson = (ld: object) => JSON.stringify(ld).replace(/</g, "\\u003c");
+// Solo con mouse: en un celular no hay cursor y los campos de texto siguen con su «I».
+// Las piezas que ponen su propio cursor usan var(--cursor-pointer, pointer).
+const cursorCss = `@media (hover: hover) and (pointer: fine) {
+  :root { --cursor: ${micCursorCss("default")}; --cursor-pointer: ${micCursorCss("pointer")}; }
+  html { cursor: var(--cursor); }
+  a, button, summary, label, [role="button"] { cursor: var(--cursor-pointer); }
+  input, textarea { cursor: text; }
+}`;
 ---
 
 <!doctype html>
@@ -53,6 +62,7 @@ const ldJson = (ld: object) => JSON.stringify(ld).replace(/</g, "\\u003c");
     <script is:inline>
       document.documentElement.dataset.js = "";
     </script>
+    <style is:inline set:html={cursorCss}></style>
     {isRoot && jsonLd.map((ld) => <script type="application/ld+json" is:inline set:html={ldJson(ld)} />)}
   </head>
   <body>

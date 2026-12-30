@@ -88,7 +88,7 @@
   background: transparent;
   color: var(--ink-soft);
   font: inherit;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
 }
 .footer-ai-copy:hover {
   border-color: var(--ink-muted);
@@ -153,7 +153,7 @@
   color: var(--ink-soft);
   font: inherit;
   text-align: left;
-  cursor: pointer;
+  cursor: var(--cursor-pointer, pointer);
 }
 .footer-link-btn:hover {
   color: var(--ink);
