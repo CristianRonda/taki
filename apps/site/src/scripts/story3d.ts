@@ -33,6 +33,7 @@ import Lenis from "lenis";
 import "lenis/dist/lenis.css";
 import { color } from "@taki/design-tokens";
 import { CLIPS, type Clip } from "../lib/clips";
+import { fpsVerdict } from "../lib/enhance";
 import { type Pose, storyPose, storyProgress, storyStep } from "../lib/story";
 
 const DPR_MAX = 2;
@@ -163,14 +164,22 @@ function makeVideo(clip: Clip): HTMLVideoElement {
   return v;
 }
 
-export function startStory3d(): void {
+export interface Story3dOptions {
+  // Sin dato de memoria (Safari, todo iOS) no se sabe si el celular aguanta: la 3D mide sus
+  // primeros cuadros y, si no llega a ~50 por segundo, se apaga y vuelve la versión de CSS.
+  fpsProbe: boolean;
+}
+
+// Se vuelve a la versión de CSS de Story.astro: la marca que lee su script para encender sus videos.
+function fallBackToCss(): void {
+  document.documentElement.dataset.enhance = "off";
+}
+
+export function startStory3d(opts: Story3dOptions = { fpsProbe: false }): void {
   const section = document.querySelector<HTMLElement>("[data-story]");
   const pin = section?.querySelector<HTMLElement>(".pin");
   const stage = section?.querySelector<HTMLElement>("[data-story-stage]");
   if (!section || !pin || !stage) return;
-
-  // Lenis suaviza la rueda en toda la página; en pantallas táctiles deja el scroll nativo.
-  new Lenis({ autoRaf: true, anchors: true });
 
   const canvas = document.createElement("canvas");
   canvas.className = "story-canvas";
@@ -178,19 +187,40 @@ export function startStory3d(): void {
   canvas.setAttribute("aria-hidden", "true");
   canvas.style.opacity = "0";
 
-  let renderer: WebGLRenderer;
+  // Todo el armado va en un try: si algo falla (WebGL, un shader en un driver raro, un canvas
+  // 2D que no responde), la página no se queda a medias con la 3D prometida y sin videos.
+  let scene3d: Scene3d;
   try {
-    renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+    scene3d = buildScene(canvas);
   } catch (e) {
-    console.warn("La historia 3D no pudo crear WebGL; se queda la versión sin 3D.", e);
-    document.documentElement.dataset.enhance = "off";
+    console.warn("La historia 3D no pudo armarse; se queda la versión sin 3D.", e);
+    fallBackToCss();
     return;
   }
+  run(section, pin, stage, canvas, scene3d, opts);
+}
+
+type Scene3d = ReturnType<typeof buildScene>;
+
+function buildScene(canvas: HTMLCanvasElement) {
+  const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+  try {
+    return buildSceneWith(renderer);
+  } catch (e) {
+    // El contexto ya existe: se suelta, que el navegador deja tener pocos.
+    renderer.dispose();
+    renderer.forceContextLoss();
+    throw e;
+  }
+}
+
+function buildSceneWith(renderer: WebGLRenderer) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_MAX));
   // Sin tone mapping ni reflejos de colores: los marcos se ven como los de CSS, gris mate, y
   // las pantallas (sin luz) dan los colores exactos de los clips.
   renderer.toneMapping = NoToneMapping;
-  renderer.setClearColor(0x000000, 0);
+  // Transparente: el color no se ve, pero sale de los tokens como todos.
+  renderer.setClearColor(c("surface-0"), 0);
 
   const scene = new Scene();
   const camera = new PerspectiveCamera(FOV, 1, 0.1, 50);
@@ -327,6 +357,32 @@ export function startStory3d(): void {
   const screens = [tvScr.screen, phoneScr.screen];
   const tvMaterials = collectMaterials(tv);
   const phoneMaterials = collectMaterials(phone);
+  return { renderer, scene, camera, maxAniso, tv, phone, placeStand, tvScr, phoneScr, screens, tvMaterials, phoneMaterials };
+}
+
+function run(
+  section: HTMLElement,
+  pin: HTMLElement,
+  stage: HTMLElement,
+  canvas: HTMLCanvasElement,
+  s3: Scene3d,
+  opts: Story3dOptions,
+): void {
+  const { renderer, scene, camera, maxAniso, tv, phone, placeStand, tvScr, phoneScr, screens, tvMaterials, phoneMaterials } = s3;
+  const reducedMq = matchMedia("(prefers-reduced-motion: reduce)");
+  // Cuántos videos de la 3D corren; lo lee la e2e para saber que, apagada la 3D, ninguno sigue.
+  const countPlaying = () => {
+    section.dataset.videos3d = String(screens.reduce((n, s) => n + s.videos.filter((v) => !v.paused).length, 0));
+  };
+  for (const s of screens) {
+    for (const v of s.videos) {
+      v.addEventListener("play", countPlaying);
+      v.addEventListener("pause", countPlaying);
+    }
+  }
+  const lenis = smoothScroll();
+  // Para las e2e: desde aquí la 3D y Lenis ya escuchan el scroll («off» si se apagó).
+  section.dataset.story3d = "on";
 
   // ── Video: solo corre el clip que se ve; el otro espera en pausa sin descargarse. ──
   function useVideo(s: Screen, i: number): Texture {
@@ -354,15 +410,13 @@ export function startStory3d(): void {
   function playActive(on: boolean): void {
     for (const s of screens) {
       s.videos.forEach((v, i) => {
-        if (on && i === s.active && !reduced()) {
+        if (on && !dead && i === s.active && !reducedMq.matches) {
           useVideo(s, i);
           if (v.paused) void v.play().catch(() => undefined);
         } else if (!v.paused) v.pause();
       });
     }
   }
-
-  const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function setActive(s: Screen, i: number): void {
     if (s.active === i) return;
@@ -383,10 +437,13 @@ export function startStory3d(): void {
   // se descentra con setViewOffset y así los aparatos pueden asomarse fuera del escenario
   // sin cortarse en su borde.
   function fit(): void {
-    const pr = pin!.getBoundingClientRect();
-    const sr = stage!.getBoundingClientRect();
+    if (dead) return;
+    const pr = pin.getBoundingClientRect();
+    const sr = stage.getBoundingClientRect();
     width = Math.max(1, pr.width);
     height = Math.max(1, pr.height);
+    // El DPR se vuelve a leer: al pasar la ventana a otra pantalla puede cambiar.
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_MAX));
     renderer.setSize(width, height, false);
     const cx = sr.left - pr.left + sr.width / 2;
     const cy = sr.top - pr.top + sr.height / 2;
@@ -409,8 +466,8 @@ export function startStory3d(): void {
     // El borde de la sección se mide cada vez, como en Story.astro: si se guarda al ajustar el
     // canvas y luego cambia el alto de lo de arriba (fuentes, imágenes), la 3D se queda en
     // otro paso que el texto.
-    const top = section!.getBoundingClientRect().top + window.scrollY;
-    target = storyProgress(window.scrollY, top, section!.offsetHeight, window.innerHeight);
+    const top = section.getBoundingClientRect().top + window.scrollY;
+    target = storyProgress(window.scrollY, top, section.offsetHeight, window.innerHeight);
   }
 
   function apply(p: Pose, t: number, dt: number): void {
@@ -442,9 +499,19 @@ export function startStory3d(): void {
   let raf = 0;
   let last = 0;
   let step = -1;
+  // Hasta que el canvas entra a la página no se dibuja nada (ni en un canvas de 300×150 fuera del DOM).
+  let mounted = false;
+  let dead = false;
+  let probe: number[] | undefined = opts.fpsProbe ? [] : undefined;
 
   function frame(t: number): void {
     raf = requestAnimationFrame(frame);
+    if (probe && last) {
+      probe.push(t - last);
+      const verdict = fpsVerdict(probe);
+      if (verdict === "drop") return shutdown("La historia 3D va lenta en este aparato; vuelve la versión sin 3D.");
+      if (verdict === "keep") probe = undefined;
+    }
     const dt = last ? Math.min(64, t - last) : 16;
     last = t;
     current += (target - current) * Math.min(1, dt / 90);
@@ -457,8 +524,12 @@ export function startStory3d(): void {
       playActive(true);
     }
     const pose = storyPose(current);
-    apply(pose, t, dt);
-    renderer.render(scene, camera);
+    try {
+      apply(pose, t, dt);
+      renderer.render(scene, camera);
+    } catch (e) {
+      return shutdown("La historia 3D falló al dibujar; vuelve la versión sin 3D.", e);
+    }
     if (reveal < 1) stepReveal(pose, dt);
   }
 
@@ -473,20 +544,20 @@ export function startStory3d(): void {
     const f = 1 - (1 - reveal) ** 2;
     const under = (o: number) => ((1 - f) / Math.max(1e-3, 1 - f * o)).toFixed(4);
     canvas.style.opacity = f.toFixed(4);
-    section!.style.setProperty("--story-css-tv", under(p.tv.opacity));
-    section!.style.setProperty("--story-css-phone", under(p.phone.opacity));
+    section.style.setProperty("--story-css-tv", under(p.tv.opacity));
+    section.style.setProperty("--story-css-phone", under(p.phone.opacity));
   }
   function finishReveal(): void {
     reveal = 1;
     canvas.style.opacity = "1";
-    section!.style.removeProperty("--story-css-tv");
-    section!.style.removeProperty("--story-css-phone");
-    section!.setAttribute("data-3d", "");
+    section.style.removeProperty("--story-css-tv");
+    section.style.removeProperty("--story-css-phone");
+    section.setAttribute("data-3d", "");
   }
 
   let visible = false;
   function sync(): void {
-    const should = visible && !document.hidden;
+    const should = mounted && !dead && visible && !document.hidden;
     if (should === running) return;
     running = should;
     if (running) {
@@ -501,43 +572,120 @@ export function startStory3d(): void {
     playActive(running);
   }
 
-  canvas.addEventListener("webglcontextlost", (e) => {
-    e.preventDefault();
-    console.warn("La historia 3D perdió el contexto WebGL; vuelve la versión sin 3D.");
+  // Apaga la 3D para siempre (contexto perdido, va lenta, falló o pidieron movimiento
+  // reducido): suelta todo lo que la despertaba, para los videos y deja de bajarlos, y
+  // devuelve la sección a los aparatos de CSS.
+  function shutdown(reason: string, error?: unknown): void {
+    if (dead) return;
+    dead = true;
+    console.warn(reason, error ?? "");
     running = false;
     cancelAnimationFrame(raf);
-    playActive(false);
+    io.disconnect();
+    ro.disconnect();
+    window.removeEventListener("scroll", readScroll);
+    document.removeEventListener("visibilitychange", sync);
+    reducedMq.removeEventListener("change", onReducedChange);
+    for (const sc of screens) {
+      for (const v of sc.videos) {
+        v.pause();
+        v.replaceChildren();
+        v.removeAttribute("src");
+        v.load();
+      }
+    }
+    // load() descarta el evento «pause» que quedaba en cola: la cuenta se pone aquí.
+    countPlaying();
+    renderer.dispose();
+    lenis?.destroy();
     reveal = 1;
     section.style.removeProperty("--story-css-tv");
     section.style.removeProperty("--story-css-phone");
     section.removeAttribute("data-3d");
     canvas.remove();
-    document.documentElement.dataset.enhance = "off";
+    section.dataset.story3d = "off";
+    fallBackToCss();
+  }
+
+  function onReducedChange(): void {
+    if (reducedMq.matches) shutdown("Se pidió movimiento reducido; la historia vuelve a la versión sin 3D.");
+  }
+
+  canvas.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    shutdown("La historia 3D perdió el contexto WebGL; vuelve la versión sin 3D.");
   });
 
   window.addEventListener("scroll", readScroll, { passive: true });
-  new ResizeObserver(() => fit()).observe(pin);
+  const ro = new ResizeObserver(() => fit());
+  ro.observe(pin);
   document.addEventListener("visibilitychange", sync);
-  new IntersectionObserver(
+  reducedMq.addEventListener("change", onReducedChange);
+  const io = new IntersectionObserver(
     ([entry]) => {
       visible = Boolean(entry?.isIntersecting);
       sync();
     },
     { rootMargin: "50px 0px" },
-  ).observe(section);
+  );
+  io.observe(section);
+  watchDpr();
+
+  // Si la ventana pasa a una pantalla con otra densidad sin cambiar de tamaño, el
+  // ResizeObserver no se entera: esto sí.
+  function watchDpr(): void {
+    const mq = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    mq.addEventListener(
+      "change",
+      () => {
+        if (dead) return;
+        fit();
+        watchDpr();
+      },
+      { once: true },
+    );
+  }
 
   // El canvas aparece cuando las primeras imágenes ya están en las pantallas: así no se ve
-  // una TV negra que de pronto se llena.
+  // una TV negra que de pronto se llena. El bucle arranca recién aquí.
   const first = [tvScr.screen.posters[0]!, phoneScr.screen.posters[0]!];
   void Promise.all(first.map((t) => (t.image ? Promise.resolve() : waitTexture(t)))).finally(() => {
-    pin.prepend(canvas);
-    fit();
-    current = target;
-    apply(storyPose(current), performance.now(), 16);
-    renderer.render(scene, camera);
+    if (dead) return;
+    try {
+      pin.prepend(canvas);
+      fit();
+      current = target;
+      apply(storyPose(current), performance.now(), 16);
+      renderer.render(scene, camera);
+    } catch (e) {
+      return shutdown("La historia 3D falló al dibujar; vuelve la versión sin 3D.", e);
+    }
+    mounted = true;
     reveal = 0;
+    sync();
     if (!running) finishReveal();
   });
+}
+
+// Lenis suaviza la rueda en toda la página, y solo existe si la historia 3D armó: sin 3D
+// (o sin historia) el scroll es el nativo. En pantallas táctiles no se crea: ahí Lenis deja
+// el scroll nativo igual y solo sumaría un requestAnimationFrame que nunca para.
+function smoothScroll(): Lenis | undefined {
+  if (matchMedia("(pointer: coarse)").matches) return undefined;
+  const lenis = new Lenis({ autoRaf: true });
+  // Los enlaces a una sección (#como-funciona) bajan con Lenis y, al llegar, le pasan el
+  // foco: el siguiente Tab sigue desde ahí, como con un enlace normal.
+  document.addEventListener("click", (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    const a = (e.target as Element | null)?.closest?.("a[href*='#']") as HTMLAnchorElement | null;
+    if (!a || a.origin !== location.origin || a.pathname !== location.pathname || !a.hash) return;
+    const target = document.getElementById(decodeURIComponent(a.hash.slice(1)));
+    if (!target) return;
+    e.preventDefault();
+    history.pushState(null, "", a.hash);
+    lenis.scrollTo(target, { onComplete: () => target.focus({ preventScroll: true }) });
+  });
+  return lenis;
 }
 
 // Espera a que llegue la imagen, pero no más de 3 s: con la red lenta mejor ver la TV ya.
@@ -595,7 +743,13 @@ function setOpacity(list: Material[], o: number): void {
   for (const m of list) {
     if (!baseOpacity.has(m)) baseOpacity.set(m, m.opacity);
     const base = baseOpacity.get(m)!;
-    m.transparent = true;
+    // Los opacos solo pasan a transparentes mientras aparecen: si no, se ordenan siempre
+    // como transparentes. Three compila distinto un material opaco, así que se recompila.
+    const transparent = o < 1 || base < 1;
+    if (m.transparent !== transparent) {
+      m.transparent = transparent;
+      m.needsUpdate = true;
+    }
     m.opacity = base * o;
   }
 }
