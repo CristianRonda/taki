@@ -28,6 +28,7 @@ step "Doctor (modo demo)"              cargo run --quiet -p taki-server -- docto
 step "Typecheck del sitio"             bun run --cwd apps/site typecheck
 step "Build del sitio (landing, manual y wiki)" bash scripts/build-site.sh
 SITE_BUILD_OK=$([[ "${RESULTS[${#RESULTS[@]}-1]}" == ✅* ]] && echo 1 || echo 0)
+if [ "$SITE_BUILD_OK" = 1 ]; then step "Peso del sitio (clips y JS)" bun scripts/check-site-budget.ts dist-site; fi
 if [ $QUICK = 0 ]; then
   step "Prueba de punta a punta (TV + 3 celulares)" bash -c 'cd apps/web && ./node_modules/.bin/playwright test --trace off'
   if [ "$SITE_BUILD_OK" = 1 ]; then
