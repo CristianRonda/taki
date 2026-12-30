@@ -79,17 +79,17 @@ sin consentimiento y clave.
 Todos los eventos llevan `surface = site`: **filtra por `surface`** para no mezclarlos con la
 app (que no la lleva). Las visitas son anónimas (`person_profiles: identified_only`).
 
-| Evento                  | Cuándo                                                   | Propiedades                                                                                      |
-| ----------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `$pageview`             | Se abrió una página (tras aceptar, o ya aceptado)        | Las de PostHog (URL, referente, navegador, pantalla)                                             |
-| `$pageleave`            | Se salió de la página                                    | Las de PostHog                                                                                   |
-| `site_consent`          | Tocó «Aceptar» (si rechaza no se manda nada)             | `accepted` (`true`)                                                                              |
-| `site_download_clicked` | Tocó un «Descargar»                                      | `os`, `arch` (`x64`/`arm64`/`unknown`), `version`, `from` (`hero`, `nav`, `downloads`, `footer`) |
-| `site_github_clicked`   | Tocó un enlace al repositorio                            |                                                                                                  |
-| `site_music_toggled`    | Prendió o apagó «Ponle música»                           | `on`                                                                                             |
-| `site_story_step`       | Llegó a un paso de «Cómo funciona» (una vez por página)  | `step` (1 a 3)                                                                                   |
-| `site_copy_for_ai`      | Usó «Copiar para IA» en el manual o la wiki              | `page` (la ruta), `action` (`copy`/`markdown`/`chatgpt`/`claude`)                                |
-| `site_support_clicked`  | Fase 4: los botones para apoyar a Taki (aún no se manda) | `via` (`sponsors`/`kofi`/`deuna`)                                                                |
+| Evento                  | Cuándo                                                  | Propiedades                                                                                      |
+| ----------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `$pageview`             | Se abrió una página (tras aceptar, o ya aceptado)       | Las de PostHog (URL, referente, navegador, pantalla)                                             |
+| `$pageleave`            | Se salió de la página                                   | Las de PostHog                                                                                   |
+| `site_consent`          | Tocó «Aceptar» (si rechaza no se manda nada)            | `accepted` (`true`)                                                                              |
+| `site_download_clicked` | Tocó un «Descargar»                                     | `os`, `arch` (`x64`/`arm64`/`unknown`), `version`, `from` (`hero`, `nav`, `downloads`, `footer`) |
+| `site_github_clicked`   | Tocó un enlace al repositorio                           |                                                                                                  |
+| `site_music_toggled`    | Prendió o apagó «Ponle música»                          | `on`                                                                                             |
+| `site_story_step`       | Llegó a un paso de «Cómo funciona» (una vez por página) | `step` (1 a 3)                                                                                   |
+| `site_copy_for_ai`      | Usó «Copiar para IA» en el manual o la wiki             | `page` (la ruta), `action` (`copy`/`markdown`/`chatgpt`/`claude`)                                |
+| `site_support_clicked`  | Tocó «Invitar con PayPal» o «Guardar QR» de Deuna       | `via` (`paypal`/`deuna`)                                                                         |
 
 **La clave del sitio** entra en el build como `PUBLIC_POSTHOG_KEY`: en la CI sale del secreto
 `POSTHOG_API_KEY`; en local, `bash scripts/build-site.sh` la toma de `POSTHOG_API_KEY` del

@@ -28,6 +28,9 @@ Todos los cambios importantes de Taki. El formato sigue
   cookie, y con «Do Not Track» o «Global Privacy Control» ni siquiera pregunta. Se cambia en
   «Preferencias de cookies», al final de cada página. La política, con la sección del sitio,
   se lee en `/privacidad/`.
+- **Invítame un café.** Al final de la página y en `/apoyar/` puedes apoyar a Taki con
+  Deuna desde Ecuador (con su QR) o con PayPal desde cualquier país. El repo trae el botón
+  «Sponsor» de GitHub y el README, la sección «Apoya a Taki».
 - **Nuevo correo de contacto: taki@de-ley.com.** Los términos y la política de
   privacidad lo usan para dudas, quejas y pedidos sobre tus datos. Como cambió el texto,
   Taki te pide aceptarlos otra vez.

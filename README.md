@@ -30,7 +30,7 @@ _Taki_ es «canción» en kichwa.
 [![Astro](https://img.shields.io/badge/Astro_Starlight-5.18-BC52EE?style=flat-square&logo=astro&logoColor=white)](https://starlight.astro.build)
 [![Playwright](https://img.shields.io/badge/Playwright-1.63-2EAD33?style=flat-square&logo=playwright&logoColor=white)](https://playwright.dev)
 
-[**Bajar Taki**](https://github.com/CristianRonda/taki/releases/latest) · [Instalar Taki](docs/INSTALACION.md) · [Manual de usuario](docs/MANUAL.md) · [Cómo funciona por dentro](docs/README.md) · [Arquitectura](docs/ARCHITECTURE.md) · [Hoja de ruta](docs/ROADMAP.md)
+[**taki.de-ley.com**](https://taki.de-ley.com) · [**Bajar Taki**](https://github.com/CristianRonda/taki/releases/latest) · [Instalar Taki](docs/INSTALACION.md) · [Manual de usuario](docs/MANUAL.md) · [Cómo funciona por dentro](docs/README.md) · [Arquitectura](docs/ARCHITECTURE.md) · [Hoja de ruta](docs/ROADMAP.md)
 
 </div>
 
@@ -53,6 +53,7 @@ _Taki_ es «canción» en kichwa.
 11. [Versiones](#versiones)
 12. [Si algo falla](#si-algo-falla)
 13. [Licencia](#licencia)
+14. [Apoya a Taki](#apoya-a-taki)
 
 </details>
 
@@ -329,5 +330,16 @@ compartirlo, siempre que tu versión también publique su código con la AGPL. P
 un producto cerrado hay una **licencia comercial**: detalle en [LICENSING.md](LICENSING.md).
 Para contribuir, mira [CONTRIBUTING.md](CONTRIBUTING.md). Las herramientas de terceros que
 usa Taki mantienen sus propias licencias.
+
+<p align="right">(<a href="#readme-top">volver arriba</a>)</p>
+
+## Apoya a Taki
+
+Taki es gratis y lo hago en mis ratos libres. Si te alegró una noche, invítame un café:
+
+- **Desde cualquier país:** con [PayPal](https://www.paypal.com/ncp/payment/WVJ367YGSZPW8).
+- **Desde Ecuador:** con Deuna, escaneando el QR de [taki.de-ley.com/apoyar](https://taki.de-ley.com/apoyar/).
+
+También ayuda contarle a alguien, reportar un error o [proponer un cambio](CONTRIBUTING.md).
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
