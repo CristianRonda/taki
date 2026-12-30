@@ -6,6 +6,13 @@ Todos los cambios importantes de Taki. El formato sigue
 
 ## [Sin publicar]
 
+### Nuevo
+
+- **Taki es de código abierto.** El código se publica con la licencia AGPL-3.0: puedes
+  usarlo, cambiarlo y compartirlo. Para usarlo en un producto cerrado hay una licencia
+  comercial ([LICENSING.md](LICENSING.md)). Para contribuir, mira
+  [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## [0.2.8] · 2026-12-29
 
 ### Nuevo

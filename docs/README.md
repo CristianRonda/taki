@@ -51,8 +51,8 @@ Las páginas viven en `docs/` y se leen igual en el editor y aquí
 
 ## Licencia
 
-Taki es privado: todos los derechos reservados, y está prohibido usar esta wiki o el
-código para entrenar IA ([LICENSE.md](../LICENSE.md), [NO-AI-TRAINING.md](../NO-AI-TRAINING.md)).
+Taki es código abierto con la licencia AGPL-3.0 y una licencia comercial aparte
+([LICENSING.md](../LICENSING.md)). Para contribuir: [CONTRIBUTING.md](../CONTRIBUTING.md).
 Los agentes de IA que trabajan en el repo siguen [AGENTS.md](../AGENTS.md).
 
 ## Comandos de la wiki

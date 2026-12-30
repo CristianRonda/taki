@@ -12,7 +12,7 @@ pega un link de YouTube y canta con la letra a tiempo y su voz puntuada en vivo.
 _Taki_ es «canción» en kichwa.
 
 [![Versión](https://img.shields.io/badge/versión-0.2.8-FF4FA3?style=flat-square)](CHANGELOG.md)
-![Licencia](https://img.shields.io/badge/licencia-privada%20·%20sin%20entrenar%20IA-B892FF?style=flat-square)
+[![Licencia](https://img.shields.io/badge/licencia-AGPL--3.0-B892FF?style=flat-square)](LICENSING.md)
 [![CI](https://img.shields.io/github/actions/workflow/status/CristianRonda/taki/ci.yml?branch=main&style=flat-square&label=CI)](.github/workflows/ci.yml)
 ![Plataformas](https://img.shields.io/badge/compu-macOS%20·%20Windows%20·%20Linux-3FD8FF?style=flat-square)
 ![Celulares](https://img.shields.io/badge/celulares-iPhone%20·%20Android-B892FF?style=flat-square)
@@ -257,25 +257,25 @@ La integración continua ([`ci.yml`](.github/workflows/ci.yml)) corre lo mismo e
 
 ## Mapa del repo
 
-| Carpeta                            | Qué hay                                                                                                                                 |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `crates/taki-core`                 | Reglas del juego: sala, jugadores, cola, turnos, permisos, reacciones, puntaje, Equipos y Trivia. Sin red ni disco.                     |
-| `crates/taki-media`                | yt-dlp, catálogo, letras (LRCLIB, Whisper), separación de voz, melodía, voces, biblioteca SQLite, modo demo.                            |
-| `crates/taki-doctor`               | Revisiones de la compu y arreglos con un clic.                                                                                          |
-| `crates/taki-logging`              | Logs (consola, archivo, memoria), info del sistema y reporte de debug.                                                                  |
-| `crates/taki-server`               | Servidor (axum): WebSocket, API, audio, web. Binario `taki`.                                                                            |
-| `apps/web`                         | Web en React: `/tv`, `/join` y `/phone`, `/admin`, `/debug`. Prueba e2e con Playwright.                                                 |
-| `apps/desktop`                     | App de escritorio (Tauri 2) que arranca el servidor y muestra la TV.                                                                    |
-| `apps/manual`                      | Manual de usuario (Astro Starlight) con capturas generadas por Playwright.                                                              |
-| `apps/wiki`                        | Wiki técnica (Astro Starlight): publica los `.md` de `docs/` con sus diagramas.                                                         |
-| `packages/protocol`                | Tipos del WebSocket generados desde Rust y cliente con reconexión.                                                                      |
-| `packages/design-tokens`           | Colores y tipografía del design system (`tokens.json` → CSS y TS).                                                                      |
-| `scripts/install`                  | Instaladores de yt-dlp, ffmpeg, whisper.cpp y la separación de voz (`.sh` y `.ps1`) que usa el Doctor.                                  |
-| `scripts`                          | `bootstrap.sh`, `dev.sh`, `check.sh`.                                                                                                   |
-| `docker`                           | Imagen y compose (modo demo).                                                                                                           |
-| `docs`                             | La wiki técnica: arquitectura, algoritmos (`docs/internals`), debugging, hoja de ruta, registro de uso y textos legales (`docs/legal`). |
-| `AGENTS.md` · `CLAUDE.md`          | Reglas para agentes de IA que trabajan en el repo.                                                                                      |
-| `LICENSE.md` · `NO-AI-TRAINING.md` | Licencia (todos los derechos reservados) y prohibición de entrenar IA.                                                                  |
+| Carpeta                               | Qué hay                                                                                                                                 |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `crates/taki-core`                    | Reglas del juego: sala, jugadores, cola, turnos, permisos, reacciones, puntaje, Equipos y Trivia. Sin red ni disco.                     |
+| `crates/taki-media`                   | yt-dlp, catálogo, letras (LRCLIB, Whisper), separación de voz, melodía, voces, biblioteca SQLite, modo demo.                            |
+| `crates/taki-doctor`                  | Revisiones de la compu y arreglos con un clic.                                                                                          |
+| `crates/taki-logging`                 | Logs (consola, archivo, memoria), info del sistema y reporte de debug.                                                                  |
+| `crates/taki-server`                  | Servidor (axum): WebSocket, API, audio, web. Binario `taki`.                                                                            |
+| `apps/web`                            | Web en React: `/tv`, `/join` y `/phone`, `/admin`, `/debug`. Prueba e2e con Playwright.                                                 |
+| `apps/desktop`                        | App de escritorio (Tauri 2) que arranca el servidor y muestra la TV.                                                                    |
+| `apps/manual`                         | Manual de usuario (Astro Starlight) con capturas generadas por Playwright.                                                              |
+| `apps/wiki`                           | Wiki técnica (Astro Starlight): publica los `.md` de `docs/` con sus diagramas.                                                         |
+| `packages/protocol`                   | Tipos del WebSocket generados desde Rust y cliente con reconexión.                                                                      |
+| `packages/design-tokens`              | Colores y tipografía del design system (`tokens.json` → CSS y TS).                                                                      |
+| `scripts/install`                     | Instaladores de yt-dlp, ffmpeg, whisper.cpp y la separación de voz (`.sh` y `.ps1`) que usa el Doctor.                                  |
+| `scripts`                             | `bootstrap.sh`, `dev.sh`, `check.sh`.                                                                                                   |
+| `docker`                              | Imagen y compose (modo demo).                                                                                                           |
+| `docs`                                | La wiki técnica: arquitectura, algoritmos (`docs/internals`), debugging, hoja de ruta, registro de uso y textos legales (`docs/legal`). |
+| `AGENTS.md` · `CLAUDE.md`             | Reglas para agentes de IA que trabajan en el repo.                                                                                      |
+| `LICENSE` · `LICENSING.md` · `CLA.md` | Licencia AGPL-3.0, licencia comercial aparte y acuerdo para contribuir.                                                                 |
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 
@@ -295,7 +295,8 @@ La integración continua ([`ci.yml`](.github/workflows/ci.yml)) corre lo mismo e
   [**Modo Equipos**](docs/MODO-EQUIPOS.md) · [**Modo Trivia**](docs/MODO-TRIVIA.md)
 - [**Guía para agentes de IA**](AGENTS.md): qué es Taki, módulos y hacia dónde van las
   dependencias, estilo de código, pruebas, seguridad y git. `CLAUDE.md` la importa.
-- [**Licencia**](LICENSE.md) · [**No al entrenamiento de IA**](NO-AI-TRAINING.md) ·
+- [**Contribuir**](CONTRIBUTING.md) · [**Licencias**](LICENSING.md) ·
+  [**Código de conducta**](CODE_OF_CONDUCT.md) · [**Seguridad**](SECURITY.md) ·
   [**Términos**](docs/legal/terminos.md) · [**Privacidad**](docs/legal/privacidad.md) ·
   [**Registro de uso**](docs/ANALYTICS.md)
 
@@ -320,10 +321,10 @@ issue. Detalle en [docs/DEBUGGING.md](docs/DEBUGGING.md).
 
 ## Licencia
 
-Proyecto privado: **todos los derechos reservados** ([LICENSE.md](LICENSE.md)). No se puede
-copiar, modificar ni distribuir sin permiso escrito, y **está prohibido usar cualquier parte
-de este repositorio para entrenar o ajustar modelos de inteligencia artificial**
-([NO-AI-TRAINING.md](NO-AI-TRAINING.md)). Las herramientas de terceros que usa Taki mantienen
-sus propias licencias.
+Taki es **código abierto** con la licencia [AGPL-3.0](LICENSE): puedes usarlo, cambiarlo y
+compartirlo, siempre que tu versión también publique su código con la AGPL. Para usarlo en
+un producto cerrado hay una **licencia comercial**: detalle en [LICENSING.md](LICENSING.md).
+Para contribuir, mira [CONTRIBUTING.md](CONTRIBUTING.md). Las herramientas de terceros que
+usa Taki mantienen sus propias licencias.
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>

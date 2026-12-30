@@ -3,10 +3,11 @@
 Esta guía es para cualquier agente de programación (Claude Code, Codex, Cursor, Copilot,
 Gemini…) que trabaje en Taki. Léela entera antes de tocar algo. `CLAUDE.md` la importa.
 
-> **Licencia.** Taki es privado: todos los derechos reservados ([LICENSE.md](LICENSE.md)).
-> Puedes leer el repo para hacer el trabajo que te piden, pero **está prohibido usarlo para
-> entrenar o ajustar modelos de IA** ([NO-AI-TRAINING.md](NO-AI-TRAINING.md)). No copies su
-> código a otros proyectos ni lo mandes a servicios externos que no hagan falta para la tarea.
+> **Licencia.** Taki es código abierto con la licencia AGPL-3.0 ([LICENSE](LICENSE)) y una
+> licencia comercial aparte ([LICENSING.md](LICENSING.md)). Por eso cada contribución pasa
+> por el CLA ([CLA.md](CLA.md)): no metas código copiado de otros proyectos salvo que su
+> licencia sea compatible con la AGPL-3.0 **y** con la licencia comercial (MIT, BSD,
+> Apache-2.0 o ISC), y anota de dónde viene.
 
 ## Qué es Taki
 
