@@ -4,24 +4,22 @@
 // Las importaciones van con nombre para que Vite deje fuera lo que no se usa de Three.
 import {
   AdditiveBlending,
-  ACESFilmicToneMapping,
-  BackSide,
-  BoxGeometry,
+  AmbientLight,
+  BufferAttribute,
+  BufferGeometry,
   CanvasTexture,
-  CircleGeometry,
   Color,
   DirectionalLight,
   ExtrudeGeometry,
   Group,
-  HemisphereLight,
   LinearMipmapLinearFilter,
   Material,
   Mesh,
   MeshBasicMaterial,
-  MeshPhysicalMaterial,
+  MeshStandardMaterial,
+  NoToneMapping,
   PerspectiveCamera,
   PlaneGeometry,
-  PMREMGenerator,
   Scene,
   Shape,
   ShapeGeometry,
@@ -31,7 +29,6 @@ import {
   VideoTexture,
   WebGLRenderer,
 } from "three";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import Lenis from "lenis";
 import "lenis/dist/lenis.css";
 import { color } from "@taki/design-tokens";
@@ -51,14 +48,29 @@ interface Layout {
   tv: [number, number];
   phone: [number, number];
   phoneScale: number;
+  // El pie de CSS mide 12 px de alto y va a 10 px de la TV en cualquier ancho: en la TV
+  // angosta del celular queda el doble de alto en proporción.
+  stand: number;
 }
-const WIDE: Layout = { frameW: 2.0, tv: [0, 0], phone: [0, 0], phoneScale: 1.08 };
-const NARROW: Layout = { frameW: 1.76, tv: [0.12, -0.09], phone: [-0.15, 0.18], phoneScale: 1.55 };
+const WIDE: Layout = { frameW: 2.0, tv: [0, 0], phone: [0, 0], phoneScale: 1.08, stand: 1 };
+const NARROW: Layout = { frameW: 1.76, tv: [0.12, -0.09], phone: [-0.15, 0.18], phoneScale: 1.55, stand: 2 };
 const FADE_MS = 350;
 const REVEAL_MS = 600;
 
-const TV = { w: 1.64, h: 0.96, d: 0.05, screenW: 1.585, screenY: 0.012 };
-const PHONE = { w: 0.4, h: 0.66, d: 0.036, r: 0.058, screenW: 0.372 };
+// Las medidas copian a los aparatos de CSS (story.css) en proporción al ancho: la TV con su
+// marco de 10 px y esquinas de 14 px en 628 px, y un pie bajo y ancho debajo; el celular con
+// marco de 7 px y esquinas de 28 px en 200 px.
+const TV_W = 1.64;
+const TV_BORDER = 0.026;
+const TV_SCREEN_W = TV_W - TV_BORDER * 2;
+const TV_SCREEN_H = (TV_SCREEN_W * 720) / 1280;
+const TV = { w: TV_W, h: TV_SCREEN_H + TV_BORDER * 2, d: 0.05, r: 0.037, screenW: TV_SCREEN_W, screenH: TV_SCREEN_H };
+const STAND = { w: TV_W * 0.26, h: 0.034, d: 0.05, gap: 0.026 };
+const PHONE_W = 0.4;
+const PHONE_BORDER = 0.014;
+const PHONE_SCREEN_W = PHONE_W - PHONE_BORDER * 2;
+const PHONE_SCREEN_H = (PHONE_SCREEN_W * 682) / 406;
+const PHONE = { w: PHONE_W, h: PHONE_SCREEN_H + PHONE_BORDER * 2, d: 0.036, r: 0.056, screenW: PHONE_SCREEN_W, screenH: PHONE_SCREEN_H };
 
 const c = (name: keyof typeof color) => new Color(color[name]);
 
@@ -120,28 +132,6 @@ function glareTexture(): CanvasTexture {
   }, 128);
 }
 
-// Un cuarto oscuro con paneles de luz rosada, celeste y lila: es lo que reflejan los
-// bordes y el vidrio de los aparatos, y así brillan con los colores de la marca.
-function brandEnvironment(renderer: WebGLRenderer): Texture {
-  const env = new Scene();
-  const room = new Mesh(new BoxGeometry(10, 10, 10), new MeshBasicMaterial({ color: c("surface-0"), side: BackSide }));
-  env.add(room);
-  const panel = (hex: Color, intensity: number, w: number, h: number, pos: [number, number, number]) => {
-    const m = new Mesh(new PlaneGeometry(w, h), new MeshBasicMaterial({ color: hex.multiplyScalar(intensity) }));
-    m.position.set(...pos);
-    m.lookAt(0, 0, 0);
-    env.add(m);
-  };
-  panel(c("brand"), 3, 2.5, 4, [-4.5, 0.5, 0.5]);
-  panel(c("brand-2"), 3, 2.5, 4, [4.5, 0, 0.5]);
-  panel(c("brand-3"), 2, 6, 1.5, [0, 4.5, -1]);
-  panel(c("ink"), 1.2, 3, 1, [0, 2, 4.5]);
-  const pmrem = new PMREMGenerator(renderer);
-  const tex = pmrem.fromScene(env, 0.04).texture;
-  pmrem.dispose();
-  return tex;
-}
-
 interface Screen {
   clips: Clip[];
   videos: HTMLVideoElement[];
@@ -197,39 +187,37 @@ export function startStory3d(): void {
     return;
   }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_MAX));
-  renderer.toneMapping = ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  // Sin tone mapping ni reflejos de colores: los marcos se ven como los de CSS, gris mate, y
+  // las pantallas (sin luz) dan los colores exactos de los clips.
+  renderer.toneMapping = NoToneMapping;
   renderer.setClearColor(0x000000, 0);
 
   const scene = new Scene();
-  scene.environment = brandEnvironment(renderer);
   const camera = new PerspectiveCamera(FOV, 1, 0.1, 50);
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-  scene.add(new HemisphereLight(c("brand-3"), c("surface-0"), 0.5));
-  const key = new DirectionalLight(c("ink"), 1.4);
-  key.position.set(-2, 3, 4);
+  // Luz neutra: la ambiente deja el frente casi en su color y la de arriba a la izquierda
+  // aclara un poco los bordes de arriba y oscurece los de abajo, para que se note el volumen.
+  scene.add(new AmbientLight(c("ink"), 1.8));
+  const key = new DirectionalLight(c("ink"), 1.1);
+  key.position.set(-1.5, 3, 2.5);
   scene.add(key);
-  // Luces de borde desde atrás: dibujan el contorno de los aparatos en rosado y celeste.
-  const rimPink = new DirectionalLight(c("brand"), 3);
-  rimPink.position.set(-4, 1.5, -3);
-  const rimCyan = new DirectionalLight(c("brand-2"), 3);
-  rimCyan.position.set(4, 0.5, -3);
-  scene.add(rimPink, rimCyan);
 
-  const bodyColor = c("surface-0").lerp(c("ink"), 0.07);
-  const glassColor = c("surface-0").lerp(c("ink"), 0.02);
-  const shell = new MeshPhysicalMaterial({
-    color: bodyColor,
-    metalness: 0.65,
-    roughness: 0.34,
-    clearcoat: 0.6,
-    clearcoatRoughness: 0.25,
-  });
-  const glass = new MeshPhysicalMaterial({ color: glassColor, metalness: 0.1, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 });
-  const metal = new MeshPhysicalMaterial({ color: c("surface-0").lerp(c("ink"), 0.3), metalness: 1, roughness: 0.28 });
-  // Cada aparato con sus propias copias: la opacidad de uno no puede tocar al otro.
-  const phoneFrame = metal.clone();
+  // Los grises de los marcos y el pie de story.css, mate. CSS mezcla con color-mix en sRGB;
+  // Color.lerp mezcla en lineal y sale más claro, por eso se mezcla en sRGB y se vuelve.
+  const mixSrgb = (a: Color, b: Color, t: number) => a.convertLinearToSRGB().lerp(b.convertLinearToSRGB(), t).convertSRGBToLinear();
+  const matte = (inkShare: number) =>
+    new MeshStandardMaterial({ color: mixSrgb(c("surface-0"), c("ink"), inkShare), roughness: 0.85, metalness: 0 });
+  const tvFrame = matte(0.12);
+  // El canto, un poco más claro: hace del borde fino de 1 px (--line) que rodea al marco.
+  const tvRim = matte(0.2);
+  // El pie lleva el degradado del de CSS: claro arriba y oscuro abajo, con el tinte rosado del
+  // brillo de la TV que le cae encima.
+  const standMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
+  const standTop = mixSrgb(mixSrgb(c("surface-0"), c("ink"), 0.28), c("brand"), 0.18);
+  const standBottom = mixSrgb(c("surface-0"), c("brand"), 0.14);
+  const phoneFrame = matte(0.18);
+  const phoneRim = matte(0.26);
   const glare = glareTexture();
 
   const loader = new TextureLoader();
@@ -290,63 +278,50 @@ export function startStory3d(): void {
     return m;
   }
 
-  // La TV: un panel delgado con el marco oscuro, la caja de atrás, el pie y la luz de encendido.
+  // Un cuerpo con esquinas redondeadas y un poco de bisel: el frente es el marco y el canto,
+  // el borde más claro.
+  function slab(w: number, h: number, d: number, r: number, front: Material, side: Material): Mesh {
+    const bevel = Math.min(0.006, d / 4);
+    const geo = new ExtrudeGeometry(roundedRectShape(w - bevel * 2, h - bevel * 2, r - bevel), {
+      depth: d - bevel * 2,
+      bevelEnabled: true,
+      bevelThickness: bevel,
+      bevelSize: bevel,
+      bevelSegments: 3,
+      curveSegments: 12,
+    });
+    geo.center();
+    const m = new Mesh(geo, [front, side]);
+    m.renderOrder = 1;
+    return m;
+  }
+
+  // La TV, como la de CSS: pantalla con marco gris mate y, debajo, un pie bajo y ancho.
   const tv = new Group();
-  const tvBody = new Mesh(new RoundedBoxGeometry(TV.w, TV.h, TV.d, 4, 0.02), shell);
-  tvBody.renderOrder = 1;
-  const tvBack = new Mesh(new RoundedBoxGeometry(TV.w * 0.72, TV.h * 0.7, 0.07, 3, 0.02), shell);
-  tvBack.position.set(0, 0.02, -0.05);
-  const neck = new Mesh(new RoundedBoxGeometry(0.1, 0.15, 0.03, 2, 0.01), metal);
-  neck.position.set(0, -TV.h / 2 - 0.07, -0.05);
-  const foot = new Mesh(new RoundedBoxGeometry(0.58, 0.022, 0.24, 3, 0.01), metal);
-  foot.position.set(0, -TV.h / 2 - 0.15, -0.04);
-  const led = new Mesh(new CircleGeometry(0.0045, 16), new MeshBasicMaterial({ color: c("brand"), toneMapped: false, transparent: true }));
-  led.position.set(0, -TV.h / 2 + 0.014, TV.d / 2 + 0.0005);
-  const tvScreenH = (TV.screenW * CLIPS.tvWelcome.height) / CLIPS.tvWelcome.width;
-  const tvScr = buildScreen([CLIPS.tvWelcome, CLIPS.tvSing], TV.screenW, tvScreenH, 0.008, TV.d / 2 + 0.0008);
-  tvScr.group.position.y = TV.screenY;
-  tv.add(glow(color.brand, 4.2, 3, -0.35), tvBody, tvBack, neck, foot, led, tvScr.group);
+  const tvBody = slab(TV.w, TV.h, TV.d, TV.r, tvFrame, tvRim);
+  // El pie va de frente, como la pastilla de CSS: un bloque bajo con el frente plano y las
+  // esquinas redondas (una caja redondeada entera se veía como una raya oscura).
+  const stand = slab(STAND.w, STAND.h, STAND.d, STAND.h * 0.45, standMat, standMat);
+  shadeVertically(stand.geometry, standTop, standBottom);
+  function placeStand(k: number): void {
+    stand.scale.y = k;
+    stand.position.set(0, -TV.h / 2 - (STAND.gap + STAND.h / 2) * k, 0);
+  }
+  const tvScr = buildScreen([CLIPS.tvWelcome, CLIPS.tvSing], TV.screenW, TV.screenH, TV.r - TV_BORDER, TV.d / 2 + 0.0008);
+  tv.add(glow(color.brand, 4.2, 3, -0.35), tvBody, stand, tvScr.group);
   scene.add(tv);
 
-  // El celular: vidrio negro al frente, marco de metal, cámara atrás y botones de lado.
+  // El celular, como el de CSS: un marco gris mate con esquinas redondas, sin cámara ni botones.
   const phone = new Group();
-  const bevel = 0.006;
-  const phoneGeo = new ExtrudeGeometry(roundedRectShape(PHONE.w - bevel * 2, PHONE.h - bevel * 2, PHONE.r - bevel), {
-    depth: PHONE.d - bevel * 2,
-    bevelEnabled: true,
-    bevelThickness: bevel,
-    bevelSize: bevel,
-    bevelSegments: 4,
-    curveSegments: 12,
-  });
-  phoneGeo.center();
-  const phoneBody = new Mesh(phoneGeo, [glass, phoneFrame]);
-  phoneBody.renderOrder = 1;
-  const phoneScreenH = (PHONE.screenW * CLIPS.phoneJoin.height) / CLIPS.phoneJoin.width;
-  const phoneScr = buildScreen([CLIPS.phoneJoin, CLIPS.phoneAdd], PHONE.screenW, phoneScreenH, PHONE.r - 0.016, PHONE.d / 2 + 0.0008);
-  const island = new Mesh(
-    screenGeometry(0.086, 0.022, 0.011),
-    new MeshBasicMaterial({ color: c("surface-0"), toneMapped: false, transparent: true }),
+  const phoneBody = slab(PHONE.w, PHONE.h, PHONE.d, PHONE.r, phoneFrame, phoneRim);
+  const phoneScr = buildScreen(
+    [CLIPS.phoneJoin, CLIPS.phoneAdd],
+    PHONE.screenW,
+    PHONE.screenH,
+    PHONE.r - PHONE_BORDER,
+    PHONE.d / 2 + 0.0008,
   );
-  island.position.set(0, phoneScreenH / 2 - 0.024, PHONE.d / 2 + 0.0026);
-  island.renderOrder = 5;
-  const bump = new Mesh(new RoundedBoxGeometry(0.15, 0.15, 0.012, 3, 0.005), phoneFrame);
-  bump.position.set(-PHONE.w / 2 + 0.1, PHONE.h / 2 - 0.1, -PHONE.d / 2 - 0.004);
-  const button = (x: number, y: number, h: number) => {
-    const b = new Mesh(new RoundedBoxGeometry(0.008, h, 0.012, 2, 0.003), phoneFrame);
-    b.position.set(x, y, 0);
-    return b;
-  };
-  phone.add(
-    glow(color["brand-2"], 1.5, 1.8, -0.25),
-    phoneBody,
-    phoneScr.group,
-    island,
-    bump,
-    button(PHONE.w / 2 + 0.002, 0.12, 0.09),
-    button(-PHONE.w / 2 - 0.002, 0.15, 0.05),
-    button(-PHONE.w / 2 - 0.002, 0.08, 0.05),
-  );
+  phone.add(glow(color["brand-2"], 1.5, 1.8, -0.25), phoneBody, phoneScr.group);
   scene.add(phone);
 
   const screens = [tvScr.screen, phoneScr.screen];
@@ -420,6 +395,7 @@ export function startStory3d(): void {
     camera.aspect = fw / fh;
     camera.setViewOffset(fw, fh, fw / 2 - cx, fh / 2 - cy, width, height);
     layout = sr.width / Math.max(1, sr.height) < 1.2 || sr.width < 520 ? NARROW : WIDE;
+    placeStand(layout.stand);
     const pxPerM = Math.max(sr.width / layout.frameW, 1);
     const dist = fh / (2 * Math.tan((FOV * Math.PI) / 360) * pxPerM);
     camera.position.set(0, 0, dist);
@@ -585,6 +561,20 @@ function setMap(m: MeshBasicMaterial, tex: Texture): void {
   if (m.map === tex) return;
   if (Boolean((m.map as VideoTexture | null)?.isVideoTexture) !== Boolean((tex as VideoTexture).isVideoTexture)) m.needsUpdate = true;
   m.map = tex;
+}
+
+// Pinta los vértices de arriba con un color y los de abajo con otro, para un degradado vertical.
+function shadeVertically(geo: BufferGeometry, top: Color, bottom: Color): void {
+  geo.computeBoundingBox();
+  const { min, max } = geo.boundingBox!;
+  const pos = geo.attributes.position!;
+  const colors = new Float32Array(pos.count * 3);
+  const tmp = new Color();
+  for (let i = 0; i < pos.count; i++) {
+    tmp.copy(bottom).lerp(top, (pos.getY(i) - min.y) / Math.max(1e-6, max.y - min.y));
+    colors.set([tmp.r, tmp.g, tmp.b], i * 3);
+  }
+  geo.setAttribute("color", new BufferAttribute(colors, 3));
 }
 
 function collectMaterials(root: Group): Material[] {
