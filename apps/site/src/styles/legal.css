@@ -1,0 +1,45 @@
+/* La página de privacidad: texto largo para leer tranquilo, con el ancho de una columna. Solo tokens. */
+.legal-top,
+.legal {
+  max-width: 760px;
+}
+.legal-top {
+  padding-top: 28px;
+}
+.legal-logo {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 26px;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  text-decoration: none;
+}
+.legal {
+  padding-block: 40px 0;
+  color: var(--ink-soft);
+  font-size: 17px;
+  line-height: 1.65;
+}
+.legal h1 {
+  color: var(--ink);
+  font-size: clamp(34px, 5vw, 52px);
+  margin-bottom: 12px;
+}
+.legal h2 {
+  color: var(--ink);
+  font-size: 24px;
+  margin: 48px 0 12px;
+}
+.legal strong {
+  color: var(--ink);
+}
+.legal ul,
+.legal ol {
+  padding-left: 1.3em;
+}
+.legal li + li {
+  margin-top: 6px;
+}
+.legal a {
+  overflow-wrap: anywhere;
+}
