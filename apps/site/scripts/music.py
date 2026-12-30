@@ -9,6 +9,7 @@ Uso:
   python3 apps/site/scripts/music.py --sketch a        →  apps/site/scripts/takes/boceto-a.wav
   python3 apps/site/scripts/music.py --sketch all --opus .superpowers/sdd/tmp/music
   python3 apps/site/scripts/music.py --check apps/site/scripts/takes/boceto-a.wav
+  python3 apps/site/scripts/music.py --final   →  public/audio/taki-loop.opus, .m4a y beats.json
 
 Bocetos (el dueño escucha y escoge uno; luego se alarga a 60–90 s):
   a  «Rock de sala»       100 BPM, Mi mayor, guitarras con overdrive tibio, batería con punch.
@@ -21,6 +22,7 @@ Bocetos (el dueño escucha y escoge uno; luego se alarga a 60–90 s):
 """
 
 import argparse
+import json
 import re
 import shutil
 import subprocess
@@ -793,6 +795,158 @@ def sketch_b3():
     })
 
 
+# ---------- la versión final: B2 «Neón andino», de fondo y bajito ----------
+# El dueño escogió B2 «y un sonido bajo nada más». Se alarga a 32 compases (71 s) con tres
+# partes para que no canse al repetirse, sin intro, porque el loop puede empezar en
+# cualquier vuelta: estrofa con el charango solo, subida donde entra la quena, un descanso
+# más suave y otra subida con la melodía cambiada, que vuelve a la estrofa.
+FINAL_BARS = 32
+FINAL_LUFS = -20.0
+FINAL_CEILING_DB = -3.6
+PUBLIC_AUDIO = HERE.parent / "public" / "audio"
+
+# Acordes: (colchón, notas del charango, raíz del bajo).
+AM = ([57, 60, 64, 69], [69, 72, 76, 79, 81], 33)
+CM = ([55, 60, 64, 67], [67, 72, 76, 79, 84], 36)
+GM = ([55, 59, 62, 67], [67, 71, 74, 79, 83], 31)
+EM = ([56, 59, 64, 68], [68, 71, 76, 80, 83], 28)
+FM = ([57, 60, 65, 69], [65, 69, 72, 77, 81], 29)
+DM = ([57, 62, 65, 69], [65, 69, 74, 77, 81], 38)
+
+FINAL_SECTIONS = [  # (nombre, acordes de los 8 compases)
+    ("estrofa", [AM, CM, GM, AM, AM, CM, GM, EM]),
+    ("subida", [FM, CM, GM, AM, FM, CM, GM, EM]),
+    ("descanso", [DM, AM, FM, GM, DM, AM, FM, EM]),
+    ("subida 2", [FM, CM, GM, AM, FM, CM, GM, EM]),
+]
+
+# La quena, en tiempos desde el inicio de cada subida.
+QUENA_1 = [
+    (0, 1, 72), (1, 1, 77), (2, 2, 76),
+    (4, 1, 79), (5, 1, 76), (6, 2, 72),
+    (8, 1, 74), (9, .5, 76), (9.5, .5, 74), (10, 2, 71),
+    (12, 3, 69), (15, .5, 72), (15.5, .5, 74),
+    (16, 1.5, 76), (17.5, .5, 77), (18, 2, 81),
+    (20, 1, 79), (21, 1, 76), (22, 1.5, 79), (23.5, .5, 76),
+    (24, 1, 74), (25, 1, 71), (26, 2, 74),
+    (28, 2, 71), (30, 2, 68),
+]
+QUENA_2 = QUENA_1[:13] + [
+    (16, 1, 81), (17, 1, 79), (18, 2, 77),
+    (20, 1, 76), (21, 1, 74), (22, 2, 72),
+    (24, 1.5, 74), (25.5, .5, 71), (26, 2, 67),
+    (28, 3, 68),
+]
+
+
+def final_b2():
+    s = Song(108, FINAL_BARS, seed=242)
+    up = [0, 1, 2, 3, 4, 3, 2, 1, 0, 2, 1, 3, 2, 4, 3, 1]
+    calm = [0, 2, 1, 3, 2, 4, 3, 1]
+    for sec, (name, chords) in enumerate(FINAL_SECTIONS):
+        lift = name.startswith("subida")
+        rest = name == "descanso"
+        for i, (pad, ch, root) in enumerate(chords):
+            bar = sec * 8 + i
+            o = bar * 4
+            s.at("pad", warm_pad(pad, 4 * s.beat + 0.6), o, 1.3 if rest else 1.0)
+            # Charango: semicorcheas en la estrofa y las subidas; en el descanso, corcheas
+            # que dejan sonar cada orden.
+            if rest:
+                for k in range(8):
+                    s.at("charango", charango(ch[calm[k]], 0.9), o + k * 0.5, 0.8 if k % 2 == 0 else 0.6,
+                         0.3 * (-1) ** k, jitter=0.004)
+            else:
+                for k in range(16):
+                    v = 1.0 if k % 4 == 0 else (0.75 if k % 2 == 0 else 0.55)
+                    s.at("charango", charango(ch[up[k]], 0.5), o + k * 0.25, v * (0.8 if lift else 1.0),
+                         0.3 * (-1) ** (k // 2), jitter=0.003)
+            # Bajo: corcheas, con la octava en el último octavo; en el descanso, blancas.
+            if rest:
+                for p in (0, 2):
+                    s.at("bass", bass(root, s.beat * 1.8, 500, 0.08), o + p, 0.85, jitter=0.002)
+            else:
+                for k in range(8):
+                    m = root + (12 if k == 7 and lift else 0)
+                    s.at("bass", bass(m, s.beat * 0.45, 600, 0.15), o + k * 0.5, 1.0 if k % 2 == 0 else 0.75,
+                         jitter=0.0015)
+            soft_kit(s, bar, rest, lift, i == 0, i == 7)
+        if lift:
+            line = QUENA_1 if name == "subida" else QUENA_2
+            for b, d, m in line:
+                s.at("quena", quena(m, d * s.beat * 0.98), sec * 32 + b, 1.0, -0.1, jitter=0.005)
+
+    pad = s.duck(circ(lambda x: hp(x, 160), s.bus("pad")), 0.25)
+    ch = s.bus("charango")
+    ch = ch + 0.2 * s.delay(ch, 0.75, 0.3)
+    q = s.bus("quena") + 0.3 * s.delay(s.bus("quena"), 1.5, 0.3)
+    return s, mix_buses(s, {
+        "drums": (s.bus("drums"), -23.0, 0.12),
+        "bass": (circ(lambda x: lp(x, 1400), s.bus("bass")), -20.0, 0.0),
+        "pad": (pad, -24.0, 0.35),
+        "charango": (ch, -22.5, 0.25),
+        "quena": (q, -23.0, 0.45),
+    })
+
+
+def soft_kit(s, bar, rest, lift, first, last):
+    """Batería más suave que la del boceto: aro en vez de caja en la estrofa, sin hi-hat
+    abierto ni platillos fuertes, y casi nada en el descanso."""
+    o = bar * 4
+    kicks = ((0, 0.8),) if rest else ((0, 0.9), (2, 0.8), (2.5, 0.5))
+    for k, v in kicks:
+        s.at("drums", kick(0.5), o + k, v, jitter=0.002)
+        s.kicks.append(o + k)
+    for k in (1, 3):
+        if rest:
+            if k == 3:
+                s.at("drums", rim(), o + k, 0.4, 0.15, jitter=0.003)
+        elif lift:
+            s.at("drums", snare(0.7), o + k, 0.55, 0.05, jitter=0.002)
+        else:
+            s.at("drums", rim(), o + k, 0.5, 0.15, jitter=0.003)
+            s.at("drums", snare(0.5), o + k, 0.22, 0.05, jitter=0.003)
+    if not rest:
+        for k in range(8):
+            s.at("drums", hat(), o + k * 0.5, 0.16 if k % 2 == 0 else 0.09, -0.3, jitter=0.003)
+    for k in range(16):
+        s.at("drums", shaker(), o + k * 0.25, (0.12 if k % 4 == 2 else 0.06) * (1.3 if rest else 1), 0.45, jitter=0.003)
+    if lift and first:
+        s.at("drums", crash(), o, 0.14, 0.4)
+    # Antes de cada subida, una caja que crece despacio; antes de volver a la estrofa, nada:
+    # la vuelta del loop entra sola, sin anunciarse.
+    if last and not lift and bar < FINAL_BARS - 1:
+        for k in range(8):
+            s.at("drums", snare(0.5), o + 2 + k * 0.25, 0.1 + 0.035 * k, 0.05)
+
+
+def final():
+    """Arma la pista de la landing, sus dos formatos y el mapa de golpes. Es determinista:
+    las semillas fijas dan el mismo WAV, y ffmpeg con bitexact los mismos archivos."""
+    song, mix = final_b2()
+    TAKES.mkdir(exist_ok=True)
+    PUBLIC_AUDIO.mkdir(parents=True, exist_ok=True)
+    wav = TAKES / "taki-loop.wav"
+    write_wav(wav, master(mix, FINAL_LUFS, FINAL_CEILING_DB))
+    print(f"listo: {wav} ({song.bpm} BPM, {song.L / SR:.2f} s)")
+    check(wav, song.bpm)
+    exact = ["-map_metadata", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact"]
+    # Opus para casi todos; AAC en .m4a para los Safari que no decodifican Opus.
+    for name, codec in (("taki-loop.opus", ["-c:a", "libopus", "-b:a", "56k"]), ("taki-loop.m4a", ["-c:a", "aac", "-b:a", "80k"])):
+        out = PUBLIC_AUDIO / name
+        subprocess.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-i", str(wav), *codec, *exact, str(out)], check=True)
+        lufs, tp = measure_file(out)
+        print(f"  {out.name}: {out.stat().st_size // 1024} KB, {lufs:.1f} LUFS, pico real {tp:.1f} dBFS")
+    beats = {
+        "bpm": song.bpm,
+        "duration": round(song.L / SR, 6),
+        "beats": [round(k * song.beat, 4) for k in range(song.bars * 4)],
+        "bars": [round(k * 4 * song.beat, 4) for k in range(song.bars)],
+    }
+    (PUBLIC_AUDIO / "beats.json").write_text(json.dumps(beats, separators=(",", ":")) + "\n")
+    print(f"  beats.json: {len(beats['beats'])} golpes, {len(beats['bars'])} compases")
+
+
 # ---------- mezcla y máster ----------
 def mix_buses(song, buses):
     """Cada pista se lleva a un nivel RMS fijo antes de sumar: así la mezcla no depende de
@@ -807,7 +961,7 @@ def mix_buses(song, buses):
     return dry + 0.5 * wet
 
 
-def master(x):
+def master(x, target=TARGET_LUFS, ceiling_db=CEILING_DB):
     def tone(s):
         s = hp(s, 32, 4)
         # Estante abajo de 60 Hz (unos -4 dB): el sub no se oye en una laptop pero sí se come
@@ -822,7 +976,7 @@ def master(x):
     x = circ(tone, x)
     for _ in range(4):
         lufs, _ = measure(x)
-        x = limit(x * 10 ** ((TARGET_LUFS - lufs) / 20), 10 ** (CEILING_DB / 20))
+        x = limit(x * 10 ** ((target - lufs) / 20), 10 ** (ceiling_db / 20))
     return x
 
 
@@ -922,13 +1076,17 @@ def main():
     ap.add_argument("--sketch", choices=[*SKETCHES, "all"], help="qué boceto armar")
     ap.add_argument("--opus", type=Path, help="carpeta donde dejar también una copia Opus de 96 kbps")
     ap.add_argument("--check", type=Path, help="revisa un WAV: costura, tempo, loudness y mono")
+    ap.add_argument("--final", action="store_true", help="arma la pista de la landing en public/audio/ (B2, 32 compases)")
     ap.add_argument("--bpm", type=float, help="con --check: el tempo esperado, para ubicar los compases")
     args = ap.parse_args()
     if args.check:
         check(args.check, args.bpm)
         return
+    if args.final:
+        final()
+        return
     if not args.sketch:
-        ap.error("falta --sketch o --check")
+        ap.error("falta --sketch, --final o --check")
     TAKES.mkdir(exist_ok=True)
     for key in SKETCHES if args.sketch == "all" else [args.sketch]:
         name, build = SKETCHES[key]
