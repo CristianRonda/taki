@@ -12,6 +12,10 @@ Todos los cambios importantes de Taki. El formato sigue
   usarlo, cambiarlo y compartirlo. Para usarlo en un producto cerrado hay una licencia
   comercial ([LICENSING.md](LICENSING.md)). Para contribuir, mira
   [CONTRIBUTING.md](CONTRIBUTING.md).
+- **La página de Taki.** Una landing que cuenta qué es Taki, con el logo que se vuelve
+  música, «Cómo funciona» en 3D, los modos, la privacidad, las descargas y las preguntas
+  frecuentes; el manual y la wiki van en el mismo sitio y llevan de vuelta a ella. En un
+  celular que no aguanta la 3D se ven la TV y el celular sin 3D, y todo se lee sin JavaScript.
 - **Nuevo correo de contacto: taki@de-ley.com.** Los términos y la política de
   privacidad lo usan para dudas, quejas y pedidos sobre tus datos. Como cambió el texto,
   Taki te pide aceptarlos otra vez.
