@@ -1,0 +1,8 @@
+---
+// El título de siempre más «Copiar para IA» (packages/site-kit), menos en el 404.
+import Default from "@astrojs/starlight/components/PageTitle.astro";
+import AiActions from "@taki/site-kit/AiActions.astro";
+---
+
+<Default />
+{Astro.locals.starlightRoute.entry.id !== "404" && <AiActions />}

@@ -1,10 +1,13 @@
 ---
-// El título de siempre, más las palabras clave de la página para el
-// buscador (Pagefind): no se ven, pero se indexan con más peso que el texto.
+// El título de siempre, «Copiar para IA» (packages/site-kit) y las palabras clave de la
+// página para el buscador (Pagefind): no se ven, pero se indexan con más peso que el texto.
 import Default from "@astrojs/starlight/components/PageTitle.astro";
+import AiActions from "@taki/site-kit/AiActions.astro";
 
-const keywords = (Astro.locals.starlightRoute.entry.data as { keywords?: string[] }).keywords ?? [];
+const route = Astro.locals.starlightRoute;
+const keywords = (route.entry.data as { keywords?: string[] }).keywords ?? [];
 ---
 
 <Default />
+{route.entry.id !== "404" && <AiActions />}
 {keywords.length > 0 && <p class="sr-only" data-pagefind-weight="10">{keywords.join(" · ")}</p>}
