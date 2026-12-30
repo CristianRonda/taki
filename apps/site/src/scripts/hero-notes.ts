@@ -67,6 +67,9 @@ const AMBIENT_CENTER = 0.55;
 const AMBIENT_EDGE = 1.15;
 // De fondo se mueven tan despacio que 30 cuadros por segundo se ven igual y cuestan la mitad.
 const AMBIENT_FRAME_MS = 30;
+// Y si nadie toca nada en este rato, el vaivén se para (la página no gasta batería sola);
+// el scroll o el puntero lo despiertan.
+const AMBIENT_IDLE_MS = 10_000;
 // Fuera de pantalla no se pinta: muchas notas terminan más allá del borde.
 const CULL_PX = 40;
 
@@ -122,9 +125,16 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
   const ctx = canvas?.getContext("2d");
   if (!canvas || !hero || !logo || !word || !ctx) return;
 
+  // W y H son el tamaño del canvas (en iOS, el alto grande, sin la barra de direcciones);
+  // viewH es el alto visible, el que cuenta para el recorrido del scroll.
   let W = 0;
   let H = 0;
+  let viewH = 0;
   let dpr = 1;
+  // Dónde quedó el logo al armar: si un cambio de tamaño no lo mueve, las notas no se sortean de nuevo.
+  let logoKey = "";
+  let lastInput = 0;
+  let off = false;
   let heroTop = 0;
   let travel = 0;
   // Los puntos que se quedan como punto, por color (índice en PALETTE) y si son del «.»;
@@ -142,26 +152,37 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
 
   // Los puntos salen de un texto dibujado fuera de pantalla con la misma letra, tamaño y
   // lugar que el logo fijo del HTML, así el cambio de uno al otro no se nota.
-  function build(): void {
+  // El canvas se mide a sí mismo y no con window.inner*: en iOS el CSS lo estira al alto
+  // grande (100lvh) y innerHeight es el visible, así que el logo salía estirado.
+  function sizeCanvas(): void {
     dpr = Math.min(window.devicePixelRatio || 1, DPR_MAX);
-    W = window.innerWidth;
-    H = window.innerHeight;
+    W = canvas!.clientWidth || window.innerWidth;
+    H = canvas!.clientHeight || window.innerHeight;
     canvas!.width = Math.round(W * dpr);
     canvas!.height = Math.round(H * dpr);
     ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  // El hero queda pegado arriba mientras dura su recorrido: la posición del logo relativa
+  // al bloque pegado es la misma que tendrá en la pantalla.
+  function logoBox(): { left: number; top: number; width: number; height: number } {
+    const pin = hero!.querySelector<HTMLElement>(".pin") ?? hero!;
+    const box = word!.getBoundingClientRect();
+    return { left: box.left, top: box.top - pin.getBoundingClientRect().top, width: box.width, height: box.height };
+  }
+  const keyOf = (b: ReturnType<typeof logoBox>) => [b.left, b.top, b.width, b.height, W, dpr].map((v) => v.toFixed(1)).join();
+
+  function build(): void {
+    sizeCanvas();
     sprites = makeSprites(dpr);
     measure();
 
     const style = getComputedStyle(word!);
     const size = parseFloat(style.fontSize);
     const font = `${style.fontWeight} ${size}px ${style.fontFamily}`;
-    // El hero queda pegado arriba mientras dura su recorrido: la posición del logo relativa
-    // al bloque pegado es la misma que tendrá en la pantalla.
-    const pin = hero!.querySelector<HTMLElement>(".pin") ?? hero!;
-    const pinTop = pin.getBoundingClientRect().top;
-    const box = word!.getBoundingClientRect();
-    const left = box.left;
-    const top = box.top - pinTop;
+    const box = logoBox();
+    logoKey = keyOf(box);
+    const { left, top } = box;
 
     const off = document.createElement("canvas");
     const pad = Math.ceil(size * 0.2);
@@ -243,8 +264,9 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
   // Se leen al armar y cuando el hero cambia de tamaño, no en cada cuadro: leer medidas del
   // DOM mientras se baja obliga al navegador a recalcular la página.
   function measure(): void {
+    viewH = window.innerHeight;
     heroTop = hero!.offsetTop;
-    travel = hero!.offsetHeight - H;
+    travel = hero!.offsetHeight - viewH;
   }
 
   function progress(): number {
@@ -372,6 +394,10 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
       lastHint = h;
     }
     const still = p === 0 && trail.length === 0 && pulse === 0;
+    if (p >= 1 && trail.length === 0 && pulse === 0 && t - lastInput > AMBIENT_IDLE_MS) {
+      running = false;
+      return;
+    }
     // Arriba del todo el logo está quieto: con un cuadro basta hasta que algo se mueva.
     if (still && drewStill) {
       running = false;
@@ -395,7 +421,7 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
   }
 
   wake = () => {
-    if (running || document.hidden) return;
+    if (running || off || document.hidden) return;
     running = true;
     requestAnimationFrame(frame);
   };
@@ -423,12 +449,24 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
     );
   }
 
+  // Despierta el vaivén de fondo y le cuenta que alguien está mirando.
+  const poke = () => {
+    lastInput = performance.now();
+    drewStill = false;
+    wake?.();
+  };
+
+  // En iOS la barra de direcciones que aparece y se va al bajar dispara resize: si el logo no
+  // se movió, solo se ajusta el canvas, sin volver a sortear las notas (saltaban de lugar).
   let resizeTimer: ReturnType<typeof setTimeout> | undefined;
   window.addEventListener("resize", () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
-      build();
-      wake?.();
+      if (off) return;
+      sizeCanvas();
+      if (keyOf(logoBox()) !== logoKey) build();
+      else measure();
+      poke();
     }, RESIZE_DEBOUNCE_MS);
   });
   // Si algo cambia el alto de la página sin cambiar la ventana (una imagen o una fuente que
@@ -444,23 +482,27 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
     ro.observe(hero);
     ro.observe(document.body);
   }
-  window.addEventListener(
-    "scroll",
-    () => {
-      drewStill = false;
-      wake?.();
-    },
-    { passive: true },
-  );
-  document.addEventListener("visibilitychange", () => {
-    drewStill = false;
-    wake?.();
+  window.addEventListener("scroll", poke, { passive: true });
+  window.addEventListener("pointermove", poke, { passive: true });
+  document.addEventListener("visibilitychange", poke);
+
+  // Si piden movimiento reducido con la página abierta, el logo de notas se apaga y vuelve el fijo.
+  const reducedMq = matchMedia("(prefers-reduced-motion: reduce)");
+  reducedMq.addEventListener("change", () => {
+    if (!reducedMq.matches) return;
+    off = true;
+    running = false;
+    trail.length = 0;
+    ctx.clearRect(0, 0, W, H);
+    delete document.documentElement.dataset.heroLive;
   });
 
   // Se arma cuando la fuente ya cargó: con la de respaldo, los puntos dibujarían otras letras.
+  // data-hero-live va antes de armar: con él se ve el canvas y así se puede medir.
   void document.fonts.ready.then(() => {
-    build();
+    if (off) return;
     document.documentElement.dataset.heroLive = "";
-    wake?.();
+    build();
+    poke();
   });
 }

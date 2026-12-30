@@ -73,6 +73,9 @@
   inset: 0;
   width: 100vw;
   height: 100vh;
+  /* El alto grande de iOS (con la barra de direcciones escondida): así no cambia cuando la
+     barra aparece o se va, y hero-notes lo lee del propio canvas. */
+  height: 100lvh;
   z-index: 1;
   pointer-events: none;
   display: none;
@@ -166,14 +169,15 @@
 .btn.primary:hover {
   background: color-mix(in srgb, var(--brand) 88%, var(--ink));
 }
-/* El aviso guarda su espacio siempre (para que nada salte) y solo se ve si hay efectos. */
+/* El aviso guarda su espacio siempre (para que nada salte) y solo se ve cuando el logo de
+   notas ya pinta: si no, prometería algo que no pasa. */
 .hero-hint {
   font-size: 13px;
   color: var(--ink-muted);
   margin: 20px 0 0;
   visibility: hidden;
 }
-[data-enhance="on"] .hero-hint {
+[data-hero-live] .hero-hint {
   visibility: visible;
   opacity: calc(1 - var(--hero-p, 0) * 4);
   animation: hero-bob 1.6s ease-in-out infinite;
@@ -200,7 +204,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .hero-orb,
-  [data-enhance="on"] .hero-hint,
+  [data-hero-live] .hero-hint,
   [data-hero-live] .hero-canvas {
     animation: none;
   }
