@@ -1,6 +1,10 @@
 // El logo «taki.» hecho de puntos que se deshace en notas al bajar, y la estela de notas
 // que deja el cursor. Es canvas 2D a propósito: corre igual en una compu vieja y no pelea
 // con el 3D de la historia. Solo lo carga boot.ts cuando el aparato lo aguanta.
+//
+// Cada cuadro tiene que salir en pocos milisegundos o el scroll se traba: por eso las notas
+// se dibujan desde sprites hechos una sola vez (cambiar `font` y llamar a `fillText` por cada
+// nota en cada cuadro era lo que trababa), y los puntos van juntos en un trazo por color.
 import { color } from "@taki/design-tokens";
 
 interface Particle {
@@ -8,12 +12,15 @@ interface Particle {
   y: number;
   tx: number;
   ty: number;
-  note: boolean;
-  dot: boolean;
-  c: string;
+  // Índice en PALETTE del color que toma al moverse.
+  c: number;
   rot: number;
   s: number;
   ph: number;
+  // Sprite de la nota (solo las que se vuelven nota).
+  g: number;
+  // Si sale del «.» del logo, que siempre va rosado.
+  dot: boolean;
 }
 
 interface TrailNote {
@@ -22,22 +29,41 @@ interface TrailNote {
   vx: number;
   vy: number;
   life: number;
-  c: string;
-  g: string;
+  sprite: number;
   s: number;
   rot: number;
 }
 
+interface Sprite {
+  img: HTMLCanvasElement;
+  // Dónde cae el origen de `fillText` dentro del sprite, en px de CSS al tamaño base.
+  ox: number;
+  oy: number;
+  w: number;
+  h: number;
+}
+
 const PALETTE = [color.brand, color["brand-3"], color["brand-2"], color.lime, color.gold];
+// Los puntos del logo usan solo los tres primeros; la estela, todos.
+const LOGO_COLORS = 3;
+const GLYPHS = ["♪", "♫"] as const;
 const DPR_MAX = 2;
 const RESIZE_DEBOUNCE_MS = 150;
 const TRAIL_MAX = 80;
 // Una nota por cada tanto de pantalla: en la compu se llena el cielo; en el celular, sin tapar todo.
 const PX_PER_NOTE = 2000;
+// Tamaño al que se pintan los sprites: la nota más grande (la estela con pulso) mide ~40 px,
+// así que nunca se agranda un sprite, solo se achica.
+const SPRITE_PX = 48;
+// Tope de puntos según el área de la pantalla: con más, el logo no se ve mejor y el
+// celular ya no llega a los 60 cuadros.
+const PARTS_PER_PX = 0.002;
+const PARTS_MIN = 1200;
+const PARTS_MAX = 2500;
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const ease = (t: number) => 1 - Math.pow(1 - t, 3);
-const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)] as T;
+const spriteIndex = (glyph: number, c: number) => glyph * PALETTE.length + c;
 
 let pulse = 0;
 
@@ -50,31 +76,74 @@ export function setPulse(v: number): void {
 
 let wake: (() => void) | undefined;
 
+function makeSprites(dpr: number): Sprite[] {
+  const sprites: Sprite[] = [];
+  const font = `${SPRITE_PX}px system-ui, sans-serif`;
+  for (const glyph of GLYPHS) {
+    for (const fill of PALETTE) {
+      const img = document.createElement("canvas");
+      const g = img.getContext("2d");
+      if (!g) continue;
+      g.font = font;
+      const m = g.measureText(glyph);
+      const pad = 2;
+      const left = Math.ceil(m.actualBoundingBoxLeft) + pad;
+      const top = Math.ceil(m.actualBoundingBoxAscent) + pad;
+      const w = left + Math.ceil(m.actualBoundingBoxRight) + pad;
+      const h = top + Math.ceil(m.actualBoundingBoxDescent) + pad;
+      img.width = Math.ceil(w * dpr);
+      img.height = Math.ceil(h * dpr);
+      // Al cambiar el tamaño del canvas se pierde la fuente: hay que ponerla otra vez.
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.font = font;
+      g.fillStyle = fill;
+      g.fillText(glyph, left, top);
+      sprites.push({ img, ox: left, oy: top, w, h });
+    }
+  }
+  return sprites;
+}
+
 export function startHeroNotes(opts: { cursorNotes: boolean }): void {
   const canvas = document.querySelector<HTMLCanvasElement>("[data-testid='hero-canvas']");
   const hero = document.querySelector<HTMLElement>("[data-hero]");
   const logo = document.querySelector<HTMLElement>("[data-hero-logo]");
   const word = logo?.querySelector<HTMLElement>("[data-hero-word]");
+  const hint = hero?.querySelector<HTMLElement>(".hero-hint");
   const ctx = canvas?.getContext("2d");
   if (!canvas || !hero || !logo || !word || !ctx) return;
 
   let W = 0;
   let H = 0;
-  let parts: Particle[] = [];
+  let dpr = 1;
+  let heroTop = 0;
+  let travel = 0;
+  // Los puntos que se quedan como punto, por color (índice en PALETTE) y si son del «.»;
+  // las notas aparte. Así cada grupo se pinta de un solo trazo.
+  let dots: Particle[] = [];
+  let brandDots: Particle[] = [];
+  let notes: Particle[] = [];
+  let sprites: Sprite[] = [];
   let dotSize = 1.6;
   const trail: TrailNote[] = [];
   let running = false;
-  let lastP = -1;
+  let lastHint = -1;
+  let drewStill = false;
 
   // Los puntos salen de un texto dibujado fuera de pantalla con la misma letra, tamaño y
   // lugar que el logo fijo del HTML, así el cambio de uno al otro no se nota.
   function build(): void {
-    const dpr = Math.min(window.devicePixelRatio || 1, DPR_MAX);
+    dpr = Math.min(window.devicePixelRatio || 1, DPR_MAX);
     W = window.innerWidth;
     H = window.innerHeight;
     canvas!.width = Math.round(W * dpr);
     canvas!.height = Math.round(H * dpr);
     ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
+    sprites = makeSprites(dpr);
+    // Se leen una vez aquí y no en cada cuadro: leer medidas del DOM mientras se baja obliga
+    // al navegador a recalcular la página.
+    heroTop = hero!.offsetTop;
+    travel = hero!.offsetHeight - H;
 
     const style = getComputedStyle(word!);
     const size = parseFloat(style.fontSize);
@@ -106,43 +175,77 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
     const dotFrom = pad + m.width;
 
     const data = g.getImageData(0, 0, off.width, off.height).data;
-    const step = Math.max(3, Math.round(size / 62));
+    const solid = (x: number, y: number) => (data[(y * off.width + x) * 4 + 3] ?? 0) > 128;
+    const countAt = (s: number) => {
+      let n = 0;
+      for (let y = 0; y < off.height; y += s) for (let x = 0; x < off.width; x += s) if (solid(x, y)) n++;
+      return n;
+    };
+    // Con el paso de siempre y, si salen demasiados puntos, más separados y más grandes:
+    // el logo se lee igual y hay menos que mover.
+    const cap = Math.min(PARTS_MAX, Math.max(PARTS_MIN, W * H * PARTS_PER_PX));
+    let step = Math.max(3, Math.round(size / 62));
+    while (countAt(step) > cap) step++;
     dotSize = step * 0.3;
+
     const cx = left + box.width / 2;
     const cy = top + box.height / 2;
     const reach = Math.max(W, H) * 0.6;
     // En una pantalla chica las notas se achican.
     const noteSize = Math.min(1, Math.max(0.6, W / 1000));
-    parts = [];
+    const all: Particle[] = [];
     for (let y = 0; y < off.height; y += step) {
       for (let x = 0; x < off.width; x += step) {
-        if ((data[(y * off.width + x) * 4 + 3] ?? 0) <= 128) continue;
+        if (!solid(x, y)) continue;
         const px = left + x - pad;
         const py = top + y - pad;
         const a = Math.random() * Math.PI * 2;
         const r = (0.35 + Math.random() * 0.9) * reach;
-        parts.push({
+        const c = Math.floor((px / W) * 3 + Math.random() * 0.6) % LOGO_COLORS;
+        const ph = Math.random() * 6;
+        all.push({
           x: px,
           y: py,
           tx: cx + Math.cos(a) * r,
           ty: cy + Math.sin(a) * r - H * 0.2,
-          note: false,
           dot: x >= dotFrom,
-          c: PALETTE[Math.floor((px / W) * 3 + Math.random() * 0.6) % 3] as string,
+          c,
           rot: (Math.random() - 0.5) * 3,
           s: (12 + Math.random() * 18) * noteSize,
-          ph: Math.random() * 6,
+          ph,
+          g: spriteIndex(ph > 3 ? 0 : 1, c),
         });
       }
     }
-    const noteChance = Math.min(0.28, (W * H) / PX_PER_NOTE / Math.max(1, parts.length));
-    for (const q of parts) q.note = Math.random() < noteChance;
+    const noteChance = Math.min(0.28, (W * H) / PX_PER_NOTE / Math.max(1, all.length));
+    dots = [];
+    brandDots = [];
+    notes = [];
+    for (const q of all) {
+      if (Math.random() < noteChance) notes.push(q);
+      else if (q.dot) brandDots.push(q);
+      else dots.push(q);
+    }
+    // Agrupados por color, para cambiar `fillStyle` solo tres veces por cuadro.
+    dots.sort((a, b) => a.c - b.c);
+    drewStill = false;
   }
 
   function progress(): number {
-    const travel = hero!.offsetHeight - window.innerHeight;
     if (travel <= 0) return 1;
-    return clamp01((window.scrollY - hero!.offsetTop) / travel);
+    return clamp01((window.scrollY - heroTop) / travel);
+  }
+
+  // Un cuadradito por punto, todos en un solo trazo: un `fill` por color en vez de miles de `fillRect`.
+  function rects(list: Particle[], from: number, to: number, t: number, e: number, wobK: number, r: number): void {
+    ctx!.beginPath();
+    for (let i = from; i < to; i++) {
+      const q = list[i] as Particle;
+      const x = q.x + (q.tx - q.x) * e;
+      const y = q.y + (q.ty - q.y) * e + (wobK && Math.sin(t / 600 + q.ph) * wobK);
+      ctx!.rect(x - r, y - r, r * 2, r * 2);
+    }
+    ctx!.fill();
   }
 
   function drawLogo(t: number, p: number): void {
@@ -151,30 +254,67 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
     const fade = 1 - clamp01(p * 2.2);
     const noteScale = clamp01((p - 0.12) * 3);
     const noteAlpha = 1 - clamp01((p - 0.7) / 0.3);
-    for (const q of parts) {
-      const wob = Math.sin(t / 600 + q.ph) * 1.5 * Math.min(1, p * 20);
-      const x = q.x + (q.tx - q.x) * e;
-      const y = q.y + (q.ty - q.y) * e + wob;
-      if (p < 0.12 || !q.note) {
-        const a = q.note ? 1 : fade;
-        if (a <= 0) continue;
-        ctx!.globalAlpha = a;
-        // Quieto, el logo es el de la marca: blanco con el punto rosado. Al moverse, cada
-        // punto toma su color.
-        ctx!.fillStyle = q.dot ? color.brand : p < 0.02 ? color.ink : q.c;
-        const r = dotSize * pp;
-        ctx!.fillRect(x - r, y - r, r * 2, r * 2);
+    const wobK = 1.5 * Math.min(1, p * 20);
+    const r = dotSize * pp;
+
+    if (fade > 0) {
+      ctx!.globalAlpha = fade;
+      // Quieto, el logo es el de la marca: blanco con el punto rosado. Al moverse, cada
+      // punto toma su color.
+      if (p < 0.02) {
+        ctx!.fillStyle = color.ink;
+        rects(dots, 0, dots.length, t, e, wobK, r);
       } else {
-        ctx!.globalAlpha = noteAlpha;
-        ctx!.save();
-        ctx!.translate(x, y);
-        ctx!.rotate(q.rot * e);
-        ctx!.fillStyle = q.c;
-        ctx!.font = `${(4 + q.s * noteScale) * pp}px system-ui, sans-serif`;
-        ctx!.fillText(q.ph > 3 ? "♪" : "♫", 0, 0);
-        ctx!.restore();
+        let from = 0;
+        while (from < dots.length) {
+          const c = (dots[from] as Particle).c;
+          let to = from;
+          while (to < dots.length && (dots[to] as Particle).c === c) to++;
+          ctx!.fillStyle = PALETTE[c] as string;
+          rects(dots, from, to, t, e, wobK, r);
+          from = to;
+        }
       }
+      ctx!.fillStyle = color.brand;
+      rects(brandDots, 0, brandDots.length, t, e, wobK, r);
     }
+
+    // Antes de crecer, las que serán notas son puntos que no se apagan.
+    if (p < 0.12) {
+      ctx!.globalAlpha = 1;
+      // El -1 es el «.», rosado desde el principio.
+      for (let c = -1; c < LOGO_COLORS; c++) {
+        ctx!.fillStyle = c < 0 ? color.brand : p < 0.02 ? color.ink : (PALETTE[c] as string);
+        ctx!.beginPath();
+        for (const q of notes) {
+          if ((q.dot ? -1 : q.c) !== c) continue;
+          const x = q.x + (q.tx - q.x) * e;
+          const y = q.y + (q.ty - q.y) * e + (wobK && Math.sin(t / 600 + q.ph) * wobK);
+          ctx!.rect(x - r, y - r, r * 2, r * 2);
+        }
+        ctx!.fill();
+      }
+      return;
+    }
+    if (noteAlpha <= 0) return;
+    ctx!.globalAlpha = noteAlpha;
+    for (const q of notes) {
+      const x = q.x + (q.tx - q.x) * e;
+      const y = q.y + (q.ty - q.y) * e + Math.sin(t / 600 + q.ph) * wobK;
+      drawSprite(q.g, x, y, q.rot * e, (4 + q.s * noteScale) * pp);
+    }
+    ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  // Deja el transform cambiado: quien llama lo vuelve a poner al terminar la tanda.
+  function drawSprite(index: number, x: number, y: number, rot: number, px: number): void {
+    const sp = sprites[index];
+    if (!sp) return;
+    const k = (px / SPRITE_PX) * dpr;
+    const cos = Math.cos(rot) * k;
+    const sin = Math.sin(rot) * k;
+    ctx!.setTransform(cos, sin, -sin, cos, x * dpr, y * dpr);
+    ctx!.drawImage(sp.img, -sp.ox, -sp.oy, sp.w, sp.h);
   }
 
   function drawTrail(): void {
@@ -188,14 +328,9 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
         continue;
       }
       ctx!.globalAlpha = n.life;
-      ctx!.save();
-      ctx!.translate(n.x, n.y);
-      ctx!.rotate(n.rot + Math.sin(n.life * 6) * 0.3);
-      ctx!.fillStyle = n.c;
-      ctx!.font = `${n.s * (1 + pulse * 0.4)}px system-ui, sans-serif`;
-      ctx!.fillText(n.g, 0, 0);
-      ctx!.restore();
+      drawSprite(n.sprite, n.x, n.y, n.rot + Math.sin(n.life * 6) * 0.3, n.s * (1 + pulse * 0.4));
     }
+    ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   function frame(t: number): void {
@@ -203,16 +338,26 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
       running = false;
       return;
     }
-    ctx!.clearRect(0, 0, W, H);
     const p = progress();
-    if (p !== lastP) {
-      // El aviso de «baja» se va apagando con el scroll (lo lee el CSS).
-      hero!.style.setProperty("--hero-p", p.toFixed(3));
-      lastP = p;
+    // El aviso de «baja» se apaga en el primer cuarto del recorrido (lo lee el CSS). Se
+    // escribe en el aviso y no en el hero, y solo cuando cambia, para no recalcular los
+    // estilos de todo el hero en cada cuadro.
+    const h = Math.round(Math.min(p, 0.25) * 100) / 100;
+    if (h !== lastHint) {
+      hint?.style.setProperty("--hero-p", String(h));
+      lastHint = h;
     }
+    const still = p === 0 && trail.length === 0 && pulse === 0;
+    // Arriba del todo el logo está quieto: con un cuadro basta hasta que algo se mueva.
+    if (still && drewStill) {
+      running = false;
+      return;
+    }
+    ctx!.clearRect(0, 0, W, H);
     if (p < 1) drawLogo(t, p);
     drawTrail();
     ctx!.globalAlpha = 1;
+    drewStill = still;
     pulse *= 0.9;
     if (pulse < 0.001) pulse = 0;
     // Sin logo a la vista ni notas vivas no hay nada que pintar: se para hasta el próximo
@@ -242,11 +387,11 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
           vx: (Math.random() - 0.5) * 1.4,
           vy: -1 - Math.random() * 1.5,
           life: 1,
-          c: pick(PALETTE),
-          g: Math.random() < 0.5 ? "♪" : "♫",
+          sprite: spriteIndex(Math.random() < 0.5 ? 0 : 1, Math.floor(Math.random() * PALETTE.length)),
           s: 14 + Math.random() * 14,
           rot: Math.random() - 0.5,
         });
+        drewStill = false;
         wake?.();
       },
       { passive: true },
@@ -261,8 +406,18 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
       wake?.();
     }, RESIZE_DEBOUNCE_MS);
   });
-  window.addEventListener("scroll", () => wake?.(), { passive: true });
-  document.addEventListener("visibilitychange", () => wake?.());
+  window.addEventListener(
+    "scroll",
+    () => {
+      drewStill = false;
+      wake?.();
+    },
+    { passive: true },
+  );
+  document.addEventListener("visibilitychange", () => {
+    drewStill = false;
+    wake?.();
+  });
 
   // Se arma cuando la fuente ya cargó: con la de respaldo, los puntos dibujarían otras letras.
   void document.fonts.ready.then(() => {
