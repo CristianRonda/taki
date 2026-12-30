@@ -17,3 +17,7 @@ apps/wiki/dist-una/
 # Claves locales (PostHog, etc.): nunca al repo.
 .env
 .env.*
+
+# Bocetos del brainstorming y el build unido del sitio.
+.superpowers/
+dist-site/
