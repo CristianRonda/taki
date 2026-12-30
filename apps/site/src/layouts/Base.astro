@@ -7,6 +7,7 @@ import "@fontsource/inter/600.css";
 import "@fontsource/space-grotesk/700.css";
 import "../styles/site.css";
 import { color } from "@taki/design-tokens";
+import ConsentBanner from "@taki/site-kit/ConsentBanner.astro";
 
 interface Props {
   title: string;
@@ -56,6 +57,7 @@ const ldJson = (ld: object) => JSON.stringify(ld).replace(/</g, "\\u003c");
   </head>
   <body>
     <slot />
+    <ConsentBanner variant="landing" />
     <script>
       import "../scripts/boot";
     </script>

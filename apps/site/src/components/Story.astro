@@ -89,6 +89,7 @@ const phoneClips: { clip: Clip; steps: string }[] = [
 <script>
   // Esto corre siempre, con o sin 3D: marca el paso del scroll y, si no hay 3D, maneja los
   // videos de la TV y el celular de CSS. Pesa poco, así que no espera a boot.ts.
+  import { track } from "@taki/site-kit/analytics";
   import { entryStyle, storyProgress, storyStep } from "../lib/story";
 
   const section = document.querySelector<HTMLElement>("[data-story]");
@@ -100,6 +101,8 @@ const phoneClips: { clip: Clip; steps: string }[] = [
     let visible = false;
     let step = -1;
     let queued = false;
+    // El paso más lejano que se vio, para contar cada uno una sola vez por página.
+    let reached = -1;
 
     // Los videos de CSS solo corren sin 3D, con la sección a la vista, con movimiento y con
     // la pestaña abierta; con movimiento reducido se queda el póster.
@@ -142,6 +145,12 @@ const phoneClips: { clip: Clip; steps: string }[] = [
           else el.removeAttribute("aria-current");
         });
         dots.forEach((el, i) => (el.dataset.on = i === step ? "true" : "false"));
+      }
+      // Un paso cuenta como alcanzado solo con la sección a la vista: al cargar, el paso 1 ya está
+      // marcado aunque nadie haya bajado.
+      if (visible && step > reached) {
+        for (let s = reached + 1; s <= step; s++) track("site_story_step", { step: s + 1 });
+        reached = step;
       }
       syncVideos();
     }

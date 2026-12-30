@@ -33,15 +33,21 @@ const md = markdownPath(Astro.url.pathname, import.meta.env.BASE_URL);
       </svg>
     </button>
     <ul class="ai-menu" id="ai-menu" data-ai-menu data-testid="ai-menu" hidden>
-      <li><a href={md} data-testid="ai-markdown">Ver en Markdown</a></li>
-      <li><a href={chatUrl("chatgpt", pageUrl)} target="_blank" rel="noopener" data-testid="ai-chatgpt">Preguntarle a ChatGPT</a></li>
-      <li><a href={chatUrl("claude", pageUrl)} target="_blank" rel="noopener" data-testid="ai-claude">Preguntarle a Claude</a></li>
+      <li><a href={md} data-ai-action="markdown" data-testid="ai-markdown">Ver en Markdown</a></li>
+      <li><a href={chatUrl("chatgpt", pageUrl)} target="_blank" rel="noopener" data-ai-action="chatgpt" data-testid="ai-chatgpt">Preguntarle a ChatGPT</a></li>
+      <li><a href={chatUrl("claude", pageUrl)} target="_blank" rel="noopener" data-ai-action="claude" data-testid="ai-claude">Preguntarle a Claude</a></li>
     </ul>
   </div>
   <span class="ai-status" role="status" aria-live="polite" data-ai-status data-testid="ai-status"></span>
 </div>
 
 <script>
+  import { track } from "./analytics";
+
+  // Qué opción se usó y en qué página (solo la ruta). track() no hace nada sin consentimiento.
+  const trackAi = (action: "copy" | "markdown" | "chatgpt" | "claude") =>
+    track("site_copy_for_ai", { page: location.pathname, action }, { instant: action !== "copy" });
+
   // Safari solo deja escribir en el portapapeles dentro del toque, y bajar el .md tarda: por
   // eso se le da a ClipboardItem la promesa del texto en vez de esperar a tenerlo.
   async function copyFrom(url: string) {
@@ -78,6 +84,7 @@ const md = markdownPath(Astro.url.pathname, import.meta.env.BASE_URL);
       clear = window.setTimeout(() => (status.textContent = ""), 2500);
     };
     copy.addEventListener("click", async () => {
+      trackAi("copy");
       try {
         await copyFrom(root.dataset.md!);
         say("Copiado");
@@ -85,6 +92,10 @@ const md = markdownPath(Astro.url.pathname, import.meta.env.BASE_URL);
         say("No se pudo copiar. Abre «Ver en Markdown» y cópialo de ahí.");
       }
     });
+
+    for (const a of links()) {
+      a.addEventListener("click", () => trackAi(a.dataset.aiAction as "markdown" | "chatgpt" | "claude"));
+    }
 
     const setOpen = (open: boolean, focus?: "first" | "toggle") => {
       menu.hidden = !open;

@@ -1,0 +1,49 @@
+---
+// Lo de las cookies al final de cada página del manual y de la wiki (lo pone su Footer.astro,
+// debajo del pie de Starlight): «Privacidad», «Preferencias de cookies» y el banner. El
+// botón queda oculto sin JS, igual que el banner.
+import ConsentBanner from "./ConsentBanner.astro";
+---
+
+<p class="docs-legal not-content" data-pagefind-ignore data-testid="docs-legal">
+  <a href="/privacidad/" data-testid="docs-privacy">Privacidad</a>
+  <button type="button" class="docs-legal-btn" data-consent-open data-testid="consent-prefs" hidden>Preferencias de cookies</button>
+</p>
+<ConsentBanner variant="docs" />
+
+<style>
+  .docs-legal {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 1.25rem;
+    margin: 0;
+    padding-top: 1rem;
+    border-top: 1px solid var(--sl-color-hairline);
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-3);
+  }
+  .docs-legal a,
+  .docs-legal-btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.5rem;
+    color: var(--sl-color-gray-3);
+    text-decoration: none;
+  }
+  .docs-legal-btn {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    cursor: pointer;
+  }
+  .docs-legal-btn[hidden] {
+    display: none;
+  }
+  .docs-legal a:hover,
+  .docs-legal-btn:hover {
+    color: var(--sl-color-white);
+    text-decoration: underline;
+  }
+</style>

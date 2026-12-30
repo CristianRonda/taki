@@ -145,3 +145,26 @@
     min-height: 40px;
   }
 }
+/* «Preferencias de cookies» es un botón (abre el banner), pero se ve como los enlaces del pie. */
+.footer-link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.footer-link-btn:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.footer-link-btn[hidden] {
+  display: none;
+}
+@media (max-width: 760px) {
+  .footer-link-btn {
+    min-height: 40px;
+  }
+}

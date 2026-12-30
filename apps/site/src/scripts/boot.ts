@@ -4,6 +4,8 @@
 // con la historia 3D: sin ella, el scroll es el nativo.
 import { type DeviceHints, canEnhance, canUseCursorNotes, needsFpsProbe } from "../lib/enhance";
 import { OS_LABEL, detectOs } from "../lib/os";
+// Los clics que cuenta la analítica (no hace nada sin consentimiento).
+import "./track";
 
 interface NavigatorHints extends Navigator {
   connection?: { saveData?: boolean };

@@ -4,6 +4,7 @@
 import "../styles/hero.css";
 import { HERO } from "../lib/content";
 import { RELEASES_URL, REPO_URL } from "../lib/links";
+import pkg from "../../package.json";
 ---
 
 <div class="hero-orb" aria-hidden="true"></div>
@@ -20,8 +21,8 @@ import { RELEASES_URL, REPO_URL } from "../lib/links";
     <div class="hero-copy">
       <p class="hero-lead">{HERO.lead}</p>
       <div class="hero-actions">
-        <a class="btn primary" href={RELEASES_URL} data-testid="download" data-download-label>Descargar gratis</a>
-        <a class="btn ghost" href={REPO_URL} data-testid="github">Ver en GitHub</a>
+        <a class="btn primary" href={RELEASES_URL} data-testid="download" data-download-label data-download-from="hero" data-version={pkg.version}>Descargar gratis</a>
+        <a class="btn ghost" href={REPO_URL} data-testid="github" data-github>Ver en GitHub</a>
       </div>
       <p class="hero-hint" data-testid="hero-hint">{HERO.hint} <span aria-hidden="true">↓</span></p>
     </div>

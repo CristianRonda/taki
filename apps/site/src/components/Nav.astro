@@ -4,6 +4,7 @@
 // queda siempre, solo con su ícono en el celular; sin JS no sirve, así que no se muestra.
 import "../styles/hero.css";
 import { MANUAL_PATH, RELEASES_URL, REPO_URL, WIKI_PATH } from "../lib/links";
+import pkg from "../../package.json";
 ---
 
 <nav class="topbar" data-testid="nav" aria-label="Principal">
@@ -11,11 +12,11 @@ import { MANUAL_PATH, RELEASES_URL, REPO_URL, WIKI_PATH } from "../lib/links";
   <a class="topbar-link" href="#como-funciona">Cómo funciona</a>
   <a class="topbar-link" href={MANUAL_PATH}>Manual</a>
   <a class="topbar-link" href={WIKI_PATH}>Wiki</a>
-  <a class="topbar-link" href={REPO_URL}>GitHub</a>
+  <a class="topbar-link" href={REPO_URL} data-github>GitHub</a>
   <button type="button" class="topbar-music" data-testid="music-toggle" data-music-toggle aria-pressed="false" aria-label="Ponle música">
     <span data-music-icon aria-hidden="true">🔊</span><span class="topbar-music-label" data-music-label>Ponle música</span>
   </button>
-  <a class="btn primary topbar-cta" href={RELEASES_URL}>Descargar</a>
+  <a class="btn primary topbar-cta" href={RELEASES_URL} data-download-from="nav" data-version={pkg.version}>Descargar</a>
 </nav>
 
 <script>

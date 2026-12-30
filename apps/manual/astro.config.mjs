@@ -38,6 +38,7 @@ export default defineConfig({
         ThemeSelect: "./src/components/ThemeSelect.astro",
         SiteTitle: "./src/components/SiteTitle.astro",
         Hero: "./src/components/Hero.astro",
+        Footer: "./src/components/Footer.astro",
       },
       lastUpdated: false,
       pagination: true,

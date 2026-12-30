@@ -27,7 +27,7 @@ import pkg from "../../package.json";
           <Icon name={s.icon} size={34} />
           <h3>{s.title}</h3>
           <p>{s.detail}</p>
-          <a class="btn ghost dl-btn" href={RELEASES_URL}>
+          <a class="btn ghost dl-btn" href={RELEASES_URL} data-download-from="downloads" data-download-os={s.os} data-version={pkg.version}>
             {s.cta}
           </a>
         </li>

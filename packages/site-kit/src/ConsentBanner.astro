@@ -1,0 +1,255 @@
+---
+// El banner de cookies del sitio: en la landing con su vidrio (variant «landing») y en el
+// manual y la wiki con el estilo plano de Starlight (variant «docs»). Va oculto en el HTML y
+// lo muestra el script solo si hay que preguntar: sin JS no sale, y tampoco se mide nada.
+// No es un diálogo: es una región abajo que no atrapa el foco ni bloquea la página.
+// Cualquier botón con data-consent-open (el «Preferencias de cookies» del pie) lo vuelve a abrir.
+import privacy from "../../../docs/legal/privacidad.md?raw";
+import { sitePolicyVersion } from "./consent";
+
+interface Props {
+  variant: "landing" | "docs";
+}
+const { variant } = Astro.props;
+const version = sitePolicyVersion(privacy);
+// La clave pública del proyecto (phc_…) entra solo en el build publicado (PUBLIC_POSTHOG_KEY);
+// sin ella, «Aceptar» guarda la elección y no carga nada.
+const key = import.meta.env.PUBLIC_POSTHOG_KEY ?? "";
+---
+
+<section
+  class:list={["consent", `consent-${variant}`, "not-content"]}
+  role="region"
+  aria-label="Cookies"
+  tabindex="-1"
+  data-consent
+  data-version={version}
+  data-key={key}
+  data-testid="consent-banner"
+  data-pagefind-ignore
+  hidden
+>
+  <div class="consent-choose" data-consent-choose>
+    <p class="consent-text">
+      Usamos cookies para saber cuánta gente visita y descarga Taki. Nada de anuncios.
+      <a href="/privacidad/" data-testid="consent-privacy">Lee la política</a>
+    </p>
+    <div class="consent-actions">
+      <button type="button" class="consent-btn" data-consent-accept data-testid="consent-accept">Aceptar</button>
+      <button type="button" class="consent-btn" data-consent-reject data-testid="consent-reject">Rechazar</button>
+    </div>
+  </div>
+  <div class="consent-choose" data-consent-blocked hidden>
+    <p class="consent-text" data-testid="consent-blocked">
+      Tu navegador pide que no te sigan (Do Not Track o Global Privacy Control), así que aquí no medimos nada.
+      <a href="/privacidad/">Lee la política</a>
+    </p>
+    <div class="consent-actions">
+      <button type="button" class="consent-btn" data-consent-close data-testid="consent-close">Cerrar</button>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { startAnalytics, stopAnalytics, track } from "./analytics";
+  import { CONSENT_KEY, type ConsentChoice, blocksTracking, decideConsent, parseConsent, serializeConsent } from "./consent";
+
+  interface PrivacyNavigator extends Navigator {
+    globalPrivacyControl?: boolean;
+  }
+  // Las pruebas meten una clave falsa por aquí (addInitScript) para no armar otro sitio.
+  const w = window as Window & { __TAKI_POSTHOG_KEY__?: string; doNotTrack?: string };
+
+  const banner = document.querySelector<HTMLElement>("[data-consent]");
+  if (banner) {
+    const version = banner.dataset.version!;
+    // La de la prueba gana a la del build: así, aunque el build traiga la real, la e2e nunca la usa.
+    const testing = Boolean(w.__TAKI_POSTHOG_KEY__);
+    const key = w.__TAKI_POSTHOG_KEY__ || banner.dataset.key || "";
+    const nav = navigator as PrivacyNavigator;
+    const signals = { doNotTrack: nav.doNotTrack ?? w.doNotTrack, globalPrivacyControl: nav.globalPrivacyControl };
+    const choose = banner.querySelector<HTMLElement>("[data-consent-choose]")!;
+    const blocked = banner.querySelector<HTMLElement>("[data-consent-blocked]")!;
+    let opener: HTMLElement | null = null;
+
+    const stored = () => {
+      try {
+        return parseConsent(localStorage.getItem(CONSENT_KEY));
+      } catch {
+        return null;
+      }
+    };
+    const save = (choice: ConsentChoice) => {
+      try {
+        localStorage.setItem(CONSENT_KEY, serializeConsent(choice, version));
+      } catch {
+        // Sin localStorage (modo privado estricto) la elección vale solo para esta página.
+      }
+    };
+
+    const show = (fromPrefs: boolean) => {
+      const isBlocked = blocksTracking(signals);
+      choose.hidden = isBlocked;
+      blocked.hidden = !isBlocked;
+      banner.hidden = false;
+      // Al abrirlo desde el pie, el foco pasa al banner para que se lea; al elegir, vuelve al botón.
+      if (fromPrefs) banner.focus();
+    };
+    const hide = () => {
+      banner.hidden = true;
+      opener?.focus();
+      opener = null;
+    };
+
+    const decision = decideConsent(stored(), version, signals);
+    if (decision === "ask") show(false);
+    else if (decision === "granted" && key) void startAnalytics(key, { testing });
+
+    banner.querySelector("[data-consent-accept]")!.addEventListener("click", () => {
+      save("accepted");
+      hide();
+      if (!key) return;
+      void startAnalytics(key, { testing });
+      track("site_consent", { accepted: true });
+    });
+    banner.querySelector("[data-consent-reject]")!.addEventListener("click", () => {
+      save("rejected");
+      stopAnalytics();
+      hide();
+    });
+    banner.querySelector("[data-consent-close]")!.addEventListener("click", hide);
+
+    for (const button of document.querySelectorAll<HTMLElement>("[data-consent-open]")) {
+      button.hidden = false;
+      button.addEventListener("click", () => {
+        opener = button;
+        show(true);
+      });
+    }
+  }
+</script>
+
+<style>
+  .consent {
+    position: fixed;
+    z-index: 50;
+    left: 50%;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    width: min(640px, calc(100% - 24px));
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  .consent[hidden],
+  .consent-choose[hidden] {
+    display: none;
+  }
+  .consent:focus {
+    outline: none;
+  }
+  .consent:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 3px;
+  }
+  .consent-choose {
+    display: flex;
+    align-items: center;
+    gap: 12px 18px;
+  }
+  .consent-text {
+    flex: 1;
+    margin: 0;
+  }
+  .consent-actions {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  /* «Aceptar» y «Rechazar» iguales a propósito: ninguno empuja más que el otro. */
+  .consent-btn {
+    min-width: 104px;
+    min-height: 40px;
+    padding: 0 16px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  /* La landing: el vidrio de la barra de arriba. */
+  .consent-landing {
+    padding: 14px 14px 14px 20px;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--surface-1) 96%, transparent), color-mix(in srgb, var(--surface-0) 96%, transparent));
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+    box-shadow: var(--glass-shadow);
+    color: var(--ink-soft);
+  }
+  .consent-landing a {
+    color: var(--brand-2);
+    text-underline-offset: 3px;
+  }
+  .consent-landing .consent-btn {
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--ink);
+  }
+  .consent-landing .consent-btn:hover {
+    border-color: var(--ink-muted);
+  }
+
+  /* El manual y la wiki: plano, con los colores del tema de Starlight (que salen de los tokens). */
+  .consent-docs {
+    padding: 14px 14px 14px 18px;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.75rem;
+    background: var(--sl-color-bg-nav);
+    box-shadow: var(--sl-shadow-md);
+    color: var(--sl-color-gray-2);
+  }
+  .consent-docs a {
+    color: var(--sl-color-text-accent);
+  }
+  .consent-docs .consent-btn {
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+    background: var(--sl-color-bg);
+    color: var(--sl-color-white);
+  }
+  .consent-docs .consent-btn:hover {
+    border-color: var(--sl-color-text-accent);
+    color: var(--sl-color-text-accent);
+  }
+
+  /* En el celular, el texto arriba y los dos botones repartidos abajo, sin tapar más de la cuenta. */
+  @media (max-width: 760px) {
+    .consent {
+      bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+      width: calc(100% - 20px);
+    }
+    .consent-choose {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .consent-actions .consent-btn {
+      flex: 1;
+      min-width: 0;
+    }
+    /* En la landing, abajo quedan «Descargar» y «Ver en GitHub» del hero: el banner va arriba,
+       justo bajo la barra, encima del logo (que es adorno), y no tapa ningún botón. */
+    .consent-landing {
+      top: calc(80px + env(safe-area-inset-top, 0px));
+      bottom: auto;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .consent-btn {
+      transition:
+        border-color 0.15s ease,
+        color 0.15s ease;
+    }
+  }
+</style>

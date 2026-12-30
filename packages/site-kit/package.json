@@ -2,7 +2,7 @@
   "name": "@taki/site-kit",
   "version": "0.2.8",
   "private": true,
-  "description": "Piezas compartidas por la landing, el manual y la wiki: enlaces con la ruta base, revisión de enlaces, el enlace a la landing y lo de IA (Markdown de cada página y «Copiar para IA»).",
+  "description": "Piezas compartidas por la landing, el manual y la wiki: enlaces con la ruta base, revisión de enlaces, el enlace a la landing, lo de IA (Markdown de cada página y «Copiar para IA») y el banner de cookies con la analítica (PostHog solo tras «Aceptar»).",
   "type": "module",
   "exports": {
     "./rehype-base-links": "./src/rehype-base-links.ts",
@@ -13,10 +13,16 @@
     "./page-markdown": "./src/page-markdown.ts",
     "./AiActions.astro": "./src/AiActions.astro",
     "./astro-ai-docs": "./src/astro-ai-docs.ts",
-    "./llms": "./src/llms.ts"
+    "./llms": "./src/llms.ts",
+    "./consent": "./src/consent.ts",
+    "./events": "./src/events.ts",
+    "./analytics": "./src/analytics.ts",
+    "./ConsentBanner.astro": "./src/ConsentBanner.astro",
+    "./DocsConsent.astro": "./src/DocsConsent.astro"
   },
   "dependencies": {
     "hast-util-select": "6.0.5",
+    "posthog-js": "1.467.18",
     "rehype-parse": "9.0.1",
     "rehype-remark": "10.0.1",
     "remark-gfm": "4.0.1",

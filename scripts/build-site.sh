@@ -3,6 +3,7 @@
 # wiki en /wiki/. La URL pública sale de SITE_URL (sin ella, la de desarrollo).
 #   bash scripts/build-site.sh
 #   SITE_URL=https://taki.de-ley.com bash scripts/build-site.sh
+#   SITE_ANALYTICS=1 bash scripts/build-site.sh   (con la clave de PostHog del .env)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ -n "${CI:-}" ] && [ -z "${SITE_URL:-}" ]; then
@@ -10,6 +11,20 @@ if [ -n "${CI:-}" ] && [ -z "${SITE_URL:-}" ]; then
   exit 1
 fi
 export SITE_URL="${SITE_URL:-http://localhost:4330}"
+
+# La clave del proyecto de PostHog para la analítica del sitio (la pública, phc_…). En la CI
+# llega como PUBLIC_POSTHOG_KEY desde el secreto POSTHOG_API_KEY; en local sale de
+# POSTHOG_API_KEY del entorno y, solo con SITE_ANALYTICS=1, de la línea del .env. Sin clave
+# el banner de cookies sale igual, pero «Aceptar» no carga PostHog: así nada de lo que pruebas
+# en tu compu llega al proyecto real. La clave nunca se imprime.
+if [ -z "${PUBLIC_POSTHOG_KEY:-}" ]; then
+  PUBLIC_POSTHOG_KEY="${POSTHOG_API_KEY:-}"
+  if [ -z "$PUBLIC_POSTHOG_KEY" ] && [ "${SITE_ANALYTICS:-}" = 1 ] && [ -f .env ]; then
+    PUBLIC_POSTHOG_KEY="$( (grep '^POSTHOG_API_KEY=' .env || true) | head -n 1 | cut -d= -f2- | tr -d "\r\"'")"
+  fi
+fi
+export PUBLIC_POSTHOG_KEY
+echo "Analítica del sitio: $([ -n "$PUBLIC_POSTHOG_KEY" ] && echo "con clave" || echo "sin clave (Aceptar no carga PostHog)")"
 
 bun run tokens
 bun run --cwd apps/site build

@@ -6,6 +6,7 @@
 // el reloj de los golpes son uno solo. Mientras suena, la página late con los golpes de
 // beats.json: el brillo de fondo aquí y las notas del logo en hero-notes, que escucha el
 // evento «taki:beat». Con movimiento reducido suena igual, pero nada late.
+import { track } from "@taki/site-kit/analytics";
 import {
   type Beats,
   type MusicFormat,
@@ -373,6 +374,8 @@ if (button) {
   button.addEventListener("click", () => {
     if (state === "off") turnOn();
     else turnOff();
+    // Solo los toques: la música que vuelve sola al cambiar de página no cuenta.
+    track("site_music_toggled", { on: state !== "off" });
   });
 
   // Con la pestaña escondida no suena; al volver, sigue si la habías dejado prendida.

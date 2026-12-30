@@ -6,6 +6,8 @@ export const ROADMAP_URL = `${REPO_URL}/blob/main/docs/ROADMAP.md`;
 export const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
 export const TERMS_URL = `${REPO_URL}/blob/main/docs/legal/terminos.md`;
 export const PRIVACY_URL = `${REPO_URL}/blob/main/docs/legal/privacidad.md`;
+// La misma política publicada en el sitio, con la sección de las cookies del sitio.
+export const PRIVACY_PATH = "/privacidad/";
 export const MANUAL_PATH = "/manual/";
 export const WIKI_PATH = "/wiki/";
 export const INSTALL_PATH = "/manual/empezar/instalar/";
