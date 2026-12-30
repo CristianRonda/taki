@@ -19,12 +19,10 @@ export function softwareApplicationLd({ site, version }: { site: URL; version: s
     softwareVersion: version,
     license: LICENSE_URL,
     url: home(site),
+    // El repo es la otra cara de Taki. No va un Organization: Taki es el producto, no quien lo hace.
+    sameAs: [REPO_URL],
     description: HERO.lead,
   };
-}
-
-export function organizationLd({ site }: { site: URL }) {
-  return { "@context": CONTEXT, "@type": "Organization", name: "Taki", url: home(site), sameAs: [REPO_URL] };
 }
 
 export function websiteLd({ site }: { site: URL }) {

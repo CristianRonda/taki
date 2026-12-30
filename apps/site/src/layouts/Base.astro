@@ -14,8 +14,10 @@ interface Props {
   /** Ruta de la imagen para compartir; sale como URL absoluta porque las redes no resuelven relativas. */
   ogImage?: string;
   jsonLd?: object[];
+  /** Para el 404: que los buscadores no lo guarden y sin URL canónica (no es una página de verdad). */
+  noindex?: boolean;
 }
-const { title, description, ogImage = "/og/taki-og.png", jsonLd = [] } = Astro.props;
+const { title, description, ogImage = "/og/taki-og.png", jsonLd = [], noindex = false } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const image = new URL(ogImage, Astro.site);
 const isRoot = Astro.url.pathname === "/";
@@ -30,7 +32,7 @@ const ldJson = (ld: object) => JSON.stringify(ld).replace(/</g, "\\u003c");
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
-    <link rel="canonical" href={canonical} />
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
     <meta name="theme-color" content={color["surface-0"]} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <meta property="og:type" content="website" />

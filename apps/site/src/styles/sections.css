@@ -105,12 +105,16 @@
   inset: 0;
   border-radius: inherit;
 }
-.card-link h3 a:focus-visible {
-  outline: none;
-}
-.card-link:has(a:focus-visible) {
-  outline: 2px solid var(--brand-2);
-  outline-offset: 3px;
+/* La tarjeta entera lleva el anillo de foco. Sin :has() (Firefox de antes de la 121) se
+   queda el del enlace, para que el foco siempre se vea. */
+@supports selector(:has(*)) {
+  .card-link h3 a:focus-visible {
+    outline: none;
+  }
+  .card-link:has(a:focus-visible) {
+    outline: 2px solid var(--brand-2);
+    outline-offset: 3px;
+  }
 }
 .card-link:hover {
   border-color: color-mix(in srgb, var(--brand-2) 60%, var(--line));

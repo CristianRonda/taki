@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { FAQ, HERO } from "./content";
 import { LICENSE_URL, RELEASES_URL, REPO_URL } from "./links";
-import { faqLd, organizationLd, softwareApplicationLd, websiteLd } from "./seo";
+import { faqLd, softwareApplicationLd, websiteLd } from "./seo";
 
 const site = new URL("https://taki.example.com");
 
@@ -17,14 +17,11 @@ test("SoftwareApplication cuenta que Taki es gratis, de código abierto y para l
   expect(ld.softwareVersion).toBe("1.2.3");
   expect(ld.license).toBe(LICENSE_URL);
   expect(ld.url).toBe("https://taki.example.com/");
+  expect(ld.sameAs).toEqual([REPO_URL]);
   expect(ld.description).toBe(HERO.lead);
 });
 
-test("Organization apunta al repo y WebSite a la raíz del sitio", () => {
-  const org = organizationLd({ site });
-  expect(org["@type"]).toBe("Organization");
-  expect(org.sameAs).toEqual([REPO_URL]);
-  expect(org.url).toBe("https://taki.example.com/");
+test("WebSite apunta a la raíz del sitio", () => {
   const web = websiteLd({ site });
   expect(web["@type"]).toBe("WebSite");
   expect(web.url).toBe("https://taki.example.com/");
@@ -43,6 +40,6 @@ test("FAQPage lleva las mismas preguntas que se ven en la página", () => {
 });
 
 test("ningún JSON-LD deja un campo sin valor", () => {
-  const all = [softwareApplicationLd({ site, version: "1.2.3" }), organizationLd({ site }), websiteLd({ site }), faqLd(FAQ)];
+  const all = [softwareApplicationLd({ site, version: "1.2.3" }), websiteLd({ site }), faqLd(FAQ)];
   for (const ld of all) expect(JSON.stringify(ld)).not.toContain("undefined");
 });
