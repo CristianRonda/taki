@@ -266,7 +266,7 @@ La integración continua ([`ci.yml`](.github/workflows/ci.yml)) corre lo mismo e
 | `crates/taki-server`                  | Servidor (axum): WebSocket, API, audio, web. Binario `taki`.                                                                            |
 | `apps/web`                            | Web en React: `/tv`, `/join` y `/phone`, `/admin`, `/debug`. Prueba e2e con Playwright.                                                 |
 | `apps/desktop`                        | App de escritorio (Tauri 2) que arranca el servidor y muestra la TV.                                                                    |
-| `apps/site`                           | La landing pública y el sitio unido con el manual y la wiki.                                                                            |
+| `apps/site`                           | La landing pública (historia en 3D con los clips reales) y el sitio unido con el manual y la wiki.                                      |
 | `apps/manual`                         | Manual de usuario (Astro Starlight) con capturas generadas por Playwright.                                                              |
 | `apps/wiki`                           | Wiki técnica (Astro Starlight): publica los `.md` de `docs/` con sus diagramas.                                                         |
 | `packages/site-kit`                   | Piezas compartidas del sitio: ruta base y revisión de enlaces.                                                                          |
