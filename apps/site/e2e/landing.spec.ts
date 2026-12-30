@@ -73,7 +73,9 @@ test("si la historia 3D no baja, la sección pasa sus videos de CSS", async ({ p
   await scrollStory(page, 0.1);
   await expect(page.getByTestId("story-canvas")).toHaveCount(0);
   const tv = page.locator(".css-tv video[data-on=true]");
-  await expect.poll(() => tv.evaluate((v: HTMLVideoElement) => !v.paused), { timeout: 5_000 }).toBe(true);
+  // Con la compu cargada (dos navegadores a la vez), un video sin audio puede tardar más de 5 s
+  // en arrancar; lo que importa es que arranque, no cuánto tarda.
+  await expect.poll(() => tv.evaluate((v: HTMLVideoElement) => !v.paused), { timeout: SOFTWARE_GL_MS }).toBe(true);
 });
 
 test("si el logo de notas no baja, no se promete que el logo se vuelve música", async ({ page }) => {
