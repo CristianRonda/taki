@@ -5,6 +5,7 @@
 import {
   AdditiveBlending,
   AmbientLight,
+  BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
@@ -31,9 +32,10 @@ import {
 } from "three";
 import Lenis from "lenis";
 import "lenis/dist/lenis.css";
-import { color } from "@taki/design-tokens";
+import { color, fonts } from "@taki/design-tokens";
 import { CLIPS, type Clip } from "../lib/clips";
 import { fpsVerdict } from "../lib/enhance";
+import { type Paint, PHONE_LOOK, SCREEN_ASPECT, TITANIUM, TITANIUM_SIDE, drawScreen } from "../lib/phone";
 import { type Pose, storyPose, storyProgress, storyStep } from "../lib/story";
 
 const DPR_MAX = 2;
@@ -53,14 +55,14 @@ interface Layout {
   // angosta del celular queda el doble de alto en proporción.
   stand: number;
 }
-const WIDE: Layout = { frameW: 2.0, tv: [0, 0], phone: [0, 0], phoneScale: 1.08, stand: 1 };
-const NARROW: Layout = { frameW: 1.76, tv: [0.12, -0.09], phone: [-0.15, 0.18], phoneScale: 1.55, stand: 2 };
+const WIDE: Layout = { frameW: 2.0, tv: [0, 0], phone: [0, 0], phoneScale: 1.17, stand: 1 };
+const NARROW: Layout = { frameW: 1.76, tv: [0.12, -0.09], phone: [-0.098, 0.114], phoneScale: 1.378, stand: 2 };
 const FADE_MS = 350;
 const REVEAL_MS = 600;
 
 // Las medidas copian a los aparatos de CSS (story.css) en proporción al ancho: la TV con su
-// marco de 10 px y esquinas de 14 px en 628 px, y un pie bajo y ancho debajo; el celular con
-// marco de 7 px y esquinas de 28 px en 200 px.
+// marco de 10 px y esquinas de 14 px en 628 px, y un pie bajo y ancho debajo; el celular sale
+// de lib/phone.ts, lo mismo que el de CSS.
 const TV_W = 1.64;
 const TV_BORDER = 0.026;
 const TV_SCREEN_W = TV_W - TV_BORDER * 2;
@@ -68,19 +70,39 @@ const TV_SCREEN_H = (TV_SCREEN_W * 720) / 1280;
 const TV = { w: TV_W, h: TV_SCREEN_H + TV_BORDER * 2, d: 0.05, r: 0.037, screenW: TV_SCREEN_W, screenH: TV_SCREEN_H };
 const STAND = { w: TV_W * 0.26, h: 0.034, d: 0.05, gap: 0.026 };
 const PHONE_W = 0.4;
-const PHONE_BORDER = 0.014;
-const PHONE_SCREEN_W = PHONE_W - PHONE_BORDER * 2;
-const PHONE_SCREEN_H = (PHONE_SCREEN_W * 682) / 406;
-const PHONE = { w: PHONE_W, h: PHONE_SCREEN_H + PHONE_BORDER * 2, d: 0.036, r: 0.056, screenW: PHONE_SCREEN_W, screenH: PHONE_SCREEN_H };
+const PHONE = {
+  w: PHONE_W,
+  h: PHONE_W * PHONE_LOOK.aspect,
+  d: 0.04,
+  r: PHONE_W * PHONE_LOOK.radius,
+  edge: PHONE_W * PHONE_LOOK.edge,
+  screenW: PHONE_W * PHONE_LOOK.screen.w,
+  screenH: PHONE_W * PHONE_LOOK.screen.h,
+  screenR: PHONE_W * PHONE_LOOK.screen.r,
+};
+// Lo que se pinta encima del clip del celular (isla, barras), en px de ancho del canvas.
+const PHONE_CHROME_PX = 512;
 
 const c = (name: keyof typeof color) => new Color(color[name]);
 
-// Un rectángulo redondeado con las UV de 0 a 1, para que el clip llene la pantalla sin
-// estirarse ni salirse de las esquinas.
-function roundedRectShape(w: number, h: number, r: number): Shape {
+// Un rectángulo redondeado. Las esquinas del celular son arcos de círculo, como el
+// border-radius del de CSS; las de la TV, curvas más cerradas (en sus esquinas chicas no se nota).
+function roundedRectShape(w: number, h: number, r: number, circular = false): Shape {
   const x = -w / 2;
   const y = -h / 2;
   const s = new Shape();
+  if (circular) {
+    s.moveTo(x + r, y);
+    s.lineTo(x + w - r, y);
+    s.absarc(x + w - r, y + r, r, -Math.PI / 2, 0, false);
+    s.lineTo(x + w, y + h - r);
+    s.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2, false);
+    s.lineTo(x + r, y + h);
+    s.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI, false);
+    s.lineTo(x, y + r);
+    s.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5, false);
+    return s;
+  }
   s.moveTo(x + r, y);
   s.lineTo(x + w - r, y);
   s.quadraticCurveTo(x + w, y, x + w, y + r);
@@ -93,11 +115,91 @@ function roundedRectShape(w: number, h: number, r: number): Shape {
   return s;
 }
 
-function screenGeometry(w: number, h: number, r: number): ShapeGeometry {
-  const g = new ShapeGeometry(roundedRectShape(w, h, r), 10);
+// La pantalla con las UV de 0 a 1, para que el clip la llene sin estirarse ni salirse de las
+// esquinas. Con `uv` el clip ocupa solo ese rectángulo (en coordenadas de la pantalla); fuera de
+// él la textura repite su borde, que en el celular queda tapado por la barra de estado y la del
+// navegador.
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+function screenGeometry(w: number, h: number, r: number, circular = false, uvRect: Rect = { x: -w / 2, y: -h / 2, w, h }): ShapeGeometry {
+  const g = new ShapeGeometry(roundedRectShape(w, h, r, circular), 16);
   const uv = g.attributes.uv!;
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) + w / 2) / w, (uv.getY(i) + h / 2) / h);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) - uvRect.x) / uvRect.w, (uv.getY(i) - uvRect.y) / uvRect.h);
   return g;
+}
+
+// El canto metálico del celular visto de frente: un anillo entre el borde y el marco negro,
+// con el degradado diagonal de TITANIUM. Se arma a mano, con muchos puntos por lado, para que
+// el degradado no se salte colores en los lados largos.
+function ringGeometry(w: number, h: number, r: number, inset: number, stops: readonly [number, Color][]): BufferGeometry {
+  const outer = roundedRectPoints(w, h, r);
+  const inner = roundedRectPoints(w - inset * 2, h - inset * 2, r - inset);
+  const n = outer.length;
+  const pos = new Float32Array(n * 2 * 3);
+  const col = new Float32Array(n * 2 * 3);
+  const tmp = new Color();
+  [outer, inner].forEach((pts, k) =>
+    pts.forEach(([x, y], i) => {
+      const at = (i * 2 + k) * 3;
+      pos.set([x, y, 0], at);
+      // Como «to bottom right» en CSS: 0 en la esquina de arriba a la izquierda, 1 en la de abajo a la derecha.
+      gradientAt(stops, ((x + w / 2) / w + (h / 2 - y) / h) / 2, tmp);
+      col.set([tmp.r, tmp.g, tmp.b], at);
+    }),
+  );
+  const index: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const [a, b, c2, d] = [i * 2, i * 2 + 1, ((i + 1) % n) * 2, ((i + 1) % n) * 2 + 1];
+    index.push(a, c2, b, b, c2, d);
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute("position", new BufferAttribute(pos, 3));
+  geo.setAttribute("color", new BufferAttribute(col, 3));
+  geo.setIndex(index);
+  return geo;
+}
+
+// El contorno de un rectángulo con esquinas de círculo, con la misma cantidad de puntos por
+// tramo en cualquier tamaño: así el contorno de afuera y el de adentro del anillo se corresponden.
+function roundedRectPoints(w: number, h: number, r: number, perPiece = 24): [number, number][] {
+  const [x0, x1, y0, y1] = [-w / 2 + r, w / 2 - r, -h / 2 + r, h / 2 - r];
+  const pts: [number, number][] = [];
+  const line = (ax: number, ay: number, bx: number, by: number) => {
+    for (let i = 0; i < perPiece; i++) pts.push([ax + ((bx - ax) * i) / perPiece, ay + ((by - ay) * i) / perPiece]);
+  };
+  const arc = (cx: number, cy: number, from: number) => {
+    for (let i = 0; i < perPiece; i++) {
+      const a = from + ((Math.PI / 2) * i) / perPiece;
+      pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]);
+    }
+  };
+  line(x0, -h / 2, x1, -h / 2);
+  arc(x1, y0, -Math.PI / 2);
+  line(w / 2, y0, w / 2, y1);
+  arc(x1, y1, 0);
+  line(x1, h / 2, x0, h / 2);
+  arc(x0, y1, Math.PI / 2);
+  line(-w / 2, y1, -w / 2, y0);
+  arc(x0, y0, Math.PI);
+  return pts;
+}
+
+// El color en `t` de un degradado de varios tramos; mezcla en sRGB, como los degradados de CSS.
+function gradientAt(stops: readonly [number, Color][], t: number, out: Color): Color {
+  const i = stops.findIndex(([at]) => at >= Math.min(1, Math.max(0, t)));
+  if (i <= 0) return out.copy(stops[Math.max(0, i)]![1]);
+  const [a, ca] = stops[i - 1]!;
+  const [b, cb] = stops[i]!;
+  const end = cb.clone().convertLinearToSRGB();
+  return out
+    .copy(ca)
+    .convertLinearToSRGB()
+    .lerp(end, (t - a) / Math.max(1e-6, b - a))
+    .convertSRGBToLinear();
 }
 
 function gradientTexture(draw: (g: CanvasRenderingContext2D, size: number) => void, size = 256): CanvasTexture {
@@ -131,6 +233,27 @@ function glareTexture(): CanvasTexture {
     g.fillStyle = grad;
     g.fillRect(0, 0, s, s);
   }, 128);
+}
+
+// La isla, la barra de estado y la del navegador del celular (lib/phone.ts), en un canvas. Se
+// vuelve a pintar cuando llega la letra de la página, para que el texto sea el mismo del CSS.
+function phoneChromeTexture(maxAniso: number): CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = PHONE_CHROME_PX;
+  canvas.height = Math.round(PHONE_CHROME_PX * SCREEN_ASPECT);
+  const g = canvas.getContext("2d")!;
+  const t = new CanvasTexture(canvas);
+  t.colorSpace = SRGBColorSpace;
+  t.anisotropy = maxAniso;
+  const paint = () => {
+    drawScreen(g, PHONE_CHROME_PX, fonts.sans);
+    t.needsUpdate = true;
+  };
+  paint();
+  void Promise.all([500, 600].map((w) => document.fonts?.load(`${w} 24px ${fonts.sans}`)))
+    .then(paint)
+    .catch(() => undefined);
+  return t;
 }
 
 interface Screen {
@@ -246,8 +369,10 @@ function buildSceneWith(renderer: WebGLRenderer) {
   const standMat = new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
   const standTop = mixSrgb(mixSrgb(c("surface-0"), c("ink"), 0.28), c("brand"), 0.18);
   const standBottom = mixSrgb(c("surface-0"), c("brand"), 0.14);
-  const phoneFrame = matte(0.18);
-  const phoneRim = matte(0.26);
+  // El celular: marco negro de frente, canto de titanio y botones del mismo metal.
+  const paint = (p: Paint) => (p.b ? mixSrgb(c(p.a), c(p.b), p.t!) : c(p.a));
+  const phoneBezel = matte(0);
+  const titanium = new MeshStandardMaterial({ color: paint(TITANIUM_SIDE), roughness: 0.4, metalness: 0.3 });
   const glare = glareTexture();
 
   const loader = new TextureLoader();
@@ -258,9 +383,18 @@ function buildSceneWith(renderer: WebGLRenderer) {
     return t;
   }
 
-  function buildScreen(clips: Clip[], w: number, h: number, r: number, z: number): { screen: Screen; group: Group } {
+  // `phone` lleva el clip en su rectángulo (lib/phone.ts) y, encima, lo que pinta `overlay`.
+  function buildScreen(
+    clips: Clip[],
+    w: number,
+    h: number,
+    r: number,
+    z: number,
+    phone?: { clip: Rect; overlay: Texture },
+  ): { screen: Screen; group: Group } {
     const group = new Group();
-    const geo = screenGeometry(w, h, r);
+    const geo = screenGeometry(w, h, r, Boolean(phone), phone?.clip);
+    const plain = phone ? screenGeometry(w, h, r, true) : geo;
     const posters = clips.map(posterTexture);
     const mk = (order: number, dz: number) => {
       const m = new Mesh(geo, new MeshBasicMaterial({ map: posters[0]!, toneMapped: false, transparent: true }));
@@ -271,8 +405,18 @@ function buildSceneWith(renderer: WebGLRenderer) {
     };
     const layers: Screen["layers"] = [mk(2, 0), mk(3, 0.0006)];
     layers[1].material.opacity = 0;
+    if (phone) {
+      const chrome = new Mesh(
+        plain,
+        new MeshBasicMaterial({ map: phone.overlay, transparent: true, depthWrite: false, toneMapped: false }),
+      );
+      chrome.material.userData.keepTransparent = true;
+      chrome.position.z = z + 0.0012;
+      chrome.renderOrder = 4;
+      group.add(chrome);
+    }
     const shine = new Mesh(
-      geo,
+      plain,
       new MeshBasicMaterial({
         map: glare,
         blending: AdditiveBlending,
@@ -282,8 +426,8 @@ function buildSceneWith(renderer: WebGLRenderer) {
         toneMapped: false,
       }),
     );
-    shine.position.z = z + 0.0012;
-    shine.renderOrder = 4;
+    shine.position.z = z + 0.0018;
+    shine.renderOrder = 5;
     group.add(shine);
     return {
       group,
@@ -310,9 +454,9 @@ function buildSceneWith(renderer: WebGLRenderer) {
 
   // Un cuerpo con esquinas redondeadas y un poco de bisel: el frente es el marco y el canto,
   // el borde más claro.
-  function slab(w: number, h: number, d: number, r: number, front: Material, side: Material): Mesh {
+  function slab(w: number, h: number, d: number, r: number, front: Material, side: Material, circular = false): Mesh {
     const bevel = Math.min(0.006, d / 4);
-    const geo = new ExtrudeGeometry(roundedRectShape(w - bevel * 2, h - bevel * 2, r - bevel), {
+    const geo = new ExtrudeGeometry(roundedRectShape(w - bevel * 2, h - bevel * 2, r - bevel, circular), {
       depth: d - bevel * 2,
       bevelEnabled: true,
       bevelThickness: bevel,
@@ -341,17 +485,42 @@ function buildSceneWith(renderer: WebGLRenderer) {
   tv.add(glow(color.brand, 4.2, 3, -0.35), tvBody, stand, tvScr.group);
   scene.add(tv);
 
-  // El celular, como el de CSS: un marco gris mate con esquinas redondas, sin cámara ni botones.
+  // El celular, como el de CSS: marco negro fino, canto de titanio con su degradado, botones a
+  // los costados y, en la pantalla, el clip con la isla y las barras encima.
   const phone = new Group();
-  const phoneBody = slab(PHONE.w, PHONE.h, PHONE.d, PHONE.r, phoneFrame, phoneRim);
-  const phoneScr = buildScreen(
-    [CLIPS.phoneJoin, CLIPS.phoneAdd],
-    PHONE.screenW,
-    PHONE.screenH,
-    PHONE.r - PHONE_BORDER,
-    PHONE.d / 2 + 0.0008,
+  const phoneBody = slab(PHONE.w, PHONE.h, PHONE.d, PHONE.r, phoneBezel, titanium, true);
+  const ring = new Mesh(
+    ringGeometry(
+      PHONE.w,
+      PHONE.h,
+      PHONE.r,
+      PHONE.edge,
+      TITANIUM.map(([at, p]) => [at, paint(p)]),
+    ),
+    new MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
   );
-  phone.add(glow(color["brand-2"], 1.5, 1.8, -0.25), phoneBody, phoneScr.group);
+  ring.position.z = PHONE.d / 2 + 0.0006;
+  ring.renderOrder = 1;
+  const buttons = new Group();
+  const btnDepth = PHONE_W * PHONE_LOOK.buttons.depth;
+  for (const [side, spans] of [
+    [-1, PHONE_LOOK.buttons.left],
+    [1, PHONE_LOOK.buttons.right],
+  ] as const) {
+    for (const [from, to] of spans) {
+      const b = new Mesh(new BoxGeometry(btnDepth * 2, (to - from) * PHONE.h, PHONE.d * 0.4), titanium);
+      b.position.set((side * PHONE.w) / 2, PHONE.h / 2 - ((from + to) / 2) * PHONE.h, 0);
+      buttons.add(b);
+    }
+  }
+  const chrome = phoneChromeTexture(maxAniso);
+  const clip = PHONE_LOOK.clip;
+  const sw = PHONE.screenW;
+  const phoneScr = buildScreen([CLIPS.phoneJoin, CLIPS.phoneAdd], PHONE.screenW, PHONE.screenH, PHONE.screenR, PHONE.d / 2 + 0.0008, {
+    clip: { x: -sw / 2 + clip.x * sw, y: PHONE.screenH / 2 - (clip.y + clip.h) * sw, w: clip.w * sw, h: clip.h * sw },
+    overlay: chrome,
+  });
+  phone.add(glow(color["brand-2"], 1.6, 2.3, -0.25), buttons, phoneBody, ring, phoneScr.group);
   scene.add(phone);
 
   const screens = [tvScr.screen, phoneScr.screen];
@@ -745,7 +914,7 @@ function setOpacity(list: Material[], o: number): void {
     const base = baseOpacity.get(m)!;
     // Los opacos solo pasan a transparentes mientras aparecen: si no, se ordenan siempre
     // como transparentes. Three compila distinto un material opaco, así que se recompila.
-    const transparent = o < 1 || base < 1;
+    const transparent = o < 1 || base < 1 || m.userData.keepTransparent === true;
     if (m.transparent !== transparent) {
       m.transparent = transparent;
       m.needsUpdate = true;

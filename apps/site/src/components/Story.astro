@@ -5,6 +5,7 @@
 import "../styles/story.css";
 import { CLIPS, type Clip } from "../lib/clips";
 import { STORY } from "../lib/content";
+import { phoneCssVars, screenSvg } from "../lib/phone";
 
 // Cada pantalla tiene sus dos clips apilados; se ve el del paso y el otro espera en pausa.
 const tvClips: { clip: Clip; steps: string }[] = [
@@ -60,25 +61,28 @@ const phoneClips: { clip: Clip; steps: string }[] = [
           </div>
           <div class="css-tv-stand"></div>
         </div>
-        <div class="css-phone">
-          <div class="css-phone-screen">
-            {
-              phoneClips.map(({ clip, steps }) => (
-                <video
-                  muted
-                  loop
-                  playsinline
-                  preload="none"
-                  poster={clip.poster}
-                  width={clip.width}
-                  height={clip.height}
-                  data-clip-steps={steps}
-                >
-                  <source src={clip.webm} type="video/webm" />
-                  <source src={clip.mp4} type="video/mp4" />
-                </video>
-              ))
-            }
+        <div class="css-phone" style={phoneCssVars()}>
+          <div class="css-phone-body">
+            <div class="css-phone-screen">
+              {
+                phoneClips.map(({ clip, steps }) => (
+                  <video
+                    muted
+                    loop
+                    playsinline
+                    preload="none"
+                    poster={clip.poster}
+                    width={clip.width}
+                    height={clip.height}
+                    data-clip-steps={steps}
+                  >
+                    <source src={clip.webm} type="video/webm" />
+                    <source src={clip.mp4} type="video/mp4" />
+                  </video>
+                ))
+              }
+              <div class="css-phone-chrome" set:html={screenSvg()} />
+            </div>
           </div>
         </div>
       </div>

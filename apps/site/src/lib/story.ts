@@ -38,19 +38,19 @@ export function storyStep(progress: number): 0 | 1 | 2 {
 export const KEYFRAMES: readonly Pose[] = [
   {
     tv: { x: -0.17, y: 0.315, z: -0.4, ry: -0.38, rx: -0.14, s: 0.78, opacity: 0.2 },
-    phone: { x: 1.0, y: -0.38, z: 0.4, ry: -0.42, rz: -0.1, s: 1, opacity: 0 },
+    phone: { x: 0.982, y: -0.245, z: 0.4, ry: -0.42, rz: -0.1, s: 1, opacity: 0 },
   },
   {
     tv: { x: -0.17, y: 0.315, z: -0.4, ry: -0.38, rx: -0.14, s: 1, opacity: 1 },
-    phone: { x: 0.73, y: -0.38, z: 0.4, ry: -0.42, rz: -0.1, s: 1, opacity: 1 },
+    phone: { x: 0.712, y: -0.245, z: 0.4, ry: -0.42, rz: -0.1, s: 1, opacity: 1 },
   },
   {
     tv: { x: -0.175, y: 0.29, z: 0, ry: -0.17, rx: -0.07, s: 1, opacity: 1 },
-    phone: { x: 0.695, y: -0.364, z: 0.4, ry: -0.24, rz: 0.05, s: 1, opacity: 1 },
+    phone: { x: 0.677, y: -0.229, z: 0.4, ry: -0.24, rz: 0.05, s: 1, opacity: 1 },
   },
   {
     tv: { x: -0.19, y: 0.29, z: -0.12, ry: -0.07, rx: -0.035, s: 1, opacity: 1 },
-    phone: { x: 0.69, y: -0.34, z: 0.4, ry: -0.1, rz: 0.017, s: 1, opacity: 1 },
+    phone: { x: 0.672, y: -0.205, z: 0.4, ry: -0.1, rz: 0.017, s: 1, opacity: 1 },
   },
 ];
 
