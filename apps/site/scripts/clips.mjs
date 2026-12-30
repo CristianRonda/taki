@@ -134,7 +134,7 @@ function fakeVoice() {
   };
 }
 
-const LINK = "https://youtu.be/dQw4w9WgXcQ";
+const LINK = "https://youtu.be/T4k1N0ch3sA";
 
 async function main(browser) {
   const tvCtx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, baseURL: BASE });

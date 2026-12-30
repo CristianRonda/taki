@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Pasa las tomas crudas de scripts/takes/ a WebM (VP9), MP4 (H.264) y un póster AVIF
 # en public/clips/. Sin audio, a 30 fps. Falla si algún video pasa de 600 KB.
-# Uso: bash scripts/encode-clips.sh   (después de node scripts/clips.mjs)
+# Uso: bash scripts/encode-clips.sh [nombre…]   (después de node scripts/clips.mjs; sin nombres, todos)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -25,6 +25,7 @@ CUTS=(
 fail=0
 for row in "${CUTS[@]}"; do
   read -r name ss dur width crf_webm crf_mp4 fade <<<"$row"
+  if (( $# )) && [[ " $* " != *" $name "* ]]; then continue; fi
   src="$RAW/$name.mp4"
   [[ -f "$src" ]] || { echo "Falta $src: corre primero node scripts/clips.mjs" >&2; exit 1; }
   vf="scale=${width}:-2:flags=lanczos,fps=30"
