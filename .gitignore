@@ -21,3 +21,6 @@ apps/wiki/dist-una/
 # Bocetos del brainstorming y el build unido del sitio.
 .superpowers/
 dist-site/
+
+# Caché de tsc: cambia en cada build.
+apps/web/tsconfig.tsbuildinfo
