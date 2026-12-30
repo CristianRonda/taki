@@ -24,6 +24,16 @@
   position: relative;
   z-index: 2;
 }
+/* Las notas del hero se quedan de fondo en toda la página: una sombra suave detrás de los
+   pasos (como la de la bajada del hero) las apaga donde va el texto. */
+.story-copy::before {
+  content: "";
+  position: absolute;
+  inset: -12% -16%;
+  z-index: -1;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--surface-0) 78%, transparent), transparent);
+  pointer-events: none;
+}
 .story-eyebrow {
   font-family: var(--font-sans);
   font-size: 13px;

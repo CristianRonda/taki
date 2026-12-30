@@ -60,6 +60,15 @@ const SPRITE_PX = 48;
 const PARTS_PER_PX = 0.002;
 const PARTS_MIN = 1200;
 const PARTS_MAX = 2500;
+// Al terminar el hero las notas no se van: se quedan de fondo, transparentes, en toda la
+// página. Más apagadas al centro (donde va el texto) y más vivas en los bordes.
+const AMBIENT_ALPHA = 0.32;
+const AMBIENT_CENTER = 0.55;
+const AMBIENT_EDGE = 1.15;
+// De fondo se mueven tan despacio que 30 cuadros por segundo se ven igual y cuestan la mitad.
+const AMBIENT_FRAME_MS = 30;
+// Fuera de pantalla no se pinta: muchas notas terminan más allá del borde.
+const CULL_PX = 40;
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const ease = (t: number) => 1 - Math.pow(1 - t, 3);
@@ -129,6 +138,7 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
   let running = false;
   let lastHint = -1;
   let drewStill = false;
+  let lastDraw = 0;
 
   // Los puntos salen de un texto dibujado fuera de pantalla con la misma letra, tamaño y
   // lugar que el logo fijo del HTML, así el cambio de uno al otro no se nota.
@@ -140,10 +150,7 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
     canvas!.height = Math.round(H * dpr);
     ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
     sprites = makeSprites(dpr);
-    // Se leen una vez aquí y no en cada cuadro: leer medidas del DOM mientras se baja obliga
-    // al navegador a recalcular la página.
-    heroTop = hero!.offsetTop;
-    travel = hero!.offsetHeight - H;
+    measure();
 
     const style = getComputedStyle(word!);
     const size = parseFloat(style.fontSize);
@@ -231,6 +238,13 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
     drewStill = false;
   }
 
+  // Se leen al armar y cuando el hero cambia de tamaño, no en cada cuadro: leer medidas del
+  // DOM mientras se baja obliga al navegador a recalcular la página.
+  function measure(): void {
+    heroTop = hero!.offsetTop;
+    travel = hero!.offsetHeight - H;
+  }
+
   function progress(): number {
     if (travel <= 0) return 1;
     return clamp01((window.scrollY - heroTop) / travel);
@@ -253,7 +267,8 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
     const pp = 1 + pulse * 0.25;
     const fade = 1 - clamp01(p * 2.2);
     const noteScale = clamp01((p - 0.12) * 3);
-    const noteAlpha = 1 - clamp01((p - 0.7) / 0.3);
+    // 0 mientras el logo se deshace; 1 cuando las notas ya son el fondo de la página.
+    const amb = clamp01((p - 0.7) / 0.3);
     const wobK = 1.5 * Math.min(1, p * 20);
     const r = dotSize * pp;
 
@@ -296,12 +311,19 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
       }
       return;
     }
-    if (noteAlpha <= 0) return;
-    ctx!.globalAlpha = noteAlpha;
+    const midX = W / 2;
+    const midY = H / 2;
+    const half = Math.hypot(midX, midY);
     for (const q of notes) {
-      const x = q.x + (q.tx - q.x) * e;
-      const y = q.y + (q.ty - q.y) * e + Math.sin(t / 600 + q.ph) * wobK;
-      drawSprite(q.g, x, y, q.rot * e, (4 + q.s * noteScale) * pp);
+      // De fondo flotan y giran despacito, cada una a su ritmo.
+      const x = q.x + (q.tx - q.x) * e + Math.cos(t / 4200 + q.ph) * 5 * amb;
+      const y = q.y + (q.ty - q.y) * e + Math.sin(t / 600 + q.ph) * wobK * (1 - amb) + Math.sin(t / 3100 + q.ph * 1.7) * 8 * amb;
+      if (x < -CULL_PX || x > W + CULL_PX || y < -CULL_PX || y > H + CULL_PX) continue;
+      if (amb > 0) {
+        const edge = AMBIENT_CENTER + (AMBIENT_EDGE - AMBIENT_CENTER) * Math.min(1, Math.hypot(x - midX, y - midY) / half);
+        ctx!.globalAlpha = Math.min(1, 1 + (AMBIENT_ALPHA * edge - 1) * amb);
+      } else ctx!.globalAlpha = 1;
+      drawSprite(q.g, x, y, q.rot * e + Math.sin(t / 5200 + q.ph) * 0.18 * amb, (4 + q.s * noteScale) * pp);
     }
     ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
@@ -353,19 +375,20 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
       running = false;
       return;
     }
+    // Ya de fondo, el scroll no mueve las notas (el canvas está fijo): solo cuenta el vaivén,
+    // que va a 30 cuadros mientras no haya estela ni pulso.
+    if (p >= 1 && trail.length === 0 && pulse === 0 && t - lastDraw < AMBIENT_FRAME_MS) {
+      requestAnimationFrame(frame);
+      return;
+    }
+    lastDraw = t;
     ctx!.clearRect(0, 0, W, H);
-    if (p < 1) drawLogo(t, p);
+    drawLogo(t, p);
     drawTrail();
     ctx!.globalAlpha = 1;
     drewStill = still;
     pulse *= 0.9;
     if (pulse < 0.001) pulse = 0;
-    // Sin logo a la vista ni notas vivas no hay nada que pintar: se para hasta el próximo
-    // scroll o movimiento del cursor, para no gastar batería.
-    if (p >= 1 && trail.length === 0 && pulse === 0) {
-      running = false;
-      return;
-    }
     requestAnimationFrame(frame);
   }
 
@@ -406,6 +429,19 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
       wake?.();
     }, RESIZE_DEBOUNCE_MS);
   });
+  // Si algo cambia el alto de la página sin cambiar la ventana (una imagen o una fuente que
+  // llega tarde), el progreso se corre: se vuelve a medir el hero.
+  if ("ResizeObserver" in window) {
+    const ro = new ResizeObserver(() => {
+      // Antes del primer armado no hay alto de ventana guardado: build() mide entonces.
+      if (H === 0) return;
+      measure();
+      drewStill = false;
+      wake?.();
+    });
+    ro.observe(hero);
+    ro.observe(document.body);
+  }
   window.addEventListener(
     "scroll",
     () => {
