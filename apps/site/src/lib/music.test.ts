@@ -1,7 +1,18 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Beats, beatAt, formatOrder, musicUrl, parseBeats, pulseAt } from "./music";
+import {
+  type Beats,
+  CLOCK_TOLERANCE_S,
+  HANDOVER_LEAD_S,
+  beatAt,
+  followMedia,
+  formatOrder,
+  musicUrl,
+  parseBeats,
+  planHandover,
+  pulseAt,
+} from "./music";
 
 // Cuatro golpes por segundo y un compás cada cuatro: fácil de razonar.
 const B: Beats = { bpm: 240, duration: 2, beats: [0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75], bars: [0, 1] };
@@ -79,5 +90,44 @@ describe("pulseAt", () => {
       expect(v).toBeGreaterThanOrEqual(0);
       expect(v).toBeLessThanOrEqual(1);
     }
+  });
+});
+
+describe("planHandover", () => {
+  test("el loop arranca un poquito después, justo donde irá el <audio> en ese momento", () => {
+    const h = planHandover(12.3, 100, 71);
+    expect(h.when).toBeCloseTo(100 + HANDOVER_LEAD_S);
+    expect(h.offset).toBeCloseTo(12.3 + HANDOVER_LEAD_S);
+  });
+  test("si el <audio> está por terminar, el loop arranca dando la vuelta", () => {
+    const h = planHandover(70.98, 5, 71);
+    expect(h.offset).toBeCloseTo(0.03);
+    expect(h.offset).toBeGreaterThanOrEqual(0);
+    expect(h.offset).toBeLessThan(71);
+  });
+  test("el reloj de los golpes sigue igual al pasar del <audio> al loop", () => {
+    const ctxNow = 40;
+    const mediaTime = 8.2;
+    const before = followMedia(null, ctxNow, mediaTime);
+    const h = planHandover(mediaTime, ctxNow, 71);
+    // El mismo instante, con el reloj de antes y el de después, cae en el mismo segundo de la canción.
+    const songBefore = (((h.when - before) % 71) + 71) % 71;
+    const songAfter = h.when - h.startedAt;
+    expect(songAfter).toBeCloseTo(songBefore);
+    expect(beatAt(B, songAfter)).toEqual(beatAt(B, songBefore));
+  });
+});
+
+describe("followMedia", () => {
+  test("se ancla al <audio> la primera vez", () => {
+    expect(followMedia(null, 10, 2)).toBe(8);
+  });
+  test("ignora los saltitos del currentTime del <audio> y sigue el reloj suave", () => {
+    expect(followMedia(8, 10.3, 2.27)).toBe(8);
+    expect(followMedia(8, 10.3, 2.3 + CLOCK_TOLERANCE_S * 0.9)).toBe(8);
+  });
+  test("se vuelve a anclar si el <audio> se trabó o dio la vuelta", () => {
+    expect(followMedia(8, 12, 3)).toBe(9);
+    expect(followMedia(8, 80, 1)).toBe(79);
   });
 });

@@ -18,7 +18,7 @@ Todos los cambios importantes de Taki. El formato sigue
   celular que no aguanta la 3D se ven la TV y el celular sin 3D, y todo se lee sin JavaScript.
 - **Música en la página, si la quieres.** El botón «🔊 Ponle música» de arriba toca bajito
   un loop original con charango y quena, hecho con código, y la página late con los golpes.
-  Nunca suena solo y la música no se baja hasta que lo tocas.
+  Nunca suena solo y la música no se baja hasta que lo tocas; cuando lo tocas, suena al toque.
 - **Nuevo correo de contacto: taki@de-ley.com.** Los términos y la política de
   privacidad lo usan para dudas, quejas y pedidos sobre tus datos. Como cambió el texto,
   Taki te pide aceptarlos otra vez.

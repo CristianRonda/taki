@@ -1,14 +1,16 @@
 // La música de fondo de la landing, sin pantalla ni audio: qué archivo pedir, cómo leer el
 // mapa de golpes (public/audio/beats.json, lo escribe scripts/music.py --final) y en qué
-// golpe va la canción. El reproductor (scripts/music.ts) usa esto y lo prueba music.test.ts.
+// golpe va la canción, y cómo pasar del <audio> que arranca al toque al loop sin cortes.
+// El reproductor (scripts/music.ts) usa esto y lo prueba music.test.ts.
 
 export const MUSIC_BASE = "/audio/";
 export const BEATS_URL = `${MUSIC_BASE}beats.json`;
 
-// Bajita a propósito: es fondo, no una canción para escuchar. Entra despacio y se va rápido.
+// Bajita a propósito: es fondo, no una canción para escuchar. Entra rápido para que el toque
+// se sienta contestado, pero sin golpe; y se va todavía más rápido.
 export const MUSIC_GAIN = 0.5;
-export const FADE_IN_S = 1.5;
-export const FADE_OUT_S = 0.5;
+export const FADE_IN_S = 0.5;
+export const FADE_OUT_S = 0.3;
 
 // Solo para esta pestaña: si la prendiste, al volver de otra página sigue; mañana empieza callada.
 export const MUSIC_STORAGE_KEY = "taki-music";
@@ -97,4 +99,39 @@ export const PULSE_DECAY_S = 0.18;
 export function pulseAt(b: Beats, elapsed: number): number {
   const { since, downbeat } = beatAt(b, elapsed);
   return (downbeat ? 1 : 0.55) * Math.exp(-since / PULSE_DECAY_S);
+}
+
+// Al toque suena un <audio> que va bajando el archivo (arranca en cuanto llega el primer
+// pedazo), y mientras tanto se baja y decodifica el archivo entero para el loop sin huequito.
+// El relevo se agenda un poquito en el futuro, para que el loop arranque justo donde va el
+// <audio> y no a destiempo por lo que tarda en llegar la orden al hilo del audio. Los dos se
+// cruzan en unos milisegundos: es el mismo sonido alineado, así que no se nota.
+export const HANDOVER_LEAD_S = 0.05;
+export const CROSSFADE_S = 0.03;
+
+export interface Handover {
+  /** Cuándo arranca el loop, en el reloj del AudioContext. */
+  when: number;
+  /** Desde qué segundo de la canción arranca. */
+  offset: number;
+  /** Cuándo habría empezado la canción en ese reloj: el mismo `startedAt` que llevaba el <audio>. */
+  startedAt: number;
+}
+
+export function planHandover(mediaTime: number, ctxNow: number, duration: number, lead = HANDOVER_LEAD_S): Handover {
+  const when = ctxNow + lead;
+  const offset = (((mediaTime + lead) % duration) + duration) % duration;
+  return { when, offset, startedAt: when - offset };
+}
+
+// Un solo reloj para los golpes, antes y después del relevo: los segundos de la canción son
+// ctx.currentTime - startedAt. Con el <audio>, `startedAt` se ancla a su currentTime, que en
+// algunos navegadores avanza a saltos; por eso se sigue el reloj del AudioContext (que es
+// suave) y solo se vuelve a anclar si el <audio> se desvía de verdad (se trabó bajando, dio
+// la vuelta o lo pausaron).
+export const CLOCK_TOLERANCE_S = 0.05;
+export function followMedia(startedAt: number | null, ctxNow: number, mediaTime: number, tolerance = CLOCK_TOLERANCE_S): number {
+  const anchored = ctxNow - mediaTime;
+  if (startedAt === null) return anchored;
+  return Math.abs(startedAt - anchored) > tolerance ? anchored : startedAt;
 }
