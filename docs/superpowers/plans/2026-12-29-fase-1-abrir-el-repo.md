@@ -14,7 +14,7 @@ Spec: `docs/superpowers/specs/2026-12-29-landing-open-source-design.md` (Fase 1)
 
 - Licencia del código: **AGPL-3.0-only** (SPDX `AGPL-3.0-only`), texto oficial de la FSF sin cambios, en `LICENSE`.
 - Licencia comercial aparte, la vende el dueño.
-- **`CONTACTO_TAKI`**: la dirección de contacto pública para licencias comerciales, seguridad y conducta. **La da el dueño antes de empezar** (no se toma de ningún otro lado). En cada paso, `CONTACTO_TAKI` se reemplaza por esa dirección.
+- **`CONTACTO_TAKI` = `taki@de-ley.com`** (decisión del dueño): contacto público para licencias comerciales, seguridad y conducta. En cada paso, `CONTACTO_TAKI` se reemplaza por `taki@de-ley.com`. Ningún archivo usa otra dirección. El reenvío de ese correo (Cloudflare Email Routing) se configura en la Fase 3, antes de hacer público el repo.
 - CLA obligatorio en los PR, con CLA Assistant; firmas en la rama `cla-signatures`.
 - `robots.txt` deja pasar a todos los bots (decisión del dueño).
 - Textos en español ecuatoriano con tuteo, nunca voseo. Commits en español (`feat:`, `docs:`, `chore:`), **sin línea `Co-Authored-By`**. Sin push ni tags.
