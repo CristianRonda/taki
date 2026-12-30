@@ -1,0 +1,15 @@
+---
+// La barra de vidrio de arriba. En el celular solo quedan el logo y «Descargar»: el resto
+// también está más abajo en la página y no cabe sin apretar el texto.
+import "../styles/hero.css";
+import { MANUAL_PATH, RELEASES_URL, REPO_URL, WIKI_PATH } from "../lib/links";
+---
+
+<nav class="topbar" data-testid="nav" aria-label="Principal">
+  <a class="topbar-logo" href="/" aria-label="Taki, inicio">taki<span class="dot">.</span></a>
+  <a class="topbar-link" href="#como-funciona">Cómo funciona</a>
+  <a class="topbar-link" href={MANUAL_PATH}>Manual</a>
+  <a class="topbar-link" href={WIKI_PATH}>Wiki</a>
+  <a class="topbar-link" href={REPO_URL}>GitHub</a>
+  <a class="btn primary topbar-cta" href={RELEASES_URL}>Descargar</a>
+</nav>

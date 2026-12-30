@@ -1,0 +1,27 @@
+---
+// El hero: el logo «taki.» que se deshace en notas al bajar. Sin JS (o sin permiso para
+// efectos) se ve el logo fijo del HTML en el mismo lugar y tamaño, así nada salta.
+import "../styles/hero.css";
+import { RELEASES_URL, REPO_URL } from "../lib/links";
+---
+
+<div class="hero-orb" aria-hidden="true"></div>
+<canvas class="hero-canvas" data-testid="hero-canvas" aria-hidden="true"></canvas>
+<section class="hero" data-hero>
+  <div class="pin">
+    <div class="hero-stage">
+      <h1 class="hero-title" data-testid="hero-title">
+        <span class="hero-logo" data-hero-logo aria-hidden="true"><span data-hero-word>taki<span class="dot">.</span></span></span>
+        <span class="sr-only">Karaoke gratis para tu casa</span>
+      </h1>
+    </div>
+    <div class="hero-copy">
+      <p class="hero-lead">El karaoke gratis para tu casa. Pega un link de YouTube y canten con la letra a tiempo, desde el celular.</p>
+      <div class="hero-actions">
+        <a class="btn primary" href={RELEASES_URL} data-testid="download" data-download-label>Descargar gratis</a>
+        <a class="btn ghost" href={REPO_URL} data-testid="github">Ver en GitHub</a>
+      </div>
+      <p class="hero-hint">Baja y mira cómo el logo se vuelve música <span aria-hidden="true">↓</span></p>
+    </div>
+  </div>
+</section>

@@ -27,5 +27,8 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
   </head>
   <body>
     <slot />
+    <script>
+      import "../scripts/boot";
+    </script>
   </body>
 </html>

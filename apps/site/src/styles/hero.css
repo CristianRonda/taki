@@ -1,0 +1,234 @@
+/* El hero de la landing y la barra de arriba. Solo tokens: nada de colores sueltos. */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* La barra de vidrio */
+.topbar {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 8px 8px 8px 20px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 10%, transparent), color-mix(in srgb, var(--ink) 3%, transparent));
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.topbar-logo {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  text-decoration: none;
+  margin-right: 4px;
+}
+.dot {
+  color: var(--brand);
+}
+.topbar-link {
+  color: var(--ink-soft);
+  text-decoration: none;
+}
+.topbar-link:hover {
+  color: var(--ink);
+}
+.topbar-cta {
+  padding: 8px 16px;
+  font-size: 14px;
+}
+
+/* El fondo: un orbe de luz con los colores de la marca que se pasea despacio. */
+.hero-orb {
+  position: fixed;
+  z-index: 0;
+  left: 45%;
+  top: 0;
+  width: 50vmax;
+  height: 50vmax;
+  border-radius: 50%;
+  filter: blur(50px);
+  opacity: 0.55;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 30% 30%, color-mix(in srgb, var(--brand-3) 45%, transparent), transparent 60%),
+    radial-gradient(circle at 70% 70%, color-mix(in srgb, var(--brand) 40%, transparent), transparent 62%);
+  animation: hero-orb 26s ease-in-out infinite alternate;
+}
+@keyframes hero-orb {
+  to {
+    transform: translate(-40vmax, 30vmax) scale(1.2);
+  }
+}
+
+/* El canvas de los puntos y las notas va sobre el orbe pero debajo del texto: las notas
+   pasan por detrás de la bajada y los botones, que así se leen siempre. No atrapa clics. */
+.hero-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 1;
+  pointer-events: none;
+  display: none;
+}
+[data-hero-live] .hero-canvas {
+  display: block;
+  animation: hero-fade-in 0.4s ease-out both;
+}
+@keyframes hero-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* El hero: dura casi dos pantallas y su contenido se queda pegado mientras el logo se deshace. */
+.hero {
+  position: relative;
+  z-index: 2;
+  height: 190vh;
+}
+.hero .pin {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 72px 24px 8vh;
+  text-align: center;
+  /* La sombra de la bajada se sale de lado en el celular; clip no rompe el sticky. */
+  overflow-x: clip;
+}
+.hero-stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+.hero-title {
+  margin: 0;
+  /* El alto de línea bajo junta el logo con la bajada; la caja del texto (lo que mide el
+     canvas) no cambia con él. */
+  line-height: 0.8;
+}
+.hero-logo {
+  display: inline-block;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(96px, min(40vw, 38vh), 360px);
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  transition: opacity 0.4s ease-out;
+}
+/* Cuando el canvas ya pinta los puntos, el logo fijo se aparta pero guarda su lugar. */
+[data-hero-live] .hero-logo {
+  opacity: 0;
+}
+.hero-copy {
+  position: relative;
+  max-width: 680px;
+}
+/* Una sombra suave detrás de la bajada: cuando las notas pasan por detrás, el texto se sigue leyendo. */
+.hero-copy::before {
+  content: "";
+  position: absolute;
+  inset: -12% -14%;
+  z-index: -1;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--surface-0) 82%, transparent), transparent);
+  pointer-events: none;
+}
+.hero-lead {
+  font-size: clamp(18px, 2vw, 24px);
+  line-height: 1.4;
+  color: var(--ink-soft);
+  margin: 0 auto 24px;
+  text-wrap: balance;
+}
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+.btn.ghost {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.btn.primary:hover {
+  background: color-mix(in srgb, var(--brand) 88%, var(--ink));
+}
+/* El aviso guarda su espacio siempre (para que nada salte) y solo se ve si hay efectos. */
+.hero-hint {
+  font-size: 13px;
+  color: var(--ink-muted);
+  margin: 20px 0 0;
+  visibility: hidden;
+}
+[data-enhance="on"] .hero-hint {
+  visibility: visible;
+  opacity: calc(1 - var(--hero-p, 0) * 4);
+  animation: hero-bob 1.6s ease-in-out infinite;
+}
+@keyframes hero-bob {
+  50% {
+    transform: translateY(6px);
+  }
+}
+
+/* Los enlaces a la documentación, debajo del hero. */
+.docs {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 22px;
+  padding-block: 10vh;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 760px) {
+  .topbar {
+    width: calc(100% - 24px);
+    justify-content: space-between;
+    padding-left: 18px;
+  }
+  .topbar-link {
+    display: none;
+  }
+  .hero .pin {
+    padding-inline: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-orb,
+  [data-enhance="on"] .hero-hint,
+  [data-hero-live] .hero-canvas {
+    animation: none;
+  }
+  .hero-logo {
+    transition: none;
+  }
+}
