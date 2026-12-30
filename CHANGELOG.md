@@ -19,6 +19,10 @@ Todos los cambios importantes de Taki. El formato sigue
 - **Música en la página, si la quieres.** El botón «🔊 Ponle música» de arriba toca bajito
   un loop original con charango y quena, hecho con código, y la página late con los golpes.
   Nunca suena solo y la música no se baja hasta que lo tocas; cuando lo tocas, suena al toque.
+- **El manual y la wiki, listos para la IA.** Cada página tiene el botón «Copiar para IA»,
+  que copia la página en Markdown, y un menú para verla en Markdown o preguntarle a ChatGPT
+  o a Claude sobre ella. Para los agentes están `/llms.txt` y `/llms-full.txt`, también en el
+  pie de la landing.
 - **Nuevo correo de contacto: taki@de-ley.com.** Los términos y la política de
   privacidad lo usan para dudas, quejas y pedidos sobre tus datos. Como cambió el texto,
   Taki te pide aceptarlos otra vez.

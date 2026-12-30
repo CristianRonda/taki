@@ -32,6 +32,25 @@ El glosario está en `src/glossary.mjs`. De ahí salen la página Glosario y el 
 definición sobre la primera aparición de cada término en cada página
 (`src/plugins/rehype-glossary.ts`).
 
+## Para agentes de IA
+
+El manual y la wiki comparten lo de IA desde `packages/site-kit`:
+
+- `src/astro-ai-docs.ts` (integración de Astro): al terminar el build deja al lado de cada
+  página su `.md` (`/manual/empezar/instalar/` → `/manual/empezar/instalar.md`; la portada,
+  `/manual/index.md`), más `llms.txt` (el índice, en el orden del menú) y `llms-full.txt`
+  (todo junto). Parte del HTML ya armado (`src/page-markdown.ts`): quita el ícono de los
+  títulos, el globo del glosario y los botones, deja los avisos como cita y los diagramas
+  como una línea, y vuelve absolutos los enlaces y las imágenes con `SITE_URL`.
+- `src/AiActions.astro`: el botón «Copiar para IA» bajo el título (lo ponen `PageTitle.astro`
+  y, en la portada, `Hero.astro`), con el menú «Ver en Markdown», «Preguntarle a ChatGPT» y
+  «Preguntarle a Claude». Sin JS queda solo el enlace al `.md`.
+- En la raíz, `/llms.txt` es el de la landing (`apps/site/src/lib/llms.ts`) y
+  `scripts/build-site.sh` une los dos `llms-full.txt` en `/llms-full.txt`.
+
+No usa `starlight-llms-txt`: su versión para Starlight 0.37 (0.7.0) deja en `llms-full.txt`
+el texto oculto de los títulos y las definiciones del glosario.
+
 ## Capturas
 
 Se generan con Playwright, nunca a mano: `apps/web/manual-captures/*.capture.ts`, con la
