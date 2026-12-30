@@ -229,6 +229,7 @@ test("código abierto y el pie llevan al repo, a la documentación y a lo legal"
   const hrefs = await footer.locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
   expect(hrefs).toEqual([
     "/",
+    repo,
     "/llms.txt",
     `${repo}/releases/latest`,
     "/#como-funciona",
