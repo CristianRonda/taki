@@ -13,7 +13,7 @@ import { FAQ } from "../lib/content";
   <div class="faq card">
     {
       FAQ.map((f, i) => (
-        <details class="faq-item" data-testid={`faq-${i}`}>
+        <details class="faq-item" data-faq-index={i} data-testid={`faq-${i}`}>
           <summary>
             <span class="faq-q">{f.q}</span>
             <svg

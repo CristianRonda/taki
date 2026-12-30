@@ -8,6 +8,11 @@ Todos los cambios importantes de Taki. El formato sigue
 
 ### Nuevo
 
+- **El sitio cuenta adónde va la gente, si aceptas las cookies.** La landing, el manual y la
+  wiki miden los enlaces que tocas (a otra parte del sitio, a GitHub, a las descargas, también
+  desde el manual, o a otro sitio, del que solo sale el dominio), qué secciones de la landing
+  ves, qué preguntas abres, hasta dónde bajas y cuántos resultados da una búsqueda en el manual
+  o la wiki, nunca lo que escribes. La política del sitio lo cuenta.
 - En la landing, «Apoyar» arriba (una taza de la que salen notas) y «Ponle música» con un
   ecualizador que respira apagado y salta cuando suena. El cursor es un micrófono.
 - **El sitio de Taki está en [taki.de-ley.com](https://taki.de-ley.com)**: la landing, el manual

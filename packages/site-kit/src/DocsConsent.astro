@@ -1,15 +1,24 @@
 ---
 // Lo de las cookies al final de cada página del manual y de la wiki (lo pone su Footer.astro,
 // debajo del pie de Starlight): «Privacidad», «Preferencias de cookies» y el banner. El
-// botón queda oculto sin JS, igual que el banner.
+// botón queda oculto sin JS, igual que el banner. Como va en todas las páginas, también
+// arranca lo que mide el sitio (tracker.ts): clics, búsquedas y scroll.
 import ConsentBanner from "./ConsentBanner.astro";
+import pkg from "../package.json";
 ---
 
-<p class="docs-legal not-content" data-pagefind-ignore data-testid="docs-legal">
+<p class="docs-legal not-content" data-pagefind-ignore data-site-version={pkg.version} data-testid="docs-legal">
   <a href="/privacidad/" data-testid="docs-privacy">Privacidad</a>
   <button type="button" class="docs-legal-btn" data-consent-open data-testid="consent-prefs" hidden>Preferencias de cookies</button>
 </p>
 <ConsentBanner variant="docs" />
+
+<script>
+  import { startSiteTracking } from "./tracker";
+
+  // Los enlaces de descarga del manual no dicen la versión: va la del sitio.
+  startSiteTracking({ version: document.querySelector<HTMLElement>("[data-site-version]")?.dataset.siteVersion });
+</script>
 
 <style>
   .docs-legal {

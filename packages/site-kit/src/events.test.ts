@@ -1,11 +1,27 @@
 import { describe, expect, test } from "bun:test";
-import { POSTHOG_HOST, SITE_EVENTS, detectArch, eventProps, posthogOptions } from "./events";
+import { POSTHOG_HOST, SITE_EVENTS, detectArch, detectOs, eventProps, posthogOptions } from "./events";
 
 describe("eventos del sitio", () => {
   test("todos llevan el prefijo site_", () => {
     for (const name of SITE_EVENTS) expect(name).toStartWith("site_");
     expect(SITE_EVENTS).toContain("site_support_clicked");
     expect(SITE_EVENTS).toContain("site_support_opened");
+    for (const name of [
+      "site_link_clicked",
+      "site_outbound_clicked",
+      "site_section_viewed",
+      "site_faq_opened",
+      "site_docs_search",
+      "site_scroll_depth",
+    ])
+      expect(SITE_EVENTS).toContain(name);
+    expect(new Set(SITE_EVENTS).size).toBe(SITE_EVENTS.length);
+  });
+
+  test("la búsqueda manda cuántos resultados y letras, sin el texto", () => {
+    const props = eventProps<"site_docs_search">({ area: "manual", results: 3, length: 4 });
+    expect(props).toEqual({ area: "manual", results: 3, length: 4, surface: "site" });
+    expect(Object.keys(props)).not.toContain("query");
   });
 
   test("las propiedades llevan surface: site y no pierden las suyas", () => {
@@ -26,6 +42,13 @@ describe("detectArch", () => {
     expect(detectArch("Mozilla/5.0 (X11; Linux aarch64)")).toBe("arm64");
     expect(detectArch("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).toBe("unknown");
     expect(detectArch("Mozilla/5.0 (Linux; Android 14; Pixel 8) aarch64")).toBe("unknown");
+  });
+});
+
+describe("detectOs", () => {
+  test("la compu sí; el celular no", () => {
+    expect(detectOs("Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe("windows");
+    expect(detectOs("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)")).toBeNull();
   });
 });
 

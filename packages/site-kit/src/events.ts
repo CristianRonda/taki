@@ -1,13 +1,32 @@
 // Los eventos del sitio y cómo se configura PostHog, en lógica pura. Ningún evento lleva
-// datos personales: solo de dónde se tocó algo, el sistema y la versión. La tabla está en
+// datos personales: solo rutas del sitio, de dónde se tocó algo, el dominio de un enlace de
+// afuera, el sistema y la versión; nunca lo que alguien escribe. La tabla está en
 // docs/ANALYTICS.md («Sitio web») y en la sección del sitio de docs/legal/privacidad.md.
 
 export const POSTHOG_HOST = "https://us.i.posthog.com";
 
+/** Las partes del sitio, según la ruta (ver areaOf en clicks.ts). */
+export type SiteArea = "landing" | "manual" | "wiki" | "apoyar" | "privacidad" | "other";
+export type DocsArea = "manual" | "wiki";
+
 /** Lo que manda cada evento propio (todos llevan además `surface: "site"`). */
 export interface SiteEvents {
-  site_download_clicked: { os: string; arch: string; version: string; from: string };
-  site_github_clicked: Record<string, never>;
+  /** `page` es la ruta donde se tocó; `from`, la parte de la página (o «manual»/«wiki»). */
+  site_download_clicked: { os: string; arch: string; version: string; from: string; page: string };
+  /** `target` es la ruta dentro del repo («/», «/blob/main/CONTRIBUTING.md»…). */
+  site_github_clicked: { from: string; target: string; page: string };
+  /** Un enlace a otra parte del sitio, o a una sección de la misma página («section»). */
+  site_link_clicked: { to: Exclude<SiteArea, "other"> | "section" | "other"; target: string; from: string; page: string };
+  /** Un enlace a otro sitio: solo el dominio, nunca la dirección entera. */
+  site_outbound_clicked: { host: string; from: string; page: string };
+  /** Una sección de la landing a la vista (40 % o más), una vez por visita a la página. */
+  site_section_viewed: { id: string };
+  /** Abrió una pregunta frecuente (su número, desde 0). */
+  site_faq_opened: { index: number };
+  /** Buscó en el manual o la wiki: cuántos resultados y cuántas letras, nunca qué escribió. */
+  site_docs_search: { area: DocsArea; results: number; length: number };
+  /** Bajó hasta ese porcentaje de la página, una vez cada uno. */
+  site_scroll_depth: { page: string; depth: ScrollDepth };
   site_music_toggled: { on: boolean };
   /** El paso de «Cómo funciona» alcanzado, de 1 a 3. */
   site_story_step: { step: number };
@@ -20,11 +39,19 @@ export interface SiteEvents {
   site_consent: { accepted: true };
 }
 
+export type ScrollDepth = 25 | 50 | 75 | 100;
+
 export type SiteEventName = keyof SiteEvents;
 
 export const SITE_EVENTS = [
   "site_download_clicked",
   "site_github_clicked",
+  "site_link_clicked",
+  "site_outbound_clicked",
+  "site_section_viewed",
+  "site_faq_opened",
+  "site_docs_search",
+  "site_scroll_depth",
   "site_music_toggled",
   "site_story_step",
   "site_support_clicked",
@@ -38,6 +65,17 @@ export const SURFACE = { surface: "site" } as const;
 
 export function eventProps<E extends SiteEventName>(props: SiteEvents[E]): SiteEvents[E] & typeof SURFACE {
   return { ...props, ...SURFACE };
+}
+
+export type Os = "mac" | "windows" | "linux";
+
+/** Qué instalador le toca a este navegador. En un celular o tablet ninguno: Taki va en la compu. */
+export function detectOs(ua: string, platform = ""): Os | null {
+  if (/iPhone|iPad|iPod|Android|Mobile/i.test(ua) || /iPad|iPhone/i.test(platform)) return null;
+  if (/Macintosh|Mac OS X/i.test(ua)) return "mac";
+  if (/Windows NT/i.test(ua)) return "windows";
+  if (/Linux|X11|CrOS/i.test(ua)) return "linux";
+  return null;
 }
 
 /**

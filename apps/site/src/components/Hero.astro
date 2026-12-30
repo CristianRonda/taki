@@ -10,7 +10,7 @@ import pkg from "../../package.json";
 <div class="hero-orb" aria-hidden="true"></div>
 <div class="beat-glow" data-beat-glow aria-hidden="true"></div>
 <canvas class="hero-canvas" data-testid="hero-canvas" aria-hidden="true"></canvas>
-<section class="hero" data-hero>
+<section class="hero" data-hero data-track-from="hero">
   <div class="pin">
     <div class="hero-stage">
       <h1 class="hero-title" data-testid="hero-title">
@@ -22,7 +22,7 @@ import pkg from "../../package.json";
       <p class="hero-lead">{HERO.lead}</p>
       <div class="hero-actions">
         <a class="btn primary" href={RELEASES_URL} data-testid="download" data-download-label data-download-from="hero" data-version={pkg.version}>Descargar gratis</a>
-        <a class="btn ghost" href={REPO_URL} data-testid="github" data-github>Ver en GitHub</a>
+        <a class="btn ghost" href={REPO_URL} data-testid="github">Ver en GitHub</a>
       </div>
       <p class="hero-hint" data-testid="hero-hint">{HERO.hint} <span aria-hidden="true">↓</span></p>
     </div>

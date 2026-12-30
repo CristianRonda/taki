@@ -71,8 +71,11 @@ Esta sección es del sitio donde se baja Taki y se leen el manual y la wiki (la 
 **Lo que mandamos a PostHog, solo si aceptas:**
 
 - que se vio una página o se salió de ella (la dirección de la página, de dónde llegaste, el navegador, el sistema, el tamaño de la pantalla y el país aproximado);
-- que tocaste «Descargar» (desde qué parte de la página, para qué sistema y qué versión), el enlace a GitHub, la música de fondo (si la prendiste o la apagaste), «Copiar para IA» en el manual o la wiki (en qué página y qué opción), o un botón para apoyar a Taki;
+- que tocaste «Descargar» (desde qué parte del sitio, para qué sistema y qué versión), un enlace a GitHub, la música de fondo (si la prendiste o la apagaste), «Copiar para IA» en el manual o la wiki (en qué página y qué opción), o un botón para apoyar a Taki;
+- a qué parte del sitio fuiste desde un enlace (por ejemplo, de la página de inicio al manual) y, si saliste a otro sitio, solo cuál (su dominio, como «youtube.com»);
+- qué secciones de la página de inicio llegaste a ver, qué preguntas frecuentes abriste y hasta dónde bajaste en cada página (un cuarto, la mitad, tres cuartos o hasta el final);
 - hasta qué paso de «Cómo funciona» llegaste;
+- que buscaste en el manual o la wiki, con cuántos resultados y cuántas letras tenía la búsqueda, **no lo que escribiste**;
 - que aceptaste las cookies.
 
 **No mandamos** lo que escribes, el texto de las páginas, grabaciones de lo que haces en la pantalla ni datos para publicidad. No unimos tu visita al sitio con tu compu ni con la app.

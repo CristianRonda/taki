@@ -287,7 +287,7 @@ test("en el celular el pie va en dos columnas y cada enlace se toca fácil", asy
 
 test("GitHub no va en la barra de arriba: queda el botón con el logo en el pie", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByTestId("nav").locator("[data-github]")).toHaveCount(0);
+  await expect(page.getByTestId("nav").locator(`a[href="https://github.com/CristianRonda/taki"]`)).toHaveCount(0);
   const github = page.getByTestId("footer-github");
   await github.scrollIntoViewIfNeeded();
   await expect(github).toBeVisible();

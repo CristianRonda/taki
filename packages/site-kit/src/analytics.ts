@@ -20,9 +20,21 @@ function send(name: string, props: Record<string, unknown>, instant: boolean): v
   else if (pending.length < 50) pending.push([name, props, instant]);
 }
 
+/**
+ * Se avisa en `window` cuando la analítica arranca (aceptó ahora o ya había aceptado), para
+ * que tracker.ts mande lo que ya está a la vista: la sección de arriba y el scroll que se vio
+ * antes de «Aceptar» no se pierden, y antes de aceptar no se guarda nada para mandar después.
+ */
+export const ANALYTICS_ON_EVENT = "taki:analytics-on";
+
+/** Si track() manda algo ahora (hay consentimiento y clave). */
+export function analyticsOn(): boolean {
+  return enabled;
+}
+
 /** Manda un evento del sitio. Sin consentimiento o sin clave no hace nada. */
 export function track<E extends SiteEventName>(name: E, props: SiteEvents[E], opts: { instant?: boolean } = {}): void {
-  send(name, eventProps<E>(props) as Record<string, unknown>, opts.instant ?? false);
+  send(name, eventProps<E>(props) as unknown as Record<string, unknown>, opts.instant ?? false);
 }
 
 /**
@@ -32,6 +44,7 @@ export function track<E extends SiteEventName>(name: E, props: SiteEvents[E], op
  */
 export function startAnalytics(key: string, { testing = false } = {}): Promise<void> {
   enabled = true;
+  window.dispatchEvent(new Event(ANALYTICS_ON_EVENT));
   if (client) {
     // Volvió a aceptar en la misma página: sin el `$opt_in` de PostHog, que no está en la política.
     client.opt_in_capturing({ captureEventName: false });

@@ -4,8 +4,8 @@
 // con la historia 3D: sin ella, el scroll es el nativo.
 import { type DeviceHints, canEnhance, canUseCursorNotes, needsFpsProbe } from "../lib/enhance";
 import { OS_LABEL, detectOs } from "../lib/os";
-// Los clics que cuenta la analítica (no hace nada sin consentimiento).
-import "./track";
+// Lo que mide la analítica: clics, secciones, preguntas y scroll (no hace nada sin consentimiento).
+import { startSiteTracking } from "@taki/site-kit/tracker";
 
 interface NavigatorHints extends Navigator {
   connection?: { saveData?: boolean };
@@ -54,6 +54,7 @@ function afterFirstPaint(run: () => void): void {
 }
 
 nameDownload();
+startSiteTracking();
 
 afterFirstPaint(() => {
   const hints = readHints();

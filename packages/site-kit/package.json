@@ -2,7 +2,7 @@
   "name": "@taki/site-kit",
   "version": "0.2.8",
   "private": true,
-  "description": "Piezas compartidas por la landing, el manual y la wiki: enlaces con la ruta base, revisión de enlaces, el enlace a la landing, lo de IA (Markdown de cada página y «Copiar para IA») y el banner de cookies con la analítica (PostHog solo tras «Aceptar»).",
+  "description": "Piezas compartidas por la landing, el manual y la wiki: enlaces con la ruta base, revisión de enlaces, el enlace a la landing, lo de IA (Markdown de cada página y «Copiar para IA») y el banner de cookies con la analítica de todo el sitio (PostHog solo tras «Aceptar»).",
   "type": "module",
   "exports": {
     "./rehype-base-links": "./src/rehype-base-links.ts",
@@ -17,6 +17,8 @@
     "./consent": "./src/consent.ts",
     "./events": "./src/events.ts",
     "./analytics": "./src/analytics.ts",
+    "./clicks": "./src/clicks.ts",
+    "./tracker": "./src/tracker.ts",
     "./ConsentBanner.astro": "./src/ConsentBanner.astro",
     "./DocsConsent.astro": "./src/DocsConsent.astro"
   },

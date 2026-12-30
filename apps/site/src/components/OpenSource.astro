@@ -6,13 +6,13 @@ import { OPEN_SOURCE } from "../lib/content";
 import { CONTRIBUTING_URL, REPO_URL, ROADMAP_URL } from "../lib/links";
 ---
 
-<section class="sec wrap" id="codigo-abierto" data-testid="sec-open" aria-labelledby="open-title">
+<section class="sec wrap" id="codigo-abierto" data-track-from="open-source" data-testid="sec-open" aria-labelledby="open-title">
   <div class="open card">
     <Icon name="code" size={36} />
     <h2 id="open-title">{OPEN_SOURCE.title}</h2>
     <p class="open-body">{OPEN_SOURCE.body}</p>
     <div class="open-actions">
-      <a class="btn primary" href={REPO_URL} data-testid="open-code" data-github>Ver el código</a>
+      <a class="btn primary" href={REPO_URL} data-testid="open-code">Ver el código</a>
       <a class="btn ghost" href={CONTRIBUTING_URL} data-testid="open-contributing">Cómo contribuir</a>
       <a class="btn ghost" href={ROADMAP_URL} data-testid="open-roadmap">Hoja de ruta</a>
     </div>

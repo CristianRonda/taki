@@ -79,18 +79,37 @@ sin consentimiento y clave.
 Todos los eventos llevan `surface = site`: **filtra por `surface`** para no mezclarlos con la
 app (que no la lleva). Las visitas son anónimas (`person_profiles: identified_only`).
 
-| Evento                  | Cuándo                                                  | Propiedades                                                                                      |
-| ----------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `$pageview`             | Se abrió una página (tras aceptar, o ya aceptado)       | Las de PostHog (URL, referente, navegador, pantalla)                                             |
-| `$pageleave`            | Se salió de la página                                   | Las de PostHog                                                                                   |
-| `site_consent`          | Tocó «Aceptar» (si rechaza no se manda nada)            | `accepted` (`true`)                                                                              |
-| `site_download_clicked` | Tocó un «Descargar»                                     | `os`, `arch` (`x64`/`arm64`/`unknown`), `version`, `from` (`hero`, `nav`, `downloads`, `footer`) |
-| `site_github_clicked`   | Tocó un enlace al repositorio                           |                                                                                                  |
-| `site_music_toggled`    | Prendió o apagó «Ponle música»                          | `on`                                                                                             |
-| `site_story_step`       | Llegó a un paso de «Cómo funciona» (una vez por página) | `step` (1 a 3)                                                                                   |
-| `site_copy_for_ai`      | Usó «Copiar para IA» en el manual o la wiki             | `page` (la ruta), `action` (`copy`/`markdown`/`chatgpt`/`claude`)                                |
-| `site_support_clicked`  | Tocó «Invitar con PayPal» o «Guardar QR» de Deuna       | `via` (`paypal`/`deuna`)                                                                         |
-| `site_support_opened`   | Tocó «Apoyar» de la barra de arriba (va a `/apoyar/`)   | `from` (`nav`)                                                                                   |
+Todo lo que mide el sitio entra por `packages/site-kit/src/tracker.ts`: la landing lo arranca en
+`apps/site/src/scripts/boot.ts` y el manual y la wiki en `DocsConsent.astro` (va en el pie de
+cada página). Qué cuenta cada enlace lo decide `clicks.ts` (lógica pura, con `clicks.test.ts`):
+un enlace a `github.com/CristianRonda/taki/releases…` es una descarga y otro al repo es GitHub,
+tengan o no un atributo; de afuera solo sale el dominio. Lo que sale una sola vez por página
+(secciones y scroll) no se marca hasta que la analítica está prendida: al tocar «Aceptar» se manda
+lo que ya está a la vista. `page` es siempre la ruta (`location.pathname`), sin `?…` ni `#…`.
+
+| Evento                  | Cuándo                                                                                     | Propiedades                                                                                                                                              |
+| ----------------------- | ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `$pageview`             | Se abrió una página (tras aceptar, o ya aceptado)                                          | Las de PostHog (URL, referente, navegador, pantalla)                                                                                                     |
+| `$pageleave`            | Se salió de la página                                                                      | Las de PostHog                                                                                                                                           |
+| `site_consent`          | Tocó «Aceptar» (si rechaza no se manda nada)                                               | `accepted` (`true`)                                                                                                                                      |
+| `site_download_clicked` | Tocó un enlace a las descargas, en cualquier página                                        | `os`, `arch` (`x64`/`arm64`/`unknown`), `version`, `from` (`hero`, `nav`, `downloads`, `footer`, `manual`, `wiki`…), `page`                              |
+| `site_github_clicked`   | Tocó un enlace al repositorio (no a las descargas)                                         | `from` (`hero`, `open-source`, `footer`, `manual`, `wiki`…), `target` (la ruta en el repo: `/`, `/blob/main/CONTRIBUTING.md`…), `page`                   |
+| `site_link_clicked`     | Tocó un enlace a otra parte del sitio, o a una sección de la misma página                  | `to` (`landing`/`manual`/`wiki`/`apoyar`/`privacidad`/`other`/`section`), `target` (la ruta con su `#`, o solo el `#`), `from`, `page`                   |
+| `site_outbound_clicked` | Tocó un enlace a otro sitio (PayPal, Deuna y «Copiar para IA» tienen el suyo y no entran)  | `host` (solo el dominio), `from`, `page`                                                                                                                 |
+| `site_section_viewed`   | Una sección de la landing quedó a la vista (40 % de ella, o de la pantalla si es más alta) | `id` (`hero`, `como-funciona`, `lo-que-hace`, `modos`, `privacidad`, `descargar`, `preguntas`, `codigo-abierto`, `apoyar`); una vez por sección y visita |
+| `site_faq_opened`       | Abrió una pregunta frecuente                                                               | `index` (desde 0, en el orden de `FAQ` de `apps/site/src/lib/content.ts`)                                                                                |
+| `site_docs_search`      | Buscó en el manual o la wiki: una vez, 1,2 s después de dejar de escribir                  | `area` (`manual`/`wiki`), `results` (los que dice Pagefind), `length` (cuántas letras). **Nunca lo que escribió**                                        |
+| `site_scroll_depth`     | Bajó hasta el 25, 50, 75 o 100 % de la página (una vez cada marca; sin scroll no cuenta)   | `page`, `depth` (`25`/`50`/`75`/`100`)                                                                                                                   |
+| `site_music_toggled`    | Prendió o apagó «Ponle música»                                                             | `on`                                                                                                                                                     |
+| `site_story_step`       | Llegó a un paso de «Cómo funciona» (una vez por página)                                    | `step` (1 a 3)                                                                                                                                           |
+| `site_copy_for_ai`      | Usó «Copiar para IA» en el manual o la wiki                                                | `page` (la ruta), `action` (`copy`/`markdown`/`chatgpt`/`claude`)                                                                                        |
+| `site_support_clicked`  | Tocó «Invitar con PayPal» o «Guardar QR» de Deuna                                          | `via` (`paypal`/`deuna`)                                                                                                                                 |
+| `site_support_opened`   | Tocó «Apoyar» de la barra de arriba (va a `/apoyar/`)                                      | `from` (`nav`)                                                                                                                                           |
+
+`from` sale del `data-track-from` más cercano (`nav`, `hero`, `footer`, `open-source`), si no del
+`id` de la sección de la landing, y en el manual y la wiki es siempre `manual` o `wiki`. Los
+enlaces dentro de la misma parte del sitio (de una página del manual a otra) no mandan
+`site_link_clicked`: ya los cuenta `$pageview`.
 
 **La clave del sitio** entra en el build como `PUBLIC_POSTHOG_KEY`: en la CI sale del secreto
 `POSTHOG_API_KEY`; en local, `bash scripts/build-site.sh` la toma de `POSTHOG_API_KEY` del
@@ -98,6 +117,27 @@ entorno y, solo con `SITE_ANALYTICS=1`, del `.env`. Sin clave el banner sale igu
 «Aceptar» no carga PostHog: es lo normal en local y en las pruebas. La e2e
 (`apps/site/e2e/consent.spec.ts`) usa una clave falsa en `window.__TAKI_POSTHOG_KEY__` e
 intercepta todo pedido a `*.posthog.com`.
+
+## Tablero sugerido del sitio
+
+Un tablero «Sitio de Taki», todo con el filtro `surface = site`:
+
+- **Visitas por parte del sitio** (Trends): `$pageview`, _Unique users_, desglosado por
+  `$pathname` agrupado en landing, `/manual/…`, `/wiki/…`, `/apoyar/` y `/privacidad/` (o con
+  una fórmula sobre el prefijo de la ruta).
+- **Descargas** (Trends): `site_download_clicked`, _Total count_, desglosado por `from`; y otro
+  desglosado por `os` (y `arch`). Para saber qué versión se bajó, por `version`.
+- **De la landing a la descarga** (Funnel): `$pageview` con `$pathname = /` →
+  `site_section_viewed` con `id = descargar` → `site_download_clicked`.
+- **Hasta dónde se lee la landing** (Funnel, en orden): `site_section_viewed` con `id` = `hero`,
+  `como-funciona`, `lo-que-hace`, `modos`, `privacidad`, `descargar`, `preguntas`,
+  `codigo-abierto`, `apoyar`. Junto a él, `site_scroll_depth` con `page = /`, desglosado por `depth`.
+- **Búsquedas en la documentación** (Trends): `site_docs_search`, desglosado por `area`; y las
+  que no encuentran nada, con `results = 0`. Como no se guarda qué se buscó, las búsquedas sin
+  resultado apuntan a páginas que faltan en general, no a una en particular.
+- **Adónde va la gente** (Trends): `site_link_clicked` desglosado por `to` y `from`;
+  `site_github_clicked` por `from` y `target`; `site_outbound_clicked` por `host`.
+- **Preguntas frecuentes más abiertas** (Trends, barras): `site_faq_opened` por `index`.
 
 ## Tablero sugerido
 

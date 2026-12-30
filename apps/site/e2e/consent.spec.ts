@@ -273,3 +273,102 @@ test("con «Aceptar», «Copiar para IA» del manual manda la página y la opci�
     .poll(() => ph.events.find((e) => e.event === "site_copy_for_ai")?.properties, { timeout: 15_000 })
     .toMatchObject({ page: "/manual/empezar/instalar/", action: "copy", surface: "site" });
 });
+
+// Acepta y espera la visita: desde ahí track() ya manda.
+async function accept(page: Page, ph: { events: Captured[] }) {
+  await page.getByTestId("consent-accept").click();
+  await expect.poll(() => ph.events.map((e) => e.event), { timeout: 15_000 }).toContain("$pageview");
+}
+
+const props = (ph: { events: Captured[] }, name: string) => ph.events.filter((e) => e.event === name).map((e) => e.properties);
+
+test("sin aceptar, ni los clics, ni las secciones, ni el scroll mandan nada", async ({ page }) => {
+  const ph = await watchPosthog(page);
+  await page.route("https://github.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<p>ok</p>" }));
+  await page.goto("/");
+  await page.getByTestId("sec-faq").scrollIntoViewIfNeeded();
+  await page.getByTestId("faq-0").locator("summary").click();
+  await page.getByTestId("footer-github").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(1000);
+  await page.getByTestId("footer-github").click();
+  await page.waitForTimeout(1000);
+  expect(ph.requests).toEqual([]);
+  expect(ph.chunks).toEqual([]);
+});
+
+test("con «Aceptar», un enlace a las descargas en el manual cuenta como descarga desde el manual", async ({ page }) => {
+  const ph = await watchPosthog(page);
+  await page.route("https://github.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<p>ok</p>" }));
+  await page.goto("/manual/empezar/instalar/");
+  await accept(page, ph);
+  await page.locator('main a[href*="github.com/CristianRonda/taki/releases"]').first().click();
+  await expect
+    .poll(() => props(ph, "site_download_clicked")[0], { timeout: 15_000 })
+    .toMatchObject({
+      from: "manual",
+      page: "/manual/empezar/instalar/",
+      surface: "site",
+      version: expect.stringMatching(/^\d+\.\d+\.\d+$/),
+    });
+  expect(props(ph, "site_github_clicked")).toEqual([]);
+  expect(props(ph, "site_outbound_clicked")).toEqual([]);
+});
+
+test("con «Aceptar», GitHub del pie manda desde dónde, sin contarse dos veces", async ({ page }) => {
+  const ph = await watchPosthog(page);
+  await page.route("https://github.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<p>ok</p>" }));
+  await page.goto("/");
+  await accept(page, ph);
+  const github = page.getByTestId("footer-github");
+  await github.scrollIntoViewIfNeeded();
+  await github.click();
+  await expect
+    .poll(() => props(ph, "site_github_clicked")[0], { timeout: 15_000 })
+    .toMatchObject({ from: "footer", target: "/", page: "/", surface: "site" });
+  expect(props(ph, "site_outbound_clicked")).toEqual([]);
+  expect(props(ph, "site_link_clicked")).toEqual([]);
+});
+
+test("con «Aceptar», la landing cuenta las secciones vistas, el scroll, las preguntas y los enlaces al manual", async ({ page }) => {
+  const ph = await watchPosthog(page);
+  await page.goto("/");
+  await accept(page, ph);
+  // La de arriba ya estaba a la vista al aceptar: sale igual.
+  await expect.poll(() => props(ph, "site_section_viewed").map((p) => p.id), { timeout: 15_000 }).toContain("hero");
+  await page.getByTestId("sec-downloads").scrollIntoViewIfNeeded();
+  await expect.poll(() => props(ph, "site_section_viewed").map((p) => p.id), { timeout: 15_000 }).toContain("descargar");
+  await page.getByTestId("faq-1").scrollIntoViewIfNeeded();
+  await page.getByTestId("faq-1").locator("summary").click();
+  await expect.poll(() => props(ph, "site_faq_opened"), { timeout: 15_000 }).toEqual([expect.objectContaining({ index: 1 })]);
+  await expect.poll(() => props(ph, "site_scroll_depth").map((p) => p.depth), { timeout: 15_000 }).toContain(50);
+  // Cada sección y cada marca de scroll, una sola vez.
+  const ids = props(ph, "site_section_viewed").map((p) => p.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  const depths = props(ph, "site_scroll_depth").map((p) => p.depth);
+  expect(new Set(depths).size).toBe(depths.length);
+
+  await page.getByTestId("link-manual").scrollIntoViewIfNeeded();
+  await page.getByTestId("link-manual").click();
+  await page.waitForURL("**/manual/");
+  await expect
+    .poll(() => props(ph, "site_link_clicked")[0], { timeout: 15_000 })
+    .toMatchObject({ to: "manual", target: "/manual/", from: "footer", page: "/" });
+});
+
+test("con «Aceptar», buscar en la wiki manda cuántos resultados y letras, nunca lo que se escribió", async ({ page }) => {
+  const ph = await watchPosthog(page);
+  await page.goto("/wiki/");
+  await accept(page, ph);
+  await page.locator("button[data-open-modal]").first().click();
+  const input = page.locator(".pagefind-ui__search-input");
+  await expect(input).toBeVisible();
+  await input.pressSequentially("whisper", { delay: 80 });
+  await expect.poll(() => props(ph, "site_docs_search"), { timeout: 15_000 }).toHaveLength(1);
+  const search = props(ph, "site_docs_search")[0]!;
+  expect(search).toMatchObject({ area: "wiki", length: 7, surface: "site" });
+  expect(search.results).toBeGreaterThan(0);
+  // Una sola vez al dejar de escribir, no una por letra; y el texto no sale en ningún evento.
+  await page.waitForTimeout(2000);
+  expect(props(ph, "site_docs_search")).toHaveLength(1);
+  expect(JSON.stringify(ph.events)).not.toContain("whisper");
+});
