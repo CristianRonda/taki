@@ -238,6 +238,7 @@ test("código abierto y el pie llevan al repo, a la documentación y a lo legal"
     `${repo}/blob/main/CONTRIBUTING.md`,
     `${repo}/blob/main/docs/ROADMAP.md`,
     `${repo}/blob/main/LICENSE`,
+    "/apoyar/",
     `${repo}/blob/main/docs/legal/terminos.md`,
     // La política se lee en el sitio (con la sección de las cookies), no en GitHub.
     "/privacidad/",

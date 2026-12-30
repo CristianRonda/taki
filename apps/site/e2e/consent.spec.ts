@@ -140,6 +140,23 @@ test("con «Aceptar», «Descargar» manda desde dónde se tocó y la versión",
     .toMatchObject({ from: "hero", surface: "site", version: expect.stringMatching(/^\d+\.\d+\.\d+$/) });
 });
 
+test("con «Aceptar», los botones para apoyar mandan por dónde", async ({ page, context }) => {
+  const ph = await watchPosthog(page);
+  // PayPal se abre en otra pestaña: se contesta aquí para no salir a internet.
+  await context.route("https://www.paypal.com/**", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<p>ok</p>" }));
+  await page.goto("/apoyar/");
+  await page.getByTestId("consent-accept").click();
+  await expect.poll(() => ph.events.map((e) => e.event), { timeout: 15_000 }).toContain("$pageview");
+  const popup = page.waitForEvent("popup");
+  await page.getByTestId("paypal").click();
+  await (await popup).close();
+  await page.getByTestId("deuna-save").click();
+  await expect
+    .poll(() => ph.events.filter((e) => e.event === "site_support_clicked").map((e) => e.properties.via), { timeout: 15_000 })
+    .toEqual(["paypal", "deuna"]);
+  for (const e of ph.events.filter((e) => e.event === "site_support_clicked")) expect(e.properties.surface).toBe("site");
+});
+
 test("con GPC el banner no sale y no se pide nada; «Preferencias de cookies» lo explica", async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "globalPrivacyControl", { get: () => true }));
   const ph = await watchPosthog(page);
