@@ -29,9 +29,23 @@ step "Typecheck del sitio"             bun run --cwd apps/site typecheck
 step "Build del sitio (landing, manual y wiki)" bash scripts/build-site.sh
 SITE_BUILD_OK=$([[ "${RESULTS[${#RESULTS[@]}-1]}" == ✅* ]] && echo 1 || echo 0)
 if [ "$SITE_BUILD_OK" = 1 ]; then step "Peso del sitio (clips y JS)" bun scripts/check-site-budget.ts dist-site; fi
+# Una corrida de la prueba del sitio que se colgó puede dejar su servidor vivo en 4341, y
+# la siguiente falla porque el puerto está ocupado. Se mata solo si es un serve-site en
+# ese puerto (el 4340 es la vista del dueño y no se toca).
+free_site_test_port() {
+  local pid
+  for pid in $(lsof -ti tcp:4341 -sTCP:LISTEN 2>/dev/null); do
+    if ps -o command= -p "$pid" | grep -q "serve-site.ts dist-site 4341"; then
+      echo "Quedó un serve-site viejo en 4341 (pid $pid): se cierra."
+      kill "$pid"
+    fi
+  done
+}
+
 if [ $QUICK = 0 ]; then
   step "Prueba de punta a punta (TV + 3 celulares)" bash -c 'cd apps/web && ./node_modules/.bin/playwright test --trace off'
   if [ "$SITE_BUILD_OK" = 1 ]; then
+    free_site_test_port
     step "Prueba del sitio (escritorio y celular)" bash -c 'cd apps/site && ./node_modules/.bin/playwright test --trace off'
   else
     RESULTS+=("❌ Prueba del sitio (escritorio y celular) (se saltó: falló el build del sitio)"); FAILED=1

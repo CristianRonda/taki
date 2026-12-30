@@ -9,7 +9,7 @@ const root = process.argv[2] ?? "dist-site";
 const port = Number(process.argv[3] ?? 4340);
 const has = (file: string) => existsSync(join(root, file)) && statSync(join(root, file)).isFile();
 
-Bun.serve({
+const server = Bun.serve({
   port,
   fetch(req) {
     const { pathname, search } = new URL(req.url);
@@ -21,3 +21,12 @@ Bun.serve({
   },
 });
 console.log(`Sitio en http://localhost:${port}`);
+
+// Playwright lo cierra con SIGTERM (y Ctrl+C manda SIGINT): se suelta el puerto al tiro,
+// sin esperar a las conexiones abiertas, para que la próxima corrida lo encuentre libre.
+for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"] as const) {
+  process.on(signal, () => {
+    void server.stop(true);
+    process.exit(0);
+  });
+}

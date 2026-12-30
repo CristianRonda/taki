@@ -1,27 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { nextFrames, overflowOf, scrollStory, scrollToY, settle, SOFTWARE_GL_MS } from "./helpers";
 
 // Chromium headless no trae GPU: SwiftShader da WebGL por software para que el 3D monte.
 test.use({ launchOptions: { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] } });
 
 const MAC_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
-
-const overflowOf = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-
-// Lleva el scroll a una posición exacta; «instant» porque Lenis intercepta el scroll suave.
-const scrollToY = (page: Page, y: number) => page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), y);
-
-// Fracción del recorrido de «Cómo funciona», igual que en site.spec.ts.
-async function scrollStory(page: Page, f: number) {
-  await page.evaluate((f) => {
-    const s = document.querySelector<HTMLElement>("[data-testid=story]")!;
-    const top = s.getBoundingClientRect().top + window.scrollY;
-    window.scrollTo({ top: top + (s.offsetHeight - window.innerHeight) * f, behavior: "instant" });
-  }, f);
-}
-
-// Sin GPU, el primer contexto WebGL de la página (la prueba de boot.ts, antes de poner
-// data-enhance) tarda unos 3 s en SwiftShader, y montar la historia 3D otros tantos.
-const SOFTWARE_GL_MS = 15_000;
 
 test("bajar toda la página no lanza errores y nunca hay scroll de lado", async ({ page }) => {
   // Son unas 15 pantallas, cada una con el 3D dibujado por la CPU: más que una prueba normal.
@@ -29,30 +12,76 @@ test("bajar toda la página no lanza errores y nunca hay scroll de lado", async 
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
-  await expect(page.locator("html")).toHaveAttribute("data-enhance", /on|off/, { timeout: SOFTWARE_GL_MS });
+  await settle(page);
   expect(await overflowOf(page)).toBeLessThanOrEqual(0);
 
   const total = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
   const step = await page.evaluate(() => window.innerHeight * 0.6);
-  for (let y = 0; y <= total; y += step) {
-    await scrollToY(page, y);
-    await page.waitForTimeout(60);
-  }
+  // scrollToY espera dos cuadros en cada tramo: la página ya leyó el scroll y lo pintó.
+  for (let y = 0; y <= total; y += step) await scrollToY(page, y);
   await scrollToY(page, 1e6);
-  await page.waitForTimeout(200);
+  await expect(page.getByTestId("footer")).toBeInViewport();
   expect(await overflowOf(page)).toBeLessThanOrEqual(0);
 
   // Y de vuelta hacia arriba, que es donde el logo se vuelve a armar.
   await scrollToY(page, 0);
-  await page.waitForTimeout(200);
+  await expect(page.getByTestId("hero-title")).toBeInViewport();
+  await nextFrames(page);
   expect(errors).toEqual([]);
 });
 
 test("en medio de «Cómo funciona» tampoco hay scroll de lado", async ({ page }) => {
   await page.goto("/");
+  await settle(page);
   await scrollStory(page, 0.5);
   await expect(page.getByTestId("story-step-1")).toHaveAttribute("data-active", "true");
   expect(await overflowOf(page)).toBeLessThanOrEqual(0);
+});
+
+test.describe("sin JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("«Cómo funciona» muestra los tres pasos, uno debajo del otro", async ({ page }) => {
+    await page.goto("/");
+    for (const i of [0, 1, 2]) {
+      const step = page.getByTestId(`story-step-${i}`);
+      await step.scrollIntoViewIfNeeded();
+      await expect(step).toBeVisible();
+      expect(await step.evaluate((el) => Number(getComputedStyle(el).opacity))).toBeGreaterThan(0.5);
+    }
+    expect(await overflowOf(page)).toBeLessThanOrEqual(0);
+  });
+});
+
+test("un lector de pantalla encuentra los tres pasos aunque solo se vea uno", async ({ page }) => {
+  await page.goto("/");
+  await settle(page);
+  const steps = page.getByTestId("story").getByRole("listitem");
+  await expect(steps).toHaveCount(3);
+  await expect(page.getByTestId("story").getByRole("heading", { level: 3 })).toHaveText([
+    "Conecta la compu a la TV",
+    "Escanean el QR",
+    "Pegan un link y cantan",
+  ]);
+  await expect(page.getByTestId("story-step-0")).toHaveAttribute("aria-current", "step");
+});
+
+test("si la historia 3D no baja, la sección pasa sus videos de CSS", async ({ page }) => {
+  await page.route(/\/_astro\/story3d\.[^/]+\.js$/, (r) => r.abort());
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-enhance", "off", { timeout: SOFTWARE_GL_MS });
+  await scrollStory(page, 0.1);
+  await expect(page.getByTestId("story-canvas")).toHaveCount(0);
+  const tv = page.locator(".css-tv video[data-on=true]");
+  await expect.poll(() => tv.evaluate((v: HTMLVideoElement) => !v.paused), { timeout: 5_000 }).toBe(true);
+});
+
+test("si el logo de notas no baja, no se promete que el logo se vuelve música", async ({ page }) => {
+  await page.route(/\/_astro\/hero-notes\.[^/]+\.js$/, (r) => r.abort());
+  await page.goto("/");
+  await settle(page);
+  await expect(page.getByTestId("hero-hint")).toBeHidden();
+  await expect(page.locator("[data-hero-logo]")).toHaveCSS("opacity", "1");
 });
 
 test.describe("en una Mac", () => {
@@ -81,6 +110,52 @@ test.describe("escritorio con WebGL", () => {
     await scrollStory(page, 0.5);
     // El canvas sale cuando las primeras imágenes ya están en las pantallas (hasta 3 s más).
     await expect(page.getByTestId("story-canvas")).toHaveCount(1, { timeout: SOFTWARE_GL_MS });
+  });
+
+  test("si se pierde el contexto WebGL, la 3D se apaga del todo y vuelve la versión de CSS", async ({ page, isMobile }) => {
+    test.skip(isMobile, "El 3D de escritorio se prueba solo en el proyecto de escritorio.");
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-enhance", "on", { timeout: SOFTWARE_GL_MS });
+    await scrollStory(page, 0.2);
+    const canvas = page.getByTestId("story-canvas");
+    await expect(canvas).toHaveCount(1, { timeout: SOFTWARE_GL_MS });
+    const story = page.getByTestId("story");
+    await expect(story).toHaveAttribute("data-videos3d", /[1-9]/, { timeout: SOFTWARE_GL_MS });
+
+    await canvas.evaluate((c: HTMLCanvasElement) => c.getContext("webgl2")!.getExtension("WEBGL_lose_context")!.loseContext());
+    await expect(canvas).toHaveCount(0);
+    await expect(page.locator("html")).toHaveAttribute("data-enhance", "off");
+    // Fuera de la vista y de vuelta: antes, eso volvía a encender el bucle y los videos de la 3D.
+    await scrollToY(page, 0);
+    await scrollStory(page, 0.2);
+    await expect(story).toHaveAttribute("data-videos3d", "0");
+    await expect(canvas).toHaveCount(0);
+    // La versión de CSS sí pasa sus videos (uno solo por pantalla).
+    const tv = page.locator(".css-tv video[data-on=true]");
+    await expect.poll(() => tv.evaluate((v: HTMLVideoElement) => !v.paused), { timeout: 5_000 }).toBe(true);
+  });
+});
+
+test.describe("un celular sin dato de memoria (como Safari en iPhone)", () => {
+  test("si la 3D no llega a 50 cuadros por segundo, se apaga y quedan los videos de CSS", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "Solo aplica al perfil del celular.");
+    await page.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, "deviceMemory", { get: () => undefined, configurable: true });
+      // Un celular lento: cada cuadro tarda unos 30 ms (~33 por segundo).
+      const raf = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (cb) =>
+        raf((t) => {
+          const until = performance.now() + 30;
+          while (performance.now() < until);
+          cb(t);
+        });
+    });
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-enhance", "on", { timeout: SOFTWARE_GL_MS });
+    await scrollStory(page, 0.3);
+    await expect(page.getByTestId("story")).toHaveAttribute("data-story3d", "off", { timeout: SOFTWARE_GL_MS });
+    await expect(page.getByTestId("story-canvas")).toHaveCount(0);
+    await expect(page.locator("html")).toHaveAttribute("data-enhance", "off");
   });
 });
 

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { scrollStory, settle } from "./helpers";
 
 test("la landing dice qué es Taki y lleva a descargar, al manual y a la wiki", async ({ page }) => {
   await page.goto("/");
@@ -21,10 +22,29 @@ test("la landing dice qué es Taki y lleva a descargar, al manual y a la wiki", 
   await expect(page.locator("h1").first()).toBeVisible();
 });
 
+for (const [section, name] of [
+  ["manual", "del manual"],
+  ["wiki", "de la wiki"],
+]) {
+  test(`la cabecera ${name} lleva de vuelta a la landing`, async ({ page }) => {
+    await page.goto(`/${section}/`);
+    const home = page.getByTestId("home-link");
+    await expect(home).toBeVisible();
+    // El href va sin la ruta base de la sección.
+    await expect(home).toHaveAttribute("href", "/");
+    await home.click();
+    await expect(page).toHaveURL(/^https?:\/\/[^/]+\/$/);
+    await expect(page.getByTestId("hero-title")).toBeAttached();
+  });
+}
+
 test("una página que no existe muestra el 404 de Taki", async ({ page }) => {
   const res = await page.goto("/no-existe/");
   expect(res?.status()).toBe(404);
   await expect(page.getByTestId("not-found")).toBeVisible();
+  // Que los buscadores no lo guarden, y sin canónica a /404/.
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
+  await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
 });
 
 test("una página que no existe en el manual muestra el 404 del manual", async ({ page }) => {
@@ -75,17 +95,10 @@ test("la landing cabe sin scroll de lado", async ({ page }) => {
   expect(overflow).toBeLessThanOrEqual(0);
 });
 
-// Lleva el scroll a una fracción del recorrido de «Cómo funciona».
-async function scrollStory(page: import("@playwright/test").Page, f: number) {
-  await page.evaluate((f) => {
-    const s = document.querySelector<HTMLElement>("[data-testid=story]")!;
-    const top = s.getBoundingClientRect().top + window.scrollY;
-    window.scrollTo({ top: top + (s.offsetHeight - window.innerHeight) * f, behavior: "instant" });
-  }, f);
-}
-
 test("«Cómo funciona» marca el paso según el scroll", async ({ page }) => {
   await page.goto("/");
+  // Lenis toma el scroll al arrancar la 3D: un scroll antes de eso se pierde.
+  await settle(page);
   await expect(page.getByTestId("story-step-0")).toHaveAttribute("data-active", "true");
   await scrollStory(page, 0.5);
   await expect(page.getByTestId("story-step-1")).toHaveAttribute("data-active", "true");

@@ -7,6 +7,9 @@ const port = Number(process.env.TAKI_SITE_PORT ?? 4341);
 export default defineConfig({
   testDir: "e2e",
   timeout: 30_000,
+  // Si una corrida se cuelga, que termine igual (y cierre su servidor) en vez de quedarse
+  // con el puerto 4341 tomado para la próxima.
+  globalTimeout: 10 * 60_000,
   // Pocos a la vez a propósito: Chromium headless dibuja el WebGL con SwiftShader, que usa
   // la CPU. Con la mitad de los núcleos (el valor por defecto) los navegadores se pelean la
   // CPU y solo crear el primer contexto WebGL de la página (la prueba de boot.ts) tarda más
@@ -26,5 +29,7 @@ export default defineConfig({
     url: `http://localhost:${port}/`,
     reuseExistingServer: false,
     timeout: 30_000,
+    // serve-site.ts suelta el puerto al recibir SIGTERM; si no contesta, Playwright lo mata.
+    gracefulShutdown: { signal: "SIGTERM", timeout: 2_000 },
   },
 });
