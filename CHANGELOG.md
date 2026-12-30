@@ -12,6 +12,9 @@ Todos los cambios importantes de Taki. El formato sigue
   usarlo, cambiarlo y compartirlo. Para usarlo en un producto cerrado hay una licencia
   comercial ([LICENSING.md](LICENSING.md)). Para contribuir, mira
   [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Nuevo correo de contacto: taki@de-ley.com.** Los términos y la política de
+  privacidad lo usan para dudas, quejas y pedidos sobre tus datos. Como cambió el texto,
+  Taki te pide aceptarlos otra vez.
 
 ## [0.2.8] · 2026-12-29
 

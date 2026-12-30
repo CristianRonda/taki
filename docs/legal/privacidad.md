@@ -1,6 +1,6 @@
 # Política de privacidad de Taki
 
-**Versión 2026-12-24.2** · Responsable: **Taki** — Cristian Ronda, cristian.ronda.dev@gmail.com
+**Versión 2026-12-30.1** · Responsable: **Taki** — Cristian Ronda, taki@de-ley.com
 
 ## Lo que se queda en tu compu
 
@@ -45,7 +45,7 @@ Guardamos los eventos mientras sirvan para mejorar Taki, como máximo **2 años*
 
 ## Tus derechos
 
-Puedes pedir ver, corregir o borrar lo que tengamos de tu compu, u oponerte a que lo sigamos usando. Escribe a cristian.ronda.dev@gmail.com con el **código de tu compu**, que sale en el Doctor de Taki, en «Términos de Taki».
+Puedes pedir ver, corregir o borrar lo que tengamos de tu compu, u oponerte a que lo sigamos usando. Escribe a taki@de-ley.com con el **código de tu compu**, que sale en el Doctor de Taki, en «Términos de Taki».
 
 ## Menores de edad
 
