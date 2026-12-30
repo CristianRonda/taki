@@ -37,6 +37,9 @@ jobs:
         env:
           # Solo para la prueba; el deploy usa la URL real.
           SITE_URL: http://localhost:4330
+          # La clave pública de PostHog para la analítica del sitio (scripts/build-site.sh). En la
+          # prueba no llega nada a PostHog: la e2e intercepta sus pedidos.
+          PUBLIC_POSTHOG_KEY: ${{ secrets.POSTHOG_API_KEY }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

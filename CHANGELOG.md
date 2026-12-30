@@ -23,6 +23,11 @@ Todos los cambios importantes de Taki. El formato sigue
   que copia la página en Markdown, y un menú para verla en Markdown o preguntarle a ChatGPT
   o a Claude sobre ella. Para los agentes están `/llms.txt` y `/llms-full.txt`, también en el
   pie de la landing.
+- **Cookies del sitio, solo si aceptas.** La página, el manual y la wiki preguntan con un
+  aviso abajo («Aceptar» o «Rechazar»); sin aceptar no se mide nada ni se guarda ninguna
+  cookie, y con «Do Not Track» o «Global Privacy Control» ni siquiera pregunta. Se cambia en
+  «Preferencias de cookies», al final de cada página. La política, con la sección del sitio,
+  se lee en `/privacidad/`.
 - **Nuevo correo de contacto: taki@de-ley.com.** Los términos y la política de
   privacidad lo usan para dudas, quejas y pedidos sobre tus datos. Como cambió el texto,
   Taki te pide aceptarlos otra vez.
