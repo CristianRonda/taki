@@ -90,6 +90,7 @@ app (que no la lleva). Las visitas son anónimas (`person_profiles: identified_o
 | `site_story_step`       | Llegó a un paso de «Cómo funciona» (una vez por página) | `step` (1 a 3)                                                                                   |
 | `site_copy_for_ai`      | Usó «Copiar para IA» en el manual o la wiki             | `page` (la ruta), `action` (`copy`/`markdown`/`chatgpt`/`claude`)                                |
 | `site_support_clicked`  | Tocó «Invitar con PayPal» o «Guardar QR» de Deuna       | `via` (`paypal`/`deuna`)                                                                         |
+| `site_support_opened`   | Tocó «Apoyar» de la barra de arriba (va a `/apoyar/`)   | `from` (`nav`)                                                                                   |
 
 **La clave del sitio** entra en el build como `PUBLIC_POSTHOG_KEY`: en la CI sale del secreto
 `POSTHOG_API_KEY`; en local, `bash scripts/build-site.sh` la toma de `POSTHOG_API_KEY` del

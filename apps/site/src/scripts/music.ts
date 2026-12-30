@@ -28,10 +28,11 @@ import {
 
 type State = "off" | "loading" | "on";
 
-const LABEL: Record<State, { icon: string; text: string }> = {
-  off: { icon: "🔊", text: "Ponle música" },
-  loading: { icon: "🔇", text: "Quitar música" },
-  on: { icon: "🔇", text: "Quitar música" },
+// El ícono es el ecualizador de la barra: se mueve según data-state (hero.css).
+const LABEL: Record<State, { text: string }> = {
+  off: { text: "Ponle música" },
+  loading: { text: "Quitar música" },
+  on: { text: "Quitar música" },
 };
 // Cuánto se prende el brillo de fondo en el golpe más fuerte: apenas se nota, a propósito.
 const GLOW_MAX = 0.45;
@@ -71,14 +72,12 @@ let lastGlow = -1;
 
 function render(): void {
   if (!button) return;
-  const { icon, text } = LABEL[state];
+  const { text } = LABEL[state];
   button.setAttribute("aria-pressed", String(state !== "off"));
   button.setAttribute("aria-label", text);
   button.toggleAttribute("aria-busy", state === "loading");
   button.dataset.state = state;
-  const iconEl = button.querySelector("[data-music-icon]");
   const textEl = button.querySelector("[data-music-label]");
-  if (iconEl) iconEl.textContent = icon;
   if (textEl) textEl.textContent = text;
   document.documentElement.dataset.music = state;
 }

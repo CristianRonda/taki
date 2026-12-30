@@ -13,6 +13,8 @@ export interface SiteEvents {
   site_story_step: { step: number };
   /** Tocó «Invitar con PayPal» o «Guardar QR» de Deuna («Invítame un café» y /apoyar/). */
   site_support_clicked: { via: "paypal" | "deuna" };
+  /** Tocó «Apoyar» de la barra de arriba, que lleva a /apoyar/. */
+  site_support_opened: { from: "nav" };
   site_copy_for_ai: { page: string; action: "copy" | "markdown" | "chatgpt" | "claude" };
   /** Solo se manda si acepta: si rechaza, no se manda nada. */
   site_consent: { accepted: true };
@@ -26,6 +28,7 @@ export const SITE_EVENTS = [
   "site_music_toggled",
   "site_story_step",
   "site_support_clicked",
+  "site_support_opened",
   "site_copy_for_ai",
   "site_consent",
 ] as const satisfies readonly SiteEventName[];

@@ -86,3 +86,15 @@ test("en el celular sale la ayuda para guardar el QR; en la compu, no", async ({
   if (isMobile) await expect(hint).toBeVisible();
   else await expect(hint).toBeHidden();
 });
+
+test("«Apoyar» de la barra lleva a /apoyar/ y en el celular queda solo la taza", async ({ page, isMobile }) => {
+  await page.goto("/");
+  const link = page.getByTestId("nav-support");
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute("href", "/apoyar/");
+  await expect(link).toHaveAccessibleName("Apoyar a Taki");
+  await expect(link.locator(".topbar-support-label")).toBeVisible({ visible: !isMobile });
+  expect(await overflowOf(page)).toBe(0);
+  await link.click();
+  await expect(page).toHaveURL(/\/apoyar\/$/);
+});

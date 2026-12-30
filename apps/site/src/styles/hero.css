@@ -73,6 +73,182 @@
   opacity: 0.7;
   cursor: progress;
 }
+/* El ecualizador de «Ponle música». Apagado respira despacio y bajito, para invitar sin
+   molestar; prendido salta más alto y más rápido, con los colores de marca. */
+.eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+.eq i {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--ink-muted);
+  transform-origin: bottom;
+  transform: scaleY(0.3);
+  animation: eq-soft 2.6s ease-in-out infinite;
+}
+.eq i:nth-child(2) {
+  animation-delay: -0.5s;
+}
+.eq i:nth-child(3) {
+  animation-delay: -1.1s;
+}
+.eq i:nth-child(4) {
+  animation-delay: -1.7s;
+}
+.eq i:nth-child(5) {
+  animation-delay: -2.2s;
+}
+.topbar-music:hover .eq i {
+  background: var(--ink-soft);
+  animation-duration: 1.4s;
+}
+.topbar-music[aria-pressed="true"] .eq i {
+  animation: eq-live 0.62s ease-in-out infinite alternate;
+  background: var(--brand);
+}
+.topbar-music[aria-pressed="true"] .eq i:nth-child(2) {
+  background: var(--brand-3);
+  animation-duration: 0.48s;
+}
+.topbar-music[aria-pressed="true"] .eq i:nth-child(3) {
+  background: var(--brand-2);
+  animation-duration: 0.7s;
+}
+.topbar-music[aria-pressed="true"] .eq i:nth-child(4) {
+  background: var(--brand-3);
+  animation-duration: 0.42s;
+}
+.topbar-music[aria-pressed="true"] .eq i:nth-child(5) {
+  background: var(--gold);
+  animation-duration: 0.56s;
+}
+.topbar-music[data-state="loading"] .eq i {
+  animation-duration: 1.2s;
+}
+@keyframes eq-soft {
+  0%,
+  100% {
+    transform: scaleY(0.25);
+  }
+  50% {
+    transform: scaleY(0.55);
+  }
+}
+@keyframes eq-live {
+  0% {
+    transform: scaleY(0.2);
+  }
+  100% {
+    transform: scaleY(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eq i,
+  .topbar-music[aria-pressed="true"] .eq i {
+    animation: none;
+  }
+  .eq i:nth-child(odd) {
+    transform: scaleY(0.45);
+  }
+  .eq i:nth-child(even) {
+    transform: scaleY(0.75);
+  }
+}
+
+/* «Apoyar»: una taza de la que salen notas, como vapor. Chico, pero se mueve lo justo para
+   que dé ganas de tocarlo; con movimiento reducido las notas quedan quietas. */
+.topbar-support {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 6px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--gold) 55%, transparent);
+  background: color-mix(in srgb, var(--gold) 10%, transparent);
+  color: var(--gold);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: var(--cursor-pointer, pointer);
+  transition:
+    background 0.2s,
+    box-shadow 0.2s;
+  animation: support-glow 3.2s ease-in-out infinite;
+}
+.topbar-support:hover {
+  background: color-mix(in srgb, var(--gold) 20%, transparent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--gold) 45%, transparent);
+}
+.topbar-support:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.support-cup {
+  position: relative;
+  display: inline-flex;
+}
+.support-note {
+  position: absolute;
+  left: 5px;
+  top: 0;
+  font-size: 10px;
+  line-height: 1;
+  color: var(--brand);
+  font-family: var(--font-display);
+  font-variant-emoji: text;
+  opacity: 0;
+  pointer-events: none;
+  animation: support-note 2.4s ease-out infinite;
+}
+.support-note.n2 {
+  left: 9px;
+  color: var(--brand-2);
+  animation-delay: 0.8s;
+}
+.support-note.n3 {
+  left: 3px;
+  color: var(--gold);
+  animation-delay: 1.6s;
+}
+.topbar-support:hover .support-note {
+  animation-duration: 1.4s;
+}
+@keyframes support-note {
+  0% {
+    opacity: 0;
+    transform: translate(0, 2px) scale(0.7);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(4px, -14px) scale(1) rotate(12deg);
+  }
+}
+@keyframes support-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 color-mix(in srgb, var(--gold) 0%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 14px color-mix(in srgb, var(--gold) 35%, transparent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .topbar-support,
+  .support-note {
+    animation: none;
+  }
+  .support-note {
+    display: none;
+  }
+}
+
 /* Sin JS el botón no haría nada. */
 html:not([data-js]) .topbar-music {
   display: none;
@@ -246,12 +422,17 @@ html:not([data-js]) .topbar-music {
     padding-left: 18px;
   }
   .topbar-link,
-  .topbar-music-label {
+  .topbar-music-label,
+  .topbar-support-label {
     display: none;
+  }
+  .topbar-support {
+    margin-left: auto;
+    padding: 6px 9px;
   }
   .topbar-music {
     min-width: 0;
-    margin-left: auto;
+    margin-left: 6px;
     margin-right: 8px;
     padding: 6px 10px;
   }

@@ -5,6 +5,7 @@ describe("eventos del sitio", () => {
   test("todos llevan el prefijo site_", () => {
     for (const name of SITE_EVENTS) expect(name).toStartWith("site_");
     expect(SITE_EVENTS).toContain("site_support_clicked");
+    expect(SITE_EVENTS).toContain("site_support_opened");
   });
 
   test("las propiedades llevan surface: site y no pierden las suyas", () => {
