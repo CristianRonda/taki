@@ -28,7 +28,6 @@ import {
   SRGBColorSpace,
   Texture,
   TextureLoader,
-  Vector3,
   VideoTexture,
   WebGLRenderer,
 } from "three";
@@ -41,17 +40,21 @@ import { type Pose, storyPose, storyProgress, storyStep } from "../lib/story";
 
 const DPR_MAX = 2;
 const FOV = 30;
-// El rectángulo del mundo (en metros, en z = 0) que tiene que caber en el escenario. Va un
-// poco a la derecha porque el celular entra por ese lado y se queda junto a la TV.
-const FRAME_W = 3.0;
-const FRAME_H = 1.6;
-const FOCUS = new Vector3(0.36, -0.08, 0);
-// En un escenario angosto (el celular) la TV y el celular van lado a lado igual: se abre
-// un poco el cuadro y se centra más para que la TV no se corte a la izquierda.
-const NARROW_FRAME_W = 3.3;
-const NARROW_FOCUS = new Vector3(0.28, -0.08, 0);
+// La cámara mira al centro del escenario y un metro del mundo (en z = 0) mide lo mismo en
+// píxeles que el ancho del escenario entre `frameW`: así las poses se leen como la versión de
+// CSS de Story.astro (la TV ocupa el 80 % del ancho y el celular se monta adelante, abajo a la
+// derecha) y al aparecer el canvas encima no se nota el cambio.
+interface Layout {
+  frameW: number;
+  // Corrimientos en metros que se suman a las poses: en el celular la versión de CSS centra
+  // más la TV y agranda el celular, y la 3D la copia.
+  tv: [number, number];
+  phone: [number, number];
+  phoneScale: number;
+}
+const WIDE: Layout = { frameW: 2.0, tv: [0, 0], phone: [0, 0], phoneScale: 1.08 };
+const NARROW: Layout = { frameW: 1.76, tv: [0.12, -0.07], phone: [-0.15, 0.18], phoneScale: 1.55 };
 const FADE_MS = 350;
-const PHONE_SCALE = 1.15;
 
 const TV = { w: 1.64, h: 0.96, d: 0.05, screenW: 1.585, screenY: 0.012 };
 const PHONE = { w: 0.4, h: 0.66, d: 0.036, r: 0.058, screenW: 0.372 };
@@ -342,8 +345,6 @@ export function startStory3d(): void {
     button(-PHONE.w / 2 - 0.002, 0.15, 0.05),
     button(-PHONE.w / 2 - 0.002, 0.08, 0.05),
   );
-  // El celular va un poco más grande que en la vida real: si no, su pantalla no se lee junto a la TV.
-  phone.scale.setScalar(PHONE_SCALE);
   scene.add(phone);
 
   const screens = [tvScr.screen, phoneScr.screen];
@@ -389,17 +390,17 @@ export function startStory3d(): void {
   function setActive(s: Screen, i: number): void {
     if (s.active === i) return;
     // La capa de atrás se queda con el clip que se va y la de adelante aparece con el nuevo.
-    s.layers[0].material.map = s.layers[1].material.opacity > 0.5 ? s.layers[1].material.map : s.layers[0].material.map;
+    if (s.layers[1].material.opacity > 0.5 && s.layers[1].material.map) setMap(s.layers[0].material, s.layers[1].material.map);
     s.active = i;
     s.fade = 0;
   }
 
   // ── Escena y cámara ──
-  let sectionTop = 0;
   let target = 0;
   let current = 0;
   let width = 0;
   let height = 0;
+  let layout = WIDE;
 
   // La cámara mira al centro del escenario aunque el canvas cubra toda la sección fija:
   // se descentra con setViewOffset y así los aparatos pueden asomarse fuera del escenario
@@ -416,29 +417,33 @@ export function startStory3d(): void {
     const fh = 2 * Math.max(cy, height - cy);
     camera.aspect = fw / fh;
     camera.setViewOffset(fw, fh, fw / 2 - cx, fh / 2 - cy, width, height);
-    const narrow = sr.width / Math.max(1, sr.height) < 1.2;
-    const focus = narrow ? NARROW_FOCUS : FOCUS;
-    const pxPerM = Math.min(sr.width / (narrow ? NARROW_FRAME_W : FRAME_W), sr.height / FRAME_H);
-    const dist = fh / (2 * Math.tan((FOV * Math.PI) / 360) * Math.max(pxPerM, 1));
-    camera.position.set(focus.x, focus.y + 0.12, focus.z + dist);
-    camera.lookAt(focus);
+    layout = sr.width / Math.max(1, sr.height) < 1.2 || sr.width < 520 ? NARROW : WIDE;
+    // El celular va más grande que en la vida real: si no, su pantalla no se lee junto a la TV.
+    phone.scale.setScalar(layout.phoneScale);
+    const pxPerM = Math.max(sr.width / layout.frameW, 1);
+    const dist = fh / (2 * Math.tan((FOV * Math.PI) / 360) * pxPerM);
+    camera.position.set(0, 0, dist);
+    camera.lookAt(0, 0, 0);
     camera.updateProjectionMatrix();
-    sectionTop = section!.getBoundingClientRect().top + window.scrollY;
     readScroll();
   }
 
   // El scroll solo escribe el avance; el dibujo va en requestAnimationFrame.
   function readScroll(): void {
-    target = storyProgress(window.scrollY, sectionTop, section!.offsetHeight, window.innerHeight);
+    // El borde de la sección se mide cada vez, como en Story.astro: si se guarda al ajustar el
+    // canvas y luego cambia el alto de lo de arriba (fuentes, imágenes), la 3D se queda en
+    // otro paso que el texto.
+    const top = section!.getBoundingClientRect().top + window.scrollY;
+    target = storyProgress(window.scrollY, top, section!.offsetHeight, window.innerHeight);
   }
 
   function apply(p: Pose, t: number, dt: number): void {
     // Un vaivén mínimo para que se sientan vivos aunque no muevas el scroll.
     const sway = Math.sin(t / 2600) * 0.018;
     const bob = Math.sin(t / 1900) * 0.008;
-    tv.position.set(p.tv.x, p.tv.y, p.tv.z);
+    tv.position.set(p.tv.x + layout.tv[0], p.tv.y + layout.tv[1], p.tv.z);
     tv.rotation.set(p.tv.rx, p.tv.ry + sway, 0);
-    phone.position.set(p.phone.x, p.phone.y + bob, p.phone.z);
+    phone.position.set(p.phone.x + layout.phone[0], p.phone.y + layout.phone[1] + bob, p.phone.z);
     phone.rotation.set(0, p.phone.ry - sway * 0.6, p.phone.rz);
     setOpacity(tvMaterials, p.tv.opacity);
     setOpacity(phoneMaterials, p.phone.opacity);
@@ -446,11 +451,11 @@ export function startStory3d(): void {
     for (const s of screens) {
       const tex = s.videoTex[s.active] ?? s.posters[s.active]!;
       s.fade = Math.min(1, s.fade + dt / FADE_MS);
-      s.layers[1].material.map = tex;
+      setMap(s.layers[1].material, tex);
       const o = s === tvScr.screen ? p.tv.opacity : p.phone.opacity;
       s.layers[1].material.opacity = s.fade * o;
       s.layers[0].material.opacity = o;
-      if (s.fade >= 1) s.layers[0].material.map = tex;
+      if (s.fade >= 1) setMap(s.layers[0].material, tex);
     }
   }
 
@@ -535,6 +540,16 @@ function waitTexture(t: Texture): Promise<void> {
     };
     check();
   });
+}
+
+// Three decodifica el sRGB de un VideoTexture en el shader, y decide eso al compilar el
+// material: si el material nació con el póster y luego recibe el video sin recompilar, el
+// clip se ve sin decodificar, lechoso y sin contraste. Por eso se recompila al cambiar de
+// póster a video (o al revés); entre dos videos o dos pósteres no hace falta.
+function setMap(m: MeshBasicMaterial, tex: Texture): void {
+  if (m.map === tex) return;
+  if (Boolean((m.map as VideoTexture | null)?.isVideoTexture) !== Boolean((tex as VideoTexture).isVideoTexture)) m.needsUpdate = true;
+  m.map = tex;
 }
 
 function collectMaterials(root: Group): Material[] {

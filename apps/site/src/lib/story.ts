@@ -30,22 +30,25 @@ export function storyStep(progress: number): 0 | 1 | 2 {
 
 // Unidades en metros y radianes de la escena 3D. La opacidad llega a 1 en la pose del paso
 // donde cada objeto ya debe verse completo; así no queda "a medias" en medio de la historia.
+// Las poses 1 a 3 copian a la TV y el celular de CSS en cada paso (story.css): la TV a la
+// izquierda, girada hacia el centro, y el celular adelante, montado en su esquina de abajo.
+// Así, cuando el canvas aparece encima de la versión sin 3D, los aparatos no saltan.
 export const KEYFRAMES: readonly Pose[] = [
   {
-    tv: { x: 0, y: 0, z: -3, ry: -0.65, rx: 0.28, opacity: 0.2 },
-    phone: { x: 3, y: -0.2, z: 0.6, ry: 0.9, rz: 0.2, opacity: 0 },
+    tv: { x: -0.17, y: 0.3, z: -1.6, ry: -0.65, rx: -0.2, opacity: 0.2 },
+    phone: { x: 1.6, y: -0.4, z: 0.4, ry: -0.7, rz: -0.25, opacity: 0 },
   },
   {
-    tv: { x: 0, y: 0, z: -0.4, ry: -0.18, rx: 0.06, opacity: 1 },
-    phone: { x: 1.6, y: -0.2, z: 0.6, ry: 0.5, rz: 0.1, opacity: 1 },
+    tv: { x: -0.17, y: 0.315, z: -0.4, ry: -0.38, rx: -0.14, opacity: 1 },
+    phone: { x: 0.73, y: -0.38, z: 0.4, ry: -0.42, rz: -0.1, opacity: 1 },
   },
   {
-    tv: { x: -0.7, y: 0.05, z: -1, ry: -0.1, rx: 0.03, opacity: 1 },
-    phone: { x: 0.9, y: -0.15, z: 1, ry: 0.15, rz: -0.07, opacity: 1 },
+    tv: { x: -0.175, y: 0.29, z: 0, ry: -0.17, rx: -0.07, opacity: 1 },
+    phone: { x: 0.695, y: -0.364, z: 0.4, ry: -0.24, rz: 0.05, opacity: 1 },
   },
   {
-    tv: { x: 0, y: 0, z: 0.4, ry: 0, rx: 0, opacity: 1 },
-    phone: { x: 1.4, y: -0.3, z: 1, ry: 0, rz: 0, opacity: 1 },
+    tv: { x: -0.19, y: 0.29, z: -0.12, ry: -0.07, rx: -0.035, opacity: 1 },
+    phone: { x: 0.69, y: -0.34, z: 0.4, ry: -0.1, rz: 0.017, opacity: 1 },
   },
 ];
 
