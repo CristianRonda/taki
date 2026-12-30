@@ -57,7 +57,7 @@ Si cambiamos esta política, Taki te la muestra otra vez y tienes que aceptarla 
 
 ## El sitio web de Taki
 
-**Versión del sitio 2026-12-30.1**
+**Versión del sitio 2026-12-30.2**
 
 Esta sección es del sitio donde se baja Taki y se leen el manual y la wiki (la página de inicio, el manual y la wiki), no de la app. Si la cambiamos, el sitio te vuelve a preguntar; la app no.
 
