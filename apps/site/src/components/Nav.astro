@@ -1,7 +1,8 @@
 ---
 // La barra de vidrio de arriba. En el celular solo quedan el logo y «Descargar»: el resto
 // también está más abajo en la página y no cabe sin apretar el texto. El botón de la música
-// queda siempre, solo con su ecualizador en el celular; sin JS no sirve, así que no se muestra.
+// queda siempre y es solo el ecualizador: el texto sale como tooltip al pasar el mouse o al
+// enfocarlo con el teclado. Sin JS no sirve, así que no se muestra.
 // Apagado, el ecualizador respira despacio (invita sin molestar); prendido, salta.
 // «Apoyar» también queda siempre (solo la taza en el celular): de la taza salen notas en vez
 // de vapor, para que invite a tocarlo sin gritar.
@@ -26,7 +27,7 @@ import pkg from "../../package.json";
     <span class="topbar-support-label">Apoyar</span>
   </a>
   <button type="button" class="topbar-music" data-testid="music-toggle" data-music-toggle aria-pressed="false" aria-label="Ponle música">
-    <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="topbar-music-label" data-music-label>Ponle música</span>
+    <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="topbar-music-tip" data-music-label role="tooltip">Ponle música</span>
   </button>
   <a class="btn primary topbar-cta" href={RELEASES_URL} data-download-from="nav" data-version={pkg.version}>Descargar</a>
 </nav>

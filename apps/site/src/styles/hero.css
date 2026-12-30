@@ -46,8 +46,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  /* Ancho fijo para los dos textos: así la barra no se corre al prender la música. */
-  min-width: 9.5em;
+  position: relative;
   gap: 6px;
   padding: 6px 12px;
   border-radius: 999px;
@@ -157,6 +156,31 @@
   .eq i:nth-child(even) {
     transform: scaleY(0.75);
   }
+}
+
+/* El texto de «Ponle música» va como tooltip debajo del botón. */
+.topbar-music-tip {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  transform: translate(-50%, -4px);
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-0);
+  color: var(--ink);
+  font-size: 13px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+}
+.topbar-music:hover .topbar-music-tip,
+.topbar-music:focus-visible .topbar-music-tip {
+  opacity: 1;
+  transform: translate(-50%, 0);
 }
 
 /* «Apoyar»: una taza de la que salen notas, como vapor. Chico, pero se mueve lo justo para
@@ -422,7 +446,6 @@ html:not([data-js]) .topbar-music {
     padding-left: 18px;
   }
   .topbar-link,
-  .topbar-music-label,
   .topbar-support-label {
     display: none;
   }
