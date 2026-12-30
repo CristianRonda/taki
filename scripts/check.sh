@@ -21,12 +21,15 @@ step "Lint Rust (clippy)"              cargo clippy --workspace --all-targets --
 step "Tests Rust"                      cargo test --workspace --quiet
 step "Tipos TS generados al día"       bash -c 'git diff --quiet -- packages/protocol/src/generated || { echo "Los tipos cambiaron: commitea packages/protocol/src/generated"; git diff --stat -- packages/protocol/src/generated; exit 1; }'
 step "Dependencias JS"                 bun install --frozen-lockfile
-step "Tests JS (bun test)"             bun test packages apps/web/src
-step "Formato JS (prettier)"           npx prettier --check "apps/web/src/**/*.{ts,tsx,css}" "apps/web/e2e/*.ts" "apps/web/*.ts" "packages/**/*.ts" --log-level warn
+step "Tests JS (bun test)"             bun test packages apps/web/src apps/site/src
+step "Formato JS (prettier)"           npx prettier --check "apps/web/src/**/*.{ts,tsx,css}" "apps/web/e2e/*.ts" "apps/web/*.ts" "packages/**/*.ts" "apps/site/src/**/*.{ts,css}" "apps/site/e2e/*.ts" "apps/site/*.ts" "scripts/*.ts" --log-level warn
 step "Typecheck + build de la web"     bun run --cwd apps/web build
 step "Doctor (modo demo)"              cargo run --quiet -p taki-server -- doctor --demo --port 7799
+step "Typecheck del sitio"             bun run --cwd apps/site typecheck
+step "Build del sitio (landing, manual y wiki)" bash scripts/build-site.sh
 if [ $QUICK = 0 ]; then
   step "Prueba de punta a punta (TV + 3 celulares)" bash -c 'cd apps/web && ./node_modules/.bin/playwright test --trace off'
+  step "Prueba del sitio (escritorio y celular)" bash -c 'cd apps/site && ./node_modules/.bin/playwright test --trace off'
 fi
 
 printf "\n\033[1mResumen\033[0m\n"
