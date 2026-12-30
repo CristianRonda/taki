@@ -4,8 +4,8 @@
 export const STEPS = 3;
 
 export interface Pose {
-  tv: { x: number; y: number; z: number; ry: number; rx: number; opacity: number };
-  phone: { x: number; y: number; z: number; ry: number; rz: number; opacity: number };
+  tv: { x: number; y: number; z: number; ry: number; rx: number; s: number; opacity: number };
+  phone: { x: number; y: number; z: number; ry: number; rz: number; s: number; opacity: number };
 }
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
@@ -28,27 +28,29 @@ export function storyStep(progress: number): 0 | 1 | 2 {
   return Math.min(step, STEPS - 1) as 0 | 1 | 2;
 }
 
-// Unidades en metros y radianes de la escena 3D. La opacidad llega a 1 en la pose del paso
-// donde cada objeto ya debe verse completo; así no queda "a medias" en medio de la historia.
+// Unidades en metros y radianes de la escena 3D; `s` es la escala. La opacidad llega a 1 en
+// la pose del paso donde cada objeto ya debe verse completo; así no queda "a medias".
 // Las poses 1 a 3 copian a la TV y el celular de CSS en cada paso (story.css): la TV a la
 // izquierda, girada hacia el centro, y el celular adelante, montado en su esquina de abajo.
-// Así, cuando el canvas aparece encima de la versión sin 3D, los aparatos no saltan.
+// La entrada (pose 0 a 1) solo cambia escala, opacidad y el corrido del celular, porque eso
+// lo puede repetir el CSS con las mismas cuentas (`entryStyle`): así, cuando el canvas aparece
+// encima de la versión sin 3D, en cualquier punto del scroll, los aparatos no saltan.
 export const KEYFRAMES: readonly Pose[] = [
   {
-    tv: { x: -0.17, y: 0.3, z: -1.6, ry: -0.65, rx: -0.2, opacity: 0.2 },
-    phone: { x: 1.6, y: -0.4, z: 0.4, ry: -0.7, rz: -0.25, opacity: 0 },
+    tv: { x: -0.17, y: 0.315, z: -0.4, ry: -0.38, rx: -0.14, s: 0.78, opacity: 0.2 },
+    phone: { x: 1.0, y: -0.38, z: 0.4, ry: -0.42, rz: -0.1, s: 1, opacity: 0 },
   },
   {
-    tv: { x: -0.17, y: 0.315, z: -0.4, ry: -0.38, rx: -0.14, opacity: 1 },
-    phone: { x: 0.73, y: -0.38, z: 0.4, ry: -0.42, rz: -0.1, opacity: 1 },
+    tv: { x: -0.17, y: 0.315, z: -0.4, ry: -0.38, rx: -0.14, s: 1, opacity: 1 },
+    phone: { x: 0.73, y: -0.38, z: 0.4, ry: -0.42, rz: -0.1, s: 1, opacity: 1 },
   },
   {
-    tv: { x: -0.175, y: 0.29, z: 0, ry: -0.17, rx: -0.07, opacity: 1 },
-    phone: { x: 0.695, y: -0.364, z: 0.4, ry: -0.24, rz: 0.05, opacity: 1 },
+    tv: { x: -0.175, y: 0.29, z: 0, ry: -0.17, rx: -0.07, s: 1, opacity: 1 },
+    phone: { x: 0.695, y: -0.364, z: 0.4, ry: -0.24, rz: 0.05, s: 1, opacity: 1 },
   },
   {
-    tv: { x: -0.19, y: 0.29, z: -0.12, ry: -0.07, rx: -0.035, opacity: 1 },
-    phone: { x: 0.69, y: -0.34, z: 0.4, ry: -0.1, rz: 0.017, opacity: 1 },
+    tv: { x: -0.19, y: 0.29, z: -0.12, ry: -0.07, rx: -0.035, s: 1, opacity: 1 },
+    phone: { x: 0.69, y: -0.34, z: 0.4, ry: -0.1, rz: 0.017, s: 1, opacity: 1 },
   },
 ];
 
@@ -70,4 +72,19 @@ export function storyPose(progress: number): Pose {
   const a = KEYFRAMES[i]!;
   const b = KEYFRAMES[i + 1]!;
   return { tv: mix(a.tv, b.tv, t), phone: mix(a.phone, b.phone, t) };
+}
+
+// Lo que la TV y el celular de CSS necesitan para hacer la misma entrada que la 3D. Fuera del
+// primer tramo vale lo de la pose 1 (todo visible y sin corrimiento). `phoneDx` va en metros
+// respecto de la pose 1; story.css lo pasa a píxeles con el mismo ancho de cuadro que la cámara.
+export interface EntryStyle {
+  tvScale: number;
+  tvOpacity: number;
+  phoneOpacity: number;
+  phoneDx: number;
+}
+
+export function entryStyle(progress: number): EntryStyle {
+  const p = storyPose(Math.min(clamp01(progress), 1 / (KEYFRAMES.length - 1)));
+  return { tvScale: p.tv.s, tvOpacity: p.tv.opacity, phoneOpacity: p.phone.opacity, phoneDx: p.phone.x - KEYFRAMES[1]!.phone.x };
 }

@@ -107,13 +107,10 @@
   height: 100%;
   z-index: 1;
   pointer-events: none;
-  animation: story-fade-in 0.6s ease-out both;
 }
-@keyframes story-fade-in {
-  from {
-    opacity: 0;
-  }
-}
+/* story3d sube la opacidad del canvas y, a la vez, baja la de los aparatos de CSS con la
+   cuenta que deja igual la suma de las dos capas (--story-css-tv y --story-css-phone).
+   Cuando termina, marca data-3d y los de CSS se van. */
 .story[data-3d] .css-devices {
   display: none;
 }
@@ -187,6 +184,22 @@
 /* El primer pintado, antes de que el script marque el paso: se ve el primer clip. */
 .css-devices video:first-child:not([data-on]) {
   opacity: 1;
+}
+/* La entrada del primer paso, igual que la 3D (entryStyle en lib/story.ts, que Story.astro
+   escribe con el scroll): la TV crece y se aclara y el celular llega desde la derecha. Va en
+   `scale` y `translate`, aparte de `transform`, para que no tome la transición de los pasos
+   y siga al scroll sin retraso. Un metro de la escena mide 100cqw / 2 (el ancho del cuadro de
+   la cámara) por lo que se acerca el celular, que va adelante. */
+@media (prefers-reduced-motion: no-preference) {
+  .css-tv {
+    transform-origin: 50% 47%;
+    scale: var(--story-tv-s, 1);
+    opacity: calc(var(--story-tv-o, 1) * var(--story-css-tv, 1));
+  }
+  .css-phone {
+    translate: calc(var(--story-phone-dx, 0) * 55cqw) 0;
+    opacity: calc(var(--story-phone-o, 1) * var(--story-css-phone, 1));
+  }
 }
 .story[data-step="0"] .css-tv {
   transform: perspective(1400px) rotateY(-22deg) rotateX(8deg) scale(0.94);
@@ -265,6 +278,22 @@
     right: 0;
     bottom: 0;
   }
+  /* Los marcos, en proporción a los aparatos de la 3D: con los de escritorio quedaban
+     gruesos en una TV de 320 px y la pantalla no caía donde la del canvas. */
+  .css-tv-screen {
+    border-width: 6px;
+    border-radius: 10px;
+  }
+  .css-phone-screen {
+    border-width: 5px;
+    border-radius: 22px;
+  }
+}
+/* En el celular el cuadro de la cámara es de 1.76 m (story3d.ts). */
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  .css-phone {
+    translate: calc(var(--story-phone-dx, 0) * 60cqw) 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -273,8 +302,7 @@
   .story-dots i,
   .css-devices video,
   .css-tv,
-  .css-phone,
-  .story-canvas {
+  .css-phone {
     transition: none;
     animation: none;
   }

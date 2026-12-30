@@ -53,8 +53,9 @@ interface Layout {
   phoneScale: number;
 }
 const WIDE: Layout = { frameW: 2.0, tv: [0, 0], phone: [0, 0], phoneScale: 1.08 };
-const NARROW: Layout = { frameW: 1.76, tv: [0.12, -0.07], phone: [-0.15, 0.18], phoneScale: 1.55 };
+const NARROW: Layout = { frameW: 1.76, tv: [0.12, -0.09], phone: [-0.15, 0.18], phoneScale: 1.55 };
 const FADE_MS = 350;
+const REVEAL_MS = 600;
 
 const TV = { w: 1.64, h: 0.96, d: 0.05, screenW: 1.585, screenY: 0.012 };
 const PHONE = { w: 0.4, h: 0.66, d: 0.036, r: 0.058, screenW: 0.372 };
@@ -185,6 +186,7 @@ export function startStory3d(): void {
   canvas.className = "story-canvas";
   canvas.dataset.testid = "story-canvas";
   canvas.setAttribute("aria-hidden", "true");
+  canvas.style.opacity = "0";
 
   let renderer: WebGLRenderer;
   try {
@@ -418,8 +420,6 @@ export function startStory3d(): void {
     camera.aspect = fw / fh;
     camera.setViewOffset(fw, fh, fw / 2 - cx, fh / 2 - cy, width, height);
     layout = sr.width / Math.max(1, sr.height) < 1.2 || sr.width < 520 ? NARROW : WIDE;
-    // El celular va más grande que en la vida real: si no, su pantalla no se lee junto a la TV.
-    phone.scale.setScalar(layout.phoneScale);
     const pxPerM = Math.max(sr.width / layout.frameW, 1);
     const dist = fh / (2 * Math.tan((FOV * Math.PI) / 360) * pxPerM);
     camera.position.set(0, 0, dist);
@@ -443,8 +443,11 @@ export function startStory3d(): void {
     const bob = Math.sin(t / 1900) * 0.008;
     tv.position.set(p.tv.x + layout.tv[0], p.tv.y + layout.tv[1], p.tv.z);
     tv.rotation.set(p.tv.rx, p.tv.ry + sway, 0);
+    tv.scale.setScalar(p.tv.s);
     phone.position.set(p.phone.x + layout.phone[0], p.phone.y + layout.phone[1] + bob, p.phone.z);
     phone.rotation.set(0, p.phone.ry - sway * 0.6, p.phone.rz);
+    // El celular va más grande que en la vida real: si no, su pantalla no se lee junto a la TV.
+    phone.scale.setScalar(layout.phoneScale * p.phone.s);
     setOpacity(tvMaterials, p.tv.opacity);
     setOpacity(phoneMaterials, p.phone.opacity);
     phone.visible = p.phone.opacity > 0.01;
@@ -477,8 +480,32 @@ export function startStory3d(): void {
       setActive(phoneScr.screen, step === 2 ? 1 : 0);
       playActive(true);
     }
-    apply(storyPose(current), t, dt);
+    const pose = storyPose(current);
+    apply(pose, t, dt);
     renderer.render(scene, camera);
+    if (reveal < 1) stepReveal(pose, dt);
+  }
+
+  // ── La aparición: el canvas sube sobre los aparatos de CSS, que están en la misma pose. ──
+  // Si solo subiera el canvas, donde los aparatos son semitransparentes (la entrada) las dos
+  // capas se sumarían y la TV se vería más clara un momento. Con el canvas en f y el aparato
+  // en o, la capa de CSS va en (1 - f) / (1 - f·o): así lo que se ve se queda en o todo el rato.
+  let reveal = 1;
+  function stepReveal(p: Pose, dt: number): void {
+    reveal = Math.min(1, reveal + dt / REVEAL_MS);
+    if (reveal >= 1) return finishReveal();
+    const f = 1 - (1 - reveal) ** 2;
+    const under = (o: number) => ((1 - f) / Math.max(1e-3, 1 - f * o)).toFixed(4);
+    canvas.style.opacity = f.toFixed(4);
+    section!.style.setProperty("--story-css-tv", under(p.tv.opacity));
+    section!.style.setProperty("--story-css-phone", under(p.phone.opacity));
+  }
+  function finishReveal(): void {
+    reveal = 1;
+    canvas.style.opacity = "1";
+    section!.style.removeProperty("--story-css-tv");
+    section!.style.removeProperty("--story-css-phone");
+    section!.setAttribute("data-3d", "");
   }
 
   let visible = false;
@@ -490,7 +517,11 @@ export function startStory3d(): void {
       last = 0;
       readScroll();
       raf = requestAnimationFrame(frame);
-    } else cancelAnimationFrame(raf);
+    } else {
+      cancelAnimationFrame(raf);
+      // Fuera de la vista nadie ve la aparición: se termina de una.
+      if (reveal < 1) finishReveal();
+    }
     playActive(running);
   }
 
@@ -500,6 +531,9 @@ export function startStory3d(): void {
     running = false;
     cancelAnimationFrame(raf);
     playActive(false);
+    reveal = 1;
+    section.style.removeProperty("--story-css-tv");
+    section.style.removeProperty("--story-css-phone");
     section.removeAttribute("data-3d");
     canvas.remove();
     document.documentElement.dataset.enhance = "off";
@@ -525,7 +559,8 @@ export function startStory3d(): void {
     current = target;
     apply(storyPose(current), performance.now(), 16);
     renderer.render(scene, camera);
-    section.setAttribute("data-3d", "");
+    reveal = 0;
+    if (!running) finishReveal();
   });
 }
 

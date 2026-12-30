@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ease, storyPose, storyProgress, storyStep } from "./story";
+import { KEYFRAMES, ease, entryStyle, storyPose, storyProgress, storyStep } from "./story";
 
 describe("storyProgress", () => {
   test("va de 0 a 1 mientras la sección fija recorre su alto", () => {
@@ -27,11 +27,17 @@ describe("storyStep", () => {
 });
 
 describe("storyPose", () => {
-  test("al empezar la TV llega de lejos y girada; el celular está fuera", () => {
+  test("al empezar la TV llega chica, tenue y girada; el celular está fuera", () => {
     const p = storyPose(0);
     expect(p.tv.opacity).toBeLessThan(0.5);
+    expect(p.tv.s).toBeLessThan(1);
     expect(p.tv.ry).toBeLessThan(-0.3);
     expect(p.phone.opacity).toBe(0);
+  });
+  test("la entrada solo cambia lo que el CSS puede repetir: escala, opacidad y el corrido del celular", () => {
+    const [a, b] = [KEYFRAMES[0]!, KEYFRAMES[1]!];
+    for (const k of ["x", "y", "z", "ry", "rx"] as const) expect(a.tv[k]).toBe(b.tv[k]);
+    for (const k of ["y", "z", "ry", "rz", "s"] as const) expect(a.phone[k]).toBe(b.phone[k]);
   });
   test("en el paso 2 los dos se ven y el celular está casi de frente", () => {
     const p = storyPose(0.5);
@@ -50,6 +56,21 @@ describe("storyPose", () => {
   test("fuera de 0..1 se queda en los extremos", () => {
     expect(storyPose(-1)).toEqual(storyPose(0));
     expect(storyPose(2)).toEqual(storyPose(1));
+  });
+});
+
+describe("entryStyle", () => {
+  test("sigue a storyPose en la entrada y después se queda en la pose 1", () => {
+    for (const p of [0, 0.05, 0.1, 0.2, 0.3]) {
+      const e = entryStyle(p),
+        pose = storyPose(p);
+      expect(e.tvScale).toBeCloseTo(pose.tv.s);
+      expect(e.tvOpacity).toBeCloseTo(pose.tv.opacity);
+      expect(e.phoneOpacity).toBeCloseTo(pose.phone.opacity);
+      expect(e.phoneDx).toBeCloseTo(pose.phone.x - KEYFRAMES[1]!.phone.x);
+    }
+    expect(entryStyle(0.5)).toEqual({ tvScale: 1, tvOpacity: 1, phoneOpacity: 1, phoneDx: 0 });
+    expect(entryStyle(0).phoneOpacity).toBe(0);
   });
 });
 

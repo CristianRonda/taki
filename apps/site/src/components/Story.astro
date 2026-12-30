@@ -94,7 +94,7 @@ const phoneClips: { clip: Clip; steps: string }[] = [
 <script>
   // Esto corre siempre, con o sin 3D: marca el paso del scroll y, si no hay 3D, maneja los
   // videos de la TV y el celular de CSS. Pesa poco, así que no espera a boot.ts.
-  import { storyProgress, storyStep } from "../lib/story";
+  import { entryStyle, storyProgress, storyStep } from "../lib/story";
 
   const section = document.querySelector<HTMLElement>("[data-story]");
   if (section) {
@@ -130,6 +130,13 @@ const phoneClips: { clip: Clip; steps: string }[] = [
       queued = false;
       const top = section!.getBoundingClientRect().top + window.scrollY;
       const p = storyProgress(window.scrollY, top, section!.offsetHeight, window.innerHeight);
+      // La entrada del primer paso va con el scroll, igual que en la 3D: así el canvas aparece
+      // encima de lo mismo y no se nota el cambio. Con movimiento reducido story.css la ignora.
+      const e = entryStyle(p);
+      section!.style.setProperty("--story-tv-s", e.tvScale.toFixed(4));
+      section!.style.setProperty("--story-tv-o", e.tvOpacity.toFixed(4));
+      section!.style.setProperty("--story-phone-o", e.phoneOpacity.toFixed(4));
+      section!.style.setProperty("--story-phone-dx", e.phoneDx.toFixed(4));
       const next = storyStep(p);
       if (next !== step) {
         step = next;
