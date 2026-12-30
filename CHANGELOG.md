@@ -8,6 +8,8 @@ Todos los cambios importantes de Taki. El formato sigue
 
 ### Nuevo
 
+- **El sitio de Taki está en [taki.de-ley.com](https://taki.de-ley.com)**: la landing, el manual
+  y la wiki, en Cloudflare, con cabeceras de seguridad. Se publica solo al cambiar algo del sitio en `main`.
 - **Taki es de código abierto.** El código se publica con la licencia AGPL-3.0: puedes
   usarlo, cambiarlo y compartirlo. Para usarlo en un producto cerrado hay una licencia
   comercial ([LICENSING.md](LICENSING.md)). Para contribuir, mira

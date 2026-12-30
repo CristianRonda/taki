@@ -22,18 +22,19 @@ Para entender más: [README.md](README.md) (qué hace y el mapa), [docs/ARCHITEC
 
 ## Comandos
 
-| Para…                                                                        | Corre                                                             |
-| ---------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Antes de commitear: fmt, clippy, tests, build, Doctor y e2e de lo que cambió | `bash scripts/check.sh`                                           |
-| Todo, aunque no haya cambiado (lo que corre la CI; antes del merge a `main`) | `bash scripts/check.sh --all`                                     |
-| Lo mismo sin la prueba en navegador                                          | `bash scripts/check.sh --quick`                                   |
-| Servidor + Vite sin internet (modo demo)                                     | `bash scripts/dev.sh --demo`                                      |
-| Tests Rust (**también regenera** los tipos TS del protocolo)                 | `cargo test --workspace`                                          |
-| Tests JS                                                                     | `bun test packages apps/web/src`                                  |
-| e2e (levanta el servidor en modo demo solo)                                  | `cd apps/web && ./node_modules/.bin/playwright test --trace off`  |
-| Colores y tipografía, tras editar `tokens.json`                              | `bun run tokens`                                                  |
-| El sitio entero (landing, manual y wiki) en `dist-site/`                     | `bash scripts/build-site.sh`                                      |
-| Pruebas del sitio (antes, `bash scripts/build-site.sh`)                      | `cd apps/site && ./node_modules/.bin/playwright test --trace off` |
+| Para…                                                                                      | Corre                                                                                            |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| Antes de commitear: fmt, clippy, tests, build, Doctor y e2e de lo que cambió               | `bash scripts/check.sh`                                                                          |
+| Todo, aunque no haya cambiado (lo que corre la CI; antes del merge a `main`)               | `bash scripts/check.sh --all`                                                                    |
+| Lo mismo sin la prueba en navegador                                                        | `bash scripts/check.sh --quick`                                                                  |
+| Servidor + Vite sin internet (modo demo)                                                   | `bash scripts/dev.sh --demo`                                                                     |
+| Tests Rust (**también regenera** los tipos TS del protocolo)                               | `cargo test --workspace`                                                                         |
+| Tests JS                                                                                   | `bun test packages apps/web/src`                                                                 |
+| e2e (levanta el servidor en modo demo solo)                                                | `cd apps/web && ./node_modules/.bin/playwright test --trace off`                                 |
+| Colores y tipografía, tras editar `tokens.json`                                            | `bun run tokens`                                                                                 |
+| El sitio entero (landing, manual y wiki) en `dist-site/`                                   | `bash scripts/build-site.sh`                                                                     |
+| Publicar el sitio en taki.de-ley.com (lo hace solo `.github/workflows/site.yml` en `main`) | `SITE_URL=https://taki.de-ley.com bash scripts/build-site.sh && npx wrangler@4 deploy` (Node 22) |
+| Pruebas del sitio (antes, `bash scripts/build-site.sh`)                                    | `cd apps/site && ./node_modules/.bin/playwright test --trace off`                                |
 
 La e2e usa la web **compilada**: si corres una prueba suelta, antes `bun run build`.
 

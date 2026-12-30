@@ -1,0 +1,56 @@
+name: Sitio
+
+# Publica la landing, el manual y la wiki en Cloudflare (Worker «taki-site», wrangler.jsonc)
+# cuando cambia algo del sitio en main. Sin el secreto CLOUDFLARE_API_TOKEN solo arma y revisa:
+# así un fork o un repo sin la cuenta de Cloudflare no falla.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/site/**"
+      - "apps/manual/**"
+      - "apps/wiki/**"
+      - "docs/**"
+      - "packages/site-kit/**"
+      - "packages/design-tokens/**"
+      - "scripts/build-site.sh"
+      - "scripts/check-site-*.ts"
+      - "wrangler.jsonc"
+      - ".github/workflows/site.yml"
+  workflow_dispatch:
+  # Tras publicar una versión, para que la landing muestre la nueva.
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sitio
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: bun install --frozen-lockfile
+      - name: Armar el sitio
+        run: bash scripts/build-site.sh
+        env:
+          SITE_URL: https://taki.de-ley.com
+          PUBLIC_POSTHOG_KEY: ${{ secrets.POSTHOG_API_KEY }}
+      - name: Peso del sitio
+        run: bun scripts/check-site-budget.ts dist-site
+      - name: Publicar en Cloudflare
+        if: env.CLOUDFLARE_API_TOKEN != ''
+        run: npx -y wrangler@4.177.0 deploy
