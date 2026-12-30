@@ -34,5 +34,7 @@ Para que Taki pueda ofrecer las dos licencias, cada contribución se acepta con 
 - Las herramientas que instala el Doctor (yt-dlp, ffmpeg, whisper.cpp, audio-separator y
   sus modelos) tienen sus propias licencias y autores.
 - Las tipografías Inter y Space Grotesk usan la licencia SIL Open Font License 1.1.
+- Los logos de Deuna y PayPal del sitio son marcas de sus dueños, no entran en la AGPL
+  ([apps/site/public/brands/README.md](apps/site/public/brands/README.md)).
 - Las canciones que bajas no son de Taki: revisa [los términos](docs/legal/terminos.md).
 - El nombre y el logo de Taki no se pueden usar para que otra versión parezca la oficial.

@@ -33,9 +33,13 @@ async function expectSupportCards(page: Page) {
   expect(box.width).toBeGreaterThan(180);
   expect(sameAsDeuna(await readQr(page)), "el QR de la página se lee igual que DEUNA_QR").toBe(true);
   await expect(page.getByTestId("deuna-save")).toHaveAttribute("href", "/apoyar/deuna-qr.png");
-  // Sin el logo de Deuna: solo su nombre en texto.
-  await expect(page.getByTestId("support-deuna")).toContainText("Deuna");
-  await expect(page.getByTestId("support-deuna").locator("img")).toHaveCount(0);
+  // Cada medio con su logo oficial, cargado y con su nombre como texto alternativo.
+  for (const [id, name] of [["logo-deuna", "Deuna"], ["logo-paypal", "PayPal"]] as const) {
+    const logo = page.getByTestId(id).first();
+    await expect(logo).toBeVisible();
+    await expect(logo).toHaveAttribute("alt", name);
+    expect(await logo.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0), `${id} cargó`).toBe(true);
+  }
 }
 
 test("la landing tiene «Invítame un café» antes del pie, con Deuna y PayPal", async ({ page }) => {

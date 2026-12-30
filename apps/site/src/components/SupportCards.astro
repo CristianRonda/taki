@@ -2,6 +2,9 @@
 // Las dos maneras de apoyar a Taki, en la landing y en /apoyar/. El QR de Deuna se dibuja en
 // el build (qr.ts): la página no baja ninguna librería de QR. Los clics que cuentan van con
 // data-support (scripts/track.ts): «Guardar QR» es «deuna» y el botón de PayPal, «paypal».
+// Los logos son los oficiales, sin cambiarles color ni forma (public/brands/README.md): el de
+// Deuna solo existe en morado, así que va en una placa clara como en deuna.ec; el de PayPal
+// es su versión blanca para fondos oscuros, directo sobre el vidrio.
 import "../styles/sections.css";
 import Icon from "./Icon.astro";
 import { SUPPORT } from "../lib/content";
@@ -20,7 +23,9 @@ const { deuna, paypal } = SUPPORT;
 
 <ul class="cards support-cards">
   <li class="card support-card" data-testid="support-deuna">
-    <p class="support-via">Deuna</p>
+    <p class="support-via support-via-deuna">
+      <img src="/brands/deuna.svg" alt="Deuna" width="84" height="24" data-testid="logo-deuna" />
+    </p>
     <Heading>{deuna.title}</Heading>
     <p>{deuna.body}</p>
     <div class="support-qr" role="img" aria-label={deuna.qrLabel} data-testid="deuna-qr" set:html={svg} />
@@ -31,7 +36,9 @@ const { deuna, paypal } = SUPPORT;
     <p class="support-hint">{deuna.saveHint}</p>
   </li>
   <li class="card support-card" data-testid="support-paypal">
-    <p class="support-via">PayPal</p>
+    <p class="support-via support-via-paypal">
+      <img src="/brands/paypal-white.png" alt="PayPal" width="480" height="161" data-testid="logo-paypal" />
+    </p>
     <Heading>{paypal.title}</Heading>
     <p>{paypal.body}</p>
     <div class="support-globe"><Icon name="globe" size={96} /></div>

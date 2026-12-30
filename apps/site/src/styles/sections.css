@@ -356,13 +356,30 @@
   align-items: center;
   text-align: center;
 }
+/* El logo de cada medio, arriba del título. Los dos ocupan el mismo alto para que los títulos
+   queden a la par; el ancho sale de la proporción del logo, que no se estira. */
 .support-card .support-via {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--brand-2);
+  display: grid;
+  place-items: center;
+  height: 44px;
+  margin: 0 0 6px;
+  line-height: 0;
+}
+.support-via img {
+  display: block;
+  width: auto;
+}
+/* Deuna no tiene versión clara del logo: va morado sobre su placa, con aire alrededor. */
+.support-via-deuna {
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--ink);
+}
+.support-via-deuna img {
+  height: 22px;
+}
+.support-via-paypal img {
+  height: 34px;
 }
 .support-card h2,
 .support-card h3 {
