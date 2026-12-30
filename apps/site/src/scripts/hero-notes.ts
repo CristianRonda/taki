@@ -224,7 +224,9 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
         });
       }
     }
-    const noteChance = Math.min(0.28, (W * H) / PX_PER_NOTE / Math.max(1, all.length));
+    // En el celular el fondo se ve ralo (pantalla chica y muchas notas caen fuera): se suman más.
+    const small = W <= 760;
+    const noteChance = Math.min(small ? 0.4 : 0.28, (W * H) / (small ? PX_PER_NOTE / 1.8 : PX_PER_NOTE) / Math.max(1, all.length));
     dots = [];
     brandDots = [];
     notes = [];
