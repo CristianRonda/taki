@@ -22,17 +22,18 @@ Para entender más: [README.md](README.md) (qué hace y el mapa), [docs/ARCHITEC
 
 ## Comandos
 
-| Para…                                                                      | Corre                                                             |
-| -------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Todo antes de commitear: fmt, clippy, tests Rust y JS, build, Doctor y e2e | `bash scripts/check.sh`                                           |
-| Lo mismo sin la prueba en navegador                                        | `bash scripts/check.sh --quick`                                   |
-| Servidor + Vite sin internet (modo demo)                                   | `bash scripts/dev.sh --demo`                                      |
-| Tests Rust (**también regenera** los tipos TS del protocolo)               | `cargo test --workspace`                                          |
-| Tests JS                                                                   | `bun test packages apps/web/src`                                  |
-| e2e (levanta el servidor en modo demo solo)                                | `cd apps/web && ./node_modules/.bin/playwright test --trace off`  |
-| Colores y tipografía, tras editar `tokens.json`                            | `bun run tokens`                                                  |
-| El sitio entero (landing, manual y wiki) en `dist-site/`                   | `bash scripts/build-site.sh`                                      |
-| Pruebas del sitio (antes, `bash scripts/build-site.sh`)                    | `cd apps/site && ./node_modules/.bin/playwright test --trace off` |
+| Para…                                                                        | Corre                                                             |
+| ---------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Antes de commitear: fmt, clippy, tests, build, Doctor y e2e de lo que cambió | `bash scripts/check.sh`                                           |
+| Todo, aunque no haya cambiado (lo que corre la CI; antes del merge a `main`) | `bash scripts/check.sh --all`                                     |
+| Lo mismo sin la prueba en navegador                                          | `bash scripts/check.sh --quick`                                   |
+| Servidor + Vite sin internet (modo demo)                                     | `bash scripts/dev.sh --demo`                                      |
+| Tests Rust (**también regenera** los tipos TS del protocolo)                 | `cargo test --workspace`                                          |
+| Tests JS                                                                     | `bun test packages apps/web/src`                                  |
+| e2e (levanta el servidor en modo demo solo)                                  | `cd apps/web && ./node_modules/.bin/playwright test --trace off`  |
+| Colores y tipografía, tras editar `tokens.json`                              | `bun run tokens`                                                  |
+| El sitio entero (landing, manual y wiki) en `dist-site/`                     | `bash scripts/build-site.sh`                                      |
+| Pruebas del sitio (antes, `bash scripts/build-site.sh`)                      | `cd apps/site && ./node_modules/.bin/playwright test --trace off` |
 
 La e2e usa la web **compilada**: si corres una prueba suelta, antes `bun run build`.
 
@@ -136,7 +137,7 @@ tracing::error!(error = %format!("{e:#}"), song = %id, "No se pudo bajar la canc
 
 ## Pruebas
 
-- Antes de commitear: `bash scripts/check.sh` completo, en verde.
+- Antes de commitear: `bash scripts/check.sh` en verde. Mira qué cambió (`scripts/check-scope.ts`) y se salta lo que no toca: con solo la landing, no corre Rust ni la e2e de la app. Antes de un merge a `main`, `--all`.
 - Un arreglo de un error lleva un test que fallaba antes del arreglo.
 - Algo que se ve en pantalla lleva su e2e en `apps/web/e2e` (los specs y su servidor
   están en `playwright.config.ts`). En el celular, prueba con `devices["iPhone 14"]`.
