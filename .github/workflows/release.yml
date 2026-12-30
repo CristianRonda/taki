@@ -125,7 +125,8 @@ jobs:
         run: |
           shopt -s nullglob
           V="${TAG#v}"
-          awk -v v="$V" '$0 ~ "^## \\[?"v"\\]?" {on=1; next} on && /^## / {exit} on && /^\[/ {exit} on {print}' CHANGELOG.md > changes.md
+          V_RE="${V//./\\.}"
+          awk -v v="$V_RE" '$0 ~ "^## \\[?"v"\\]?( |$)" {on=1; next} on && /^## / {exit} on && /^\[/ {exit} on {print}' CHANGELOG.md > changes.md
           B="https://github.com/$GITHUB_REPOSITORY"
           {
             echo "## Descargar"
@@ -154,4 +155,4 @@ jobs:
       - name: Subir SHA256SUMS.txt y las notas al Release
         run: |
           gh release upload "$TAG" -R "$GITHUB_REPOSITORY" dl/SHA256SUMS.txt --clobber
-          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file notes.md --latest
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file notes.md

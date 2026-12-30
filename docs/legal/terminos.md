@@ -2,6 +2,8 @@
 
 **Versión 2026-12-30.1** · Responsable: **Taki** — Cristian Ronda, taki@de-ley.com
 
+**Taki es código abierto.** Su código se publica con la licencia [AGPL-3.0](https://github.com/CristianRonda/taki/blob/main/LICENSE). Estos términos son para la app oficial de Taki (la que bajas de nuestros Releases): cubren el registro de uso, el Doctor y lo que bajas con Taki. No limitan lo que la AGPL-3.0 te permite hacer con el código.
+
 ## 1. Qué es Taki
 
 Taki es un karaoke para la casa. Corre en tu compu: la TV muestra la letra y los celulares de tu red WiFi sirven de control y de micrófono. La música, la biblioteca y los nombres de quienes cantan se quedan en tu compu.
@@ -22,7 +24,7 @@ El Doctor instala programas de otros: yt-dlp, ffmpeg, whisper.cpp, audio-separat
 
 ## 5. YouTube y derechos de autor
 
-Taki baja el audio de las canciones que tú eliges para cantarlas en tu casa. **Tú eres responsable** de lo que bajas y de cómo lo usas. Úsalo solo para un karaoke personal y privado: no lo vendas, no lo compartas fuera de tu casa y no lo uses en eventos públicos o con fines comerciales. Respeta los términos de YouTube y los derechos de los artistas.
+Taki baja el audio de las canciones que tú eliges para cantarlas en tu casa. **Tú eres responsable** de lo que bajas y de cómo lo usas. Usa ese audio solo para un karaoke personal y privado: no lo vendas, no lo compartas fuera de tu casa y no lo uses en eventos públicos o con fines comerciales. Respeta los términos de YouTube y los derechos de los artistas.
 
 ## 6. Groq (opcional)
 

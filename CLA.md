@@ -29,7 +29,7 @@ AGPL-3.0 y **licencias comerciales o cerradas**.
 Si tu contribución está cubierta por una patente tuya, le das al titular de Taki y a
 quienes reciban Taki una licencia de patente perpetua, mundial, no exclusiva, gratuita e
 irrevocable para hacer, usar, vender y distribuir tu contribución como parte de Taki. Si
-demandas a alguien diciendo que Taki infringe una patente, esta licencia termina para ti.
+alguien demanda diciendo que Taki o tu contribución infringe una patente, la licencia de patente que esa persona recibió por este acuerdo termina para ella desde el día en que presenta la demanda.
 
 ## 5. Lo que garantizas
 

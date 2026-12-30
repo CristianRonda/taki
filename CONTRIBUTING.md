@@ -16,7 +16,7 @@ licencia [AGPL-3.0](LICENSE).
 La primera vez que mandes un pull request, un bot te pide firmar el
 [Acuerdo de Licencia del Contribuidor](CLA.md) con un comentario. Es necesario para que
 Taki pueda ofrecer, además de la AGPL, una licencia comercial ([LICENSING.md](LICENSING.md)).
-Sin la firma no se puede unir tu cambio.
+Sin la firma no se puede unir tu cambio. Si el bot no reacciona, revisa que copiaste la frase exacta, o comenta `recheck`.
 
 ## Armar el entorno
 
