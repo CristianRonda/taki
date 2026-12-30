@@ -1,7 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
 // Prueba el sitio ya armado (bash scripts/build-site.sh) servido como en Cloudflare.
-const port = Number(process.env.TAKI_SITE_PORT ?? 4340);
+// 4341 y no 4340: así la prueba corre aunque tengas el sitio abierto con serve-site (4340).
+const port = Number(process.env.TAKI_SITE_PORT ?? 4341);
 
 export default defineConfig({
   testDir: "e2e",
