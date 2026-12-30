@@ -7,7 +7,7 @@
 // «Apoyar» también queda siempre (solo la taza en el celular): de la taza salen notas en vez
 // de vapor, para que invite a tocarlo sin gritar.
 import "../styles/hero.css";
-import { MANUAL_PATH, RELEASES_URL, REPO_URL, WIKI_PATH } from "../lib/links";
+import { MANUAL_PATH, RELEASES_URL, WIKI_PATH } from "../lib/links";
 import pkg from "../../package.json";
 ---
 
@@ -16,7 +16,6 @@ import pkg from "../../package.json";
   <a class="topbar-link" href="#como-funciona">Cómo funciona</a>
   <a class="topbar-link" href={MANUAL_PATH}>Manual</a>
   <a class="topbar-link" href={WIKI_PATH}>Wiki</a>
-  <a class="topbar-link" href={REPO_URL} data-github>GitHub</a>
   <a class="topbar-support" href="/apoyar/" data-support="nav" data-testid="nav-support" aria-label="Apoyar a Taki">
     <span class="support-cup" aria-hidden="true">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

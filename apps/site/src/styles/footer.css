@@ -62,6 +62,33 @@
   text-underline-offset: 3px;
 }
 /* «¿Lo vas a usar con IA?»: texto chico bajo el logo y un botón con el borde fino del pie. */
+/* GitHub ya no va en la barra de arriba (la cargaba): queda aquí, en el hero y en «Código abierto». */
+.footer-github {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 16px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-1);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background 0.2s,
+    border-color 0.2s;
+}
+.footer-github:hover {
+  background: var(--surface-2);
+  border-color: var(--ink-faint);
+}
+.footer-github:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 .footer-ai {
   display: flex;
   flex-wrap: wrap;

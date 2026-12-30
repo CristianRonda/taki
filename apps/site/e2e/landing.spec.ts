@@ -283,3 +283,14 @@ test("en el celular el pie va en dos columnas y cada enlace se toca fácil", asy
   const heights = await footer.locator(".footer-col a").evaluateAll((as) => as.map((a) => a.getBoundingClientRect().height));
   for (const h of heights) expect(h).toBeGreaterThanOrEqual(40);
 });
+
+test("GitHub no va en la barra de arriba: queda el botón con el logo en el pie", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("nav").locator("[data-github]")).toHaveCount(0);
+  const github = page.getByTestId("footer-github");
+  await github.scrollIntoViewIfNeeded();
+  await expect(github).toBeVisible();
+  await expect(github).toHaveAttribute("href", /^https:\/\/github\.com\//);
+  await expect(github).toHaveAccessibleName("El código en GitHub");
+  expect(await overflowOf(page)).toBe(0);
+});
