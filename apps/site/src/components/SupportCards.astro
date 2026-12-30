@@ -1,0 +1,42 @@
+---
+// Las dos maneras de apoyar a Taki, en la landing y en /apoyar/. El QR de Deuna se dibuja en
+// el build (qr.ts): la página no baja ninguna librería de QR. Los clics que cuentan van con
+// data-support (scripts/track.ts): «Guardar QR» es «deuna» y el botón de PayPal, «paypal».
+import "../styles/sections.css";
+import Icon from "./Icon.astro";
+import { SUPPORT } from "../lib/content";
+import { qrSvg } from "../lib/qr";
+import { DEUNA_QR_PNG, PAYPAL_URL } from "../lib/support";
+
+interface Props {
+  /** El nivel del título de cada tarjeta: h3 bajo el h2 de la sección, h2 bajo el h1 de /apoyar/. */
+  level?: 2 | 3;
+}
+const { level = 3 } = Astro.props;
+const Heading = `h${level}` as "h2" | "h3";
+const svg = await qrSvg();
+const { deuna, paypal } = SUPPORT;
+---
+
+<ul class="cards support-cards">
+  <li class="card support-card" data-testid="support-deuna">
+    <p class="support-via">Deuna</p>
+    <Heading>{deuna.title}</Heading>
+    <p>{deuna.body}</p>
+    <div class="support-qr" role="img" aria-label={deuna.qrLabel} data-testid="deuna-qr" set:html={svg} />
+    <p class="support-scan">{deuna.scan}</p>
+    <a class="btn support-save" href={DEUNA_QR_PNG} download="taki-deuna-qr.png" data-support="deuna" data-testid="deuna-save">
+      {deuna.save}
+    </a>
+    <p class="support-hint">{deuna.saveHint}</p>
+  </li>
+  <li class="card support-card" data-testid="support-paypal">
+    <p class="support-via">PayPal</p>
+    <Heading>{paypal.title}</Heading>
+    <p>{paypal.body}</p>
+    <div class="support-globe"><Icon name="globe" size={96} /></div>
+    <a class="btn primary support-paypal" href={PAYPAL_URL} target="_blank" rel="noopener" data-support="paypal" data-testid="paypal">
+      {paypal.cta}<span class="sr-only"> (se abre en una pestaña nueva)</span>
+    </a>
+  </li>
+</ul>

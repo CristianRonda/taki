@@ -2,7 +2,8 @@
 // Taki hace de verdad (README, manual y términos): si cambia algo en la app, se cambia aquí.
 import type { Os } from "./os";
 
-export type IconName = "voice" | "lyrics" | "score" | "ready" | "duet" | "teams" | "trivia" | "mac" | "windows" | "linux" | "code";
+export type IconName =
+  "voice" | "lyrics" | "score" | "ready" | "duet" | "teams" | "trivia" | "mac" | "windows" | "linux" | "code" | "globe";
 
 export interface Card {
   icon: IconName;
@@ -150,3 +151,33 @@ export const FAQ: { q: string; a: string }[] = [
     a: "Sí: puedes cantar a dúo, retar a alguien en una Batalla, jugar en Modo Equipos (de 2 a 4 equipos) o en Modo Trivia.",
   },
 ];
+
+// «Invítame un café» (Support.astro, en la landing y en /apoyar/). Deuna es para Ecuador y
+// PayPal para el resto. El QR va con su instrucción: el link de cobro de Deuna no sirve como
+// botón (support.ts), así que en el celular se ofrece guardar el QR.
+export const SUPPORT = {
+  title: "Invítame un café",
+  lead: "Taki es gratis y lo hago en mis ratos libres. Si te alegró una noche, invítame un café.",
+  deuna: {
+    title: "Desde Ecuador",
+    body: "Pagas con la app Deuna, desde tu celular.",
+    scan: "Abre Deuna y escanea este código.",
+    qrLabel: "Código QR para pagar con Deuna",
+    save: "Guardar QR",
+    saveHint: "¿Estás en el celular? Guarda el QR y escanéalo desde la galería en Deuna.",
+  },
+  paypal: {
+    title: "Desde cualquier país",
+    body: "Con PayPal: se abre su página para pagar, en una pestaña nueva.",
+    cta: "Invitar con PayPal",
+  },
+  page: {
+    title: "Apoya a Taki",
+    lead: "Taki es gratis, sin anuncios ni suscripción, y lo hago en mis ratos libres desde Ecuador. Si te alegró una noche, puedes invitarme un café.",
+    uses: [
+      "Lo que llega ayuda a cubrir lo que cuesta mantener Taki y me da más horas para mejorarlo.",
+      "Apoyar es voluntario: Taki es y seguirá siendo gratis para todos.",
+      "También ayuda contarle a alguien, reportar un error o proponer un cambio en GitHub.",
+    ],
+  },
+};

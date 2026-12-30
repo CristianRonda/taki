@@ -2,6 +2,7 @@
 // El manual y la wiki arman el suyo (packages/site-kit/src/astro-ai-docs.ts), y
 // scripts/build-site.sh une sus llms-full.txt en el /llms-full.txt de la raíz.
 import { INSTALL_PATH, LICENSE_URL, MANUAL_PATH, PRIVACY_URL, RELEASES_URL, REPO_URL, WIKI_PATH } from "./links";
+import { SUPPORT_PATH } from "./support";
 
 export function landingLlmsTxt(site: URL): string {
   const abs = (path: string) => new URL(path, site).href;
@@ -31,5 +32,6 @@ Taki funciona en Mac, Windows y Linux. Todo el sitio está en español. Cada pá
 - [Código en GitHub](${REPO_URL}): el repositorio de Taki
 - [Licencia AGPL-3.0](${LICENSE_URL}): código abierto, con una licencia comercial aparte
 - [Privacidad](${PRIVACY_URL}): qué guarda Taki y qué sale a internet
+- [Apoyar a Taki](${abs(SUPPORT_PATH)}): invitar un café con Deuna (Ecuador) o PayPal
 `;
 }

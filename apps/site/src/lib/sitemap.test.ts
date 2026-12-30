@@ -14,6 +14,8 @@ test("el índice de la raíz suma los sitemaps de la landing, el manual y la wik
   ]);
 });
 
-test("el sitemap de la landing lista la raíz", () => {
-  expect(landingSitemapXml(site)).toContain("<url><loc>https://taki.example.com/</loc></url>");
+test("el sitemap de la landing lista la raíz y /apoyar/", () => {
+  const xml = landingSitemapXml(site);
+  expect(xml).toContain("<url><loc>https://taki.example.com/</loc></url>");
+  expect(xml).toContain("<url><loc>https://taki.example.com/apoyar/</loc></url>");
 });

@@ -15,6 +15,7 @@ import {
   TERMS_URL,
   WIKI_PATH,
 } from "../lib/links";
+import { SUPPORT_PATH } from "../lib/support";
 import pkg from "../../package.json";
 
 const year = new Date().getFullYear();
@@ -52,6 +53,7 @@ const llmsUrl = new URL(LLMS_PATH, Astro.site).href;
         <li><a href={CONTRIBUTING_URL}>Contribuir</a></li>
         <li><a href={ROADMAP_URL}>Hoja de ruta</a></li>
         <li><a href={LICENSE_URL}>Licencia AGPL-3.0</a></li>
+        <li><a href={SUPPORT_PATH} data-testid="link-support">Apoyar</a></li>
       </ul>
     </nav>
     <nav class="footer-col" aria-labelledby="footer-legal">

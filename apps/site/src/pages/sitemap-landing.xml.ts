@@ -1,4 +1,4 @@
-// El sitemap de la landing: por ahora, solo la raíz.
+// El sitemap de la landing: la raíz y /apoyar/ (LANDING_PAGES).
 import type { APIRoute } from "astro";
 import { landingSitemapXml } from "../lib/sitemap";
 

@@ -343,6 +343,115 @@
   color: var(--ink-soft);
 }
 
+/* «Invítame un café»: dos tarjetas, Deuna con su QR y PayPal con su botón. El QR va en su
+   propio recuadro claro (los lectores no leen bien un QR sobre vidrio con notas detrás). */
+.support-cards {
+  grid-template-columns: repeat(2, 1fr);
+  max-width: 880px;
+  margin-inline: auto;
+}
+.support-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.support-card .support-via {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--brand-2);
+}
+.support-card h2,
+.support-card h3 {
+  margin: 8px 0 8px;
+  font-size: 24px;
+  color: var(--ink);
+}
+.support-qr {
+  width: min(240px, 100%);
+  margin: 22px auto 0;
+  padding: 10px;
+  border-radius: 16px;
+  background: var(--ink);
+  line-height: 0;
+}
+.support-qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.support-card .support-scan {
+  margin-top: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.support-save {
+  margin-top: 16px;
+}
+/* Solo en el celular: en la compu se escanea la pantalla con el celular y ya. */
+.support-card .support-hint {
+  display: none;
+  margin-top: 12px;
+  font-size: 14px;
+  color: var(--ink-muted);
+}
+.support-globe {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  min-height: 160px;
+  margin-top: 22px;
+}
+.support-globe .card-icon {
+  color: var(--brand-3);
+  filter: drop-shadow(0 0 14px color-mix(in srgb, var(--brand-3) 55%, transparent));
+}
+.support-paypal {
+  margin-top: 16px;
+}
+.support-more {
+  margin: 26px 0 0;
+  text-align: center;
+}
+.support-more a {
+  color: var(--brand-2);
+  font-weight: 600;
+}
+
+/* /apoyar/: la página entera, con el ancho de las dos tarjetas. */
+.support-top,
+.support-page {
+  max-width: 920px;
+}
+.support-page {
+  padding-block: 40px 0;
+}
+.support-page-head h1 {
+  font-size: clamp(36px, 5vw, 56px);
+  color: var(--ink);
+  text-wrap: balance;
+}
+.support-uses {
+  max-width: 640px;
+  margin: 40px auto 0;
+  padding-left: 1.3em;
+  color: var(--ink-soft);
+  font-size: 17px;
+  line-height: 1.6;
+}
+.support-uses li + li {
+  margin-top: 8px;
+}
+
+/* Las de apoyar no suben: a mitad de la animación el QR queda transparente y más chico, y en
+   un celular corto puede quedarse así justo cuando lo escaneas. */
+.cards.support-cards > li {
+  animation: none;
+}
+
 /* Las tarjetas suben al entrar a la vista, solo donde el navegador lo sabe hacer con el scroll. */
 @supports (animation-timeline: view()) {
   .cards > li,
@@ -381,8 +490,18 @@
     gap: 14px;
   }
   .cards-3,
-  .cards-4 {
+  .cards-4,
+  .support-cards {
     grid-template-columns: 1fr;
+  }
+  .support-card .support-hint {
+    display: block;
+  }
+  .support-qr {
+    width: min(260px, 100%);
+  }
+  .support-globe {
+    min-height: 0;
   }
   .card {
     padding: 22px 20px;

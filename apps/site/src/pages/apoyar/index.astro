@@ -1,0 +1,29 @@
+---
+// /apoyar/: lo mismo que «Invítame un café» de la landing, con para qué sirve lo que llega.
+// Va con la cabecera simple de /privacidad/: es una página para leer, sin las notas de fondo.
+import Base from "../../layouts/Base.astro";
+import Footer from "../../components/Footer.astro";
+import SupportCards from "../../components/SupportCards.astro";
+import "../../styles/legal.css";
+import { SUPPORT } from "../../lib/content";
+---
+
+<Base
+  title="Apoya a Taki · Invítame un café"
+  description="Taki es un karaoke gratis y de código abierto. Si te alegró una noche, invítame un café: con Deuna desde Ecuador o con PayPal desde cualquier país."
+>
+  <header class="wrap legal-top support-top">
+    <a class="legal-logo" href="/" aria-label="Taki, inicio">taki<span class="dot">.</span></a>
+  </header>
+  <main class="wrap support-page" data-testid="support-page">
+    <header class="sec-head support-page-head">
+      <h1>{SUPPORT.page.title}</h1>
+      <p class="sec-lead">{SUPPORT.page.lead}</p>
+    </header>
+    <SupportCards level={2} />
+    <ul class="support-uses">
+      {SUPPORT.page.uses.map((u) => <li>{u}</li>)}
+    </ul>
+  </main>
+  <Footer />
+</Base>

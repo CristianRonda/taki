@@ -1,6 +1,7 @@
 // Los sitemaps de la raíz. La landing no usa @astrojs/sitemap: tiene una sola página y el
 // índice de la raíz tiene que sumar los de /manual/ y /wiki/, que Starlight arma aparte.
 import { MANUAL_PATH, WIKI_PATH } from "./links";
+import { SUPPORT_PATH } from "./support";
 
 export const LANDING_SITEMAP = "/sitemap-landing.xml";
 export const SITEMAP_INDEX = "/sitemap-index.xml";
@@ -14,6 +15,10 @@ export function sitemapIndexXml(site: URL): string {
   return `${XML_HEAD}<sitemapindex xmlns="${NS}">${entries}</sitemapindex>`;
 }
 
+/** Las páginas propias de la landing: la raíz y /apoyar/. */
+export const LANDING_PAGES = ["/", SUPPORT_PATH];
+
 export function landingSitemapXml(site: URL): string {
-  return `${XML_HEAD}<urlset xmlns="${NS}"><url><loc>${new URL("/", site).href}</loc></url></urlset>`;
+  const urls = LANDING_PAGES.map((p) => `<url><loc>${new URL(p, site).href}</loc></url>`).join("");
+  return `${XML_HEAD}<urlset xmlns="${NS}">${urls}</urlset>`;
 }

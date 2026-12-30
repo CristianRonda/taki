@@ -11,8 +11,8 @@ export interface SiteEvents {
   site_music_toggled: { on: boolean };
   /** El paso de «Cómo funciona» alcanzado, de 1 a 3. */
   site_story_step: { step: number };
-  /** Para la Fase 4 (apoyar a Taki): ya está en la lista, pero nada lo manda todavía. */
-  site_support_clicked: { via: "sponsors" | "kofi" | "deuna" };
+  /** Tocó «Invitar con PayPal» o «Guardar QR» de Deuna («Invítame un café» y /apoyar/). */
+  site_support_clicked: { via: "paypal" | "deuna" };
   site_copy_for_ai: { page: string; action: "copy" | "markdown" | "chatgpt" | "claude" };
   /** Solo se manda si acepta: si rechaza, no se manda nada. */
   site_consent: { accepted: true };
