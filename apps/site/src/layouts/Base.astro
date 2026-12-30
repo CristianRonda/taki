@@ -1,0 +1,31 @@
+---
+// Layout de todas las páginas de la landing: idioma, título, descripción, URL canónica
+// y la tipografía de Taki. El SEO completo (Open Graph, datos estructurados) llega en la Fase 2c.
+import "@fontsource/inter/400.css";
+import "@fontsource/inter/600.css";
+import "@fontsource/space-grotesk/700.css";
+import "../styles/site.css";
+import { color } from "@taki/design-tokens";
+
+interface Props {
+  title: string;
+  description: string;
+}
+const { title, description } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta name="theme-color" content={color["surface-0"]} />
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>
