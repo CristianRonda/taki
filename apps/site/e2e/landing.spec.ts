@@ -75,3 +75,20 @@ test.describe("escritorio con WebGL", () => {
     await expect(page.getByTestId("story-canvas")).toHaveCount(1);
   });
 });
+
+test("lo que hace, los modos y la privacidad están, y sus enlaces van al manual", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("sec-features").locator(".card")).toHaveCount(4);
+  const modes = page.getByTestId("sec-modes").locator("a");
+  await expect(modes).toHaveCount(3);
+  expect(await modes.evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual([
+    "/manual/modos/karaoke-libre/",
+    "/manual/modos/equipos/",
+    "/manual/modos/trivia/",
+  ]);
+  await expect(page.getByTestId("link-privacy")).toHaveAttribute("href", "/manual/ayuda/privacidad/");
+  // La sección de privacidad tiene que decir que sí se manda un registro de uso anónimo.
+  await expect(page.getByTestId("sec-privacy")).toContainText("registro de uso anónimo");
+  await page.getByTestId("sec-privacy").scrollIntoViewIfNeeded();
+  expect(await overflowOf(page)).toBeLessThanOrEqual(0);
+});

@@ -1,0 +1,24 @@
+---
+// «Lo difícil lo hace sola»: las cuatro cosas que Taki hace por ti, en tarjetas de vidrio.
+import "../styles/sections.css";
+import Icon from "./Icon.astro";
+import { FEATURES } from "../lib/content";
+---
+
+<section class="sec wrap" id="lo-que-hace" data-testid="sec-features" aria-labelledby="features-title">
+  <header class="sec-head">
+    <h2 id="features-title">{FEATURES.title}</h2>
+    <p class="sec-lead">{FEATURES.lead}</p>
+  </header>
+  <ul class="cards cards-4">
+    {
+      FEATURES.cards.map((c) => (
+        <li class="card">
+          <Icon name={c.icon} />
+          <h3>{c.title}</h3>
+          <p>{c.body}</p>
+        </li>
+      ))
+    }
+  </ul>
+</section>
