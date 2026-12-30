@@ -8,6 +8,8 @@ Todos los cambios importantes de Taki. El formato sigue
 
 ### Nuevo
 
+- En el sitio, el aviso de cookies también sale si el navegador tiene «Do Not Track»; con
+  «Global Privacy Control» se sigue tomando como «Rechazar».
 - **El sitio cuenta adónde va la gente, si aceptas las cookies.** La landing, el manual y la
   wiki miden los enlaces que tocas (a otra parte del sitio, a GitHub, a las descargas, también
   desde el manual, o a otro sitio, del que solo sale el dominio), qué secciones de la landing

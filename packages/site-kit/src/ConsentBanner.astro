@@ -41,7 +41,7 @@ const key = import.meta.env.PUBLIC_POSTHOG_KEY ?? "";
   </div>
   <div class="consent-choose" data-consent-blocked hidden>
     <p class="consent-text" data-testid="consent-blocked">
-      Tu navegador pide que no te sigan (Do Not Track o Global Privacy Control), así que aquí no medimos nada.
+      Tu navegador pide que no te sigan (Global Privacy Control), así que aquí no medimos nada.
       <a href="/privacidad/">Lee la política</a>
     </p>
     <div class="consent-actions">
@@ -58,7 +58,7 @@ const key = import.meta.env.PUBLIC_POSTHOG_KEY ?? "";
     globalPrivacyControl?: boolean;
   }
   // Las pruebas meten una clave falsa por aquí (addInitScript) para no armar otro sitio.
-  const w = window as Window & { __TAKI_POSTHOG_KEY__?: string; doNotTrack?: string };
+  const w = window as Window & { __TAKI_POSTHOG_KEY__?: string };
 
   const banner = document.querySelector<HTMLElement>("[data-consent]");
   if (banner) {
@@ -67,7 +67,7 @@ const key = import.meta.env.PUBLIC_POSTHOG_KEY ?? "";
     const testing = Boolean(w.__TAKI_POSTHOG_KEY__);
     const key = w.__TAKI_POSTHOG_KEY__ || banner.dataset.key || "";
     const nav = navigator as PrivacyNavigator;
-    const signals = { doNotTrack: nav.doNotTrack ?? w.doNotTrack, globalPrivacyControl: nav.globalPrivacyControl };
+    const signals = { globalPrivacyControl: nav.globalPrivacyControl };
     const choose = banner.querySelector<HTMLElement>("[data-consent-choose]")!;
     const blocked = banner.querySelector<HTMLElement>("[data-consent-blocked]")!;
     let opener: HTMLElement | null = null;

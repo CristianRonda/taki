@@ -68,8 +68,8 @@ las IP y los correos.
 
 La landing, el manual y la wiki (`apps/site`, `apps/manual`, `apps/wiki`) mandan al **mismo
 proyecto**, pero solo si la persona toca «Aceptar» en el banner de cookies
-(`packages/site-kit/src/ConsentBanner.astro`). Antes, o si rechaza, o con _Do Not Track_ o
-_Global Privacy Control_, no se baja `posthog-js` ni se guarda ninguna cookie. La elección va en
+(`packages/site-kit/src/ConsentBanner.astro`). Antes, o si rechaza, o con
+_Global Privacy Control_, no se baja `posthog-js` ni se guarda ninguna cookie (con _Do Not Track_ el banner sale igual: preguntar no es rastrear). La elección va en
 `localStorage` (`taki-consent`, con la versión del sitio de `docs/legal/privacidad.md`); si esa
 versión cambia, se pregunta otra vez. Se usa la librería «slim» sin scripts externos y sin
 autocaptura, grabación, encuestas, mapas de calor, errores ni rendimiento

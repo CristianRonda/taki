@@ -57,11 +57,11 @@ Si cambiamos esta política, Taki te la muestra otra vez y tienes que aceptarla 
 
 ## El sitio web de Taki
 
-**Versión del sitio 2026-12-30.2**
+**Versión del sitio 2026-12-30.3**
 
 Esta sección es del sitio donde se baja Taki y se leen el manual y la wiki (la página de inicio, el manual y la wiki), no de la app. Si la cambiamos, el sitio te vuelve a preguntar; la app no.
 
-**Si no aceptas, no medimos nada.** El sitio funciona igual. Al entrar te preguntamos con un aviso abajo («Aceptar» o «Rechazar»). Si tu navegador tiene activado «Do Not Track» o «Global Privacy Control», lo tomamos como «Rechazar» y no te preguntamos.
+**Si no aceptas, no medimos nada.** El sitio funciona igual. Al entrar te preguntamos con un aviso abajo («Aceptar» o «Rechazar»). Si tu navegador manda «Global Privacy Control», lo tomamos como «Rechazar» y no te preguntamos. «Do Not Track» no lo usamos para decidir por ti: con él igual te preguntamos y eliges tú.
 
 **Lo que se guarda en tu navegador:**
 

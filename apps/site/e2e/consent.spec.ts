@@ -372,3 +372,14 @@ test("con «Aceptar», buscar en la wiki manda cuántos resultados y letras, nun
   expect(props(ph, "site_docs_search")).toHaveLength(1);
   expect(JSON.stringify(ph.events)).not.toContain("whisper");
 });
+
+test("con Do Not Track el banner sale igual y no se manda nada hasta «Aceptar»", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, "doNotTrack", { get: () => "1" }));
+  const ph = await watchPosthog(page);
+  await page.goto("/");
+  await expect(page.getByTestId("consent-banner")).toBeVisible();
+  await page.waitForTimeout(800);
+  expect(ph.requests).toEqual([]);
+  await page.getByTestId("consent-accept").click();
+  await expect.poll(() => ph.events.map((e) => e.event), { timeout: 15_000 }).toContain("site_consent");
+});

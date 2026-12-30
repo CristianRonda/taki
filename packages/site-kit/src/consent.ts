@@ -16,20 +16,22 @@ export interface StoredConsent {
 /**
  * - `ask`: sale el banner y no se carga nada.
  * - `granted`: aceptó esta versión de la política; se puede cargar PostHog (si hay clave).
- * - `denied`: rechazó, o el navegador pide no ser rastreado (DNT o GPC); no sale el banner.
+ * - `denied`: rechazó, o el navegador manda Global Privacy Control; no sale el banner.
  */
 export type ConsentDecision = "ask" | "granted" | "denied";
 
 export interface PrivacySignals {
-  /** `navigator.doNotTrack` (o el de `window`, en navegadores viejos). */
-  doNotTrack?: string | null;
   /** `navigator.globalPrivacyControl`. */
   globalPrivacyControl?: boolean;
 }
 
-/** DNT o GPC prendidos: se toma como «Rechazar» sin preguntar. */
+/**
+ * Solo GPC cuenta como «Rechazar» sin preguntar: en varios lugares (California, Colorado…) la
+ * ley obliga a respetarlo. Do Not Track no: lo prenden muchos navegadores y extensiones por su
+ * cuenta y ninguna ley lo exige, así que con DNT el banner sale igual y la persona decide.
+ */
 export function blocksTracking(s: PrivacySignals): boolean {
-  return s.globalPrivacyControl === true || s.doNotTrack === "1" || s.doNotTrack === "yes";
+  return s.globalPrivacyControl === true;
 }
 
 /** Lo guardado, o `null` si no hay nada o no se entiende (y entonces se vuelve a preguntar). */

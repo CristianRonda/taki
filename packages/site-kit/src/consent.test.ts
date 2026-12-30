@@ -19,16 +19,15 @@ describe("decideConsent", () => {
     expect(decideConsent({ choice: "rejected", version: "2026-01-01.1" }, V, {})).toBe("ask");
   });
 
-  test("GPC o DNT cuentan como rechazo, sin preguntar, aunque antes haya aceptado", () => {
+  test("GPC cuenta como rechazo, sin preguntar, aunque antes haya aceptado", () => {
     expect(decideConsent(null, V, { globalPrivacyControl: true })).toBe("denied");
-    expect(decideConsent(null, V, { doNotTrack: "1" })).toBe("denied");
     expect(decideConsent({ choice: "accepted", version: V }, V, { globalPrivacyControl: true })).toBe("denied");
   });
 
-  test("DNT apagado o sin decir no bloquea", () => {
-    expect(blocksTracking({ doNotTrack: "0" })).toBe(false);
-    expect(blocksTracking({ doNotTrack: "unspecified", globalPrivacyControl: false })).toBe(false);
-    expect(blocksTracking({ doNotTrack: null })).toBe(false);
+  test("con Do Not Track igual se pregunta: solo GPC bloquea", () => {
+    expect(decideConsent(null, V, {})).toBe("ask");
+    expect(blocksTracking({ globalPrivacyControl: false })).toBe(false);
+    expect(blocksTracking({})).toBe(false);
   });
 });
 
