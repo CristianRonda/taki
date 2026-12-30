@@ -30,6 +30,7 @@ export default defineConfig({
         Head: "./src/components/Head.astro",
         ThemeProvider: "./src/components/ThemeProvider.astro",
         ThemeSelect: "./src/components/ThemeSelect.astro",
+        SiteTitle: "./src/components/SiteTitle.astro",
       },
       lastUpdated: false,
       pagination: false,

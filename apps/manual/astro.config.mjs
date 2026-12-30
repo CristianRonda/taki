@@ -33,6 +33,7 @@ export default defineConfig({
         PageTitle: "./src/components/PageTitle.astro",
         ThemeProvider: "./src/components/ThemeProvider.astro",
         ThemeSelect: "./src/components/ThemeSelect.astro",
+        SiteTitle: "./src/components/SiteTitle.astro",
       },
       lastUpdated: false,
       pagination: true,

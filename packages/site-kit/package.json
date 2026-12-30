@@ -2,11 +2,12 @@
   "name": "@taki/site-kit",
   "version": "0.2.8",
   "private": true,
-  "description": "Piezas compartidas por la landing, el manual y la wiki: enlaces con la ruta base y revisión de enlaces.",
+  "description": "Piezas compartidas por la landing, el manual y la wiki: enlaces con la ruta base, revisión de enlaces y el enlace a la landing.",
   "type": "module",
   "exports": {
     "./rehype-base-links": "./src/rehype-base-links.ts",
     "./resolve": "./src/resolve.ts",
-    "./links": "./src/links.ts"
+    "./links": "./src/links.ts",
+    "./HomeLink.astro": "./src/HomeLink.astro"
   }
 }
