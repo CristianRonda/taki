@@ -61,6 +61,45 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* «¿Lo vas a usar con IA?»: texto chico bajo el logo y un botón con el borde fino del pie. */
+.footer-ai {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 18px;
+  font-size: 14px;
+}
+.footer-brand .footer-ai p {
+  margin: 0;
+}
+.footer-ai a {
+  color: var(--ink-soft);
+  text-underline-offset: 3px;
+}
+.footer-ai a:hover {
+  color: var(--ink);
+}
+.footer-ai-copy {
+  min-height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  cursor: pointer;
+}
+.footer-ai-copy:hover {
+  border-color: var(--ink-muted);
+  color: var(--ink);
+}
+.footer-ai-copy[hidden] {
+  display: none;
+}
+.footer-ai-status {
+  color: var(--ink-muted);
+}
 .footer-made {
   margin-top: 44px;
   padding-top: 22px;
@@ -101,5 +140,8 @@
   }
   .footer-made {
     margin-top: 32px;
+  }
+  .footer-ai-copy {
+    min-height: 40px;
   }
 }

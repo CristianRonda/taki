@@ -21,5 +21,17 @@ cp -R apps/site/dist dist-site
 cp -R apps/manual/dist dist-site/manual
 cp -R apps/wiki/dist dist-site/wiki
 
+# /llms.txt es el de la landing (apps/site/src/lib/llms.ts); /llms-full.txt une el completo del
+# manual y el de la wiki, cada uno bajo su encabezado, para darle todo a un agente de una vez.
+{
+  printf '# Taki: el manual y la wiki completos\n\n'
+  printf '> Toda la documentación de Taki, karaoke para la casa, en un archivo. Resumen: %s/llms.txt\n\n' "${SITE_URL%/}"
+  printf '%s\n\n' '---' '# Parte 1: el manual de usuario' "Fuente: ${SITE_URL%/}/manual/llms-full.txt" '---'
+  cat dist-site/manual/llms-full.txt
+  printf '\n'
+  printf '%s\n\n' '---' '# Parte 2: la wiki técnica' "Fuente: ${SITE_URL%/}/wiki/llms-full.txt" '---'
+  cat dist-site/wiki/llms-full.txt
+} > dist-site/llms-full.txt
+
 bun scripts/check-site-links.ts dist-site
 echo "✓ Sitio listo en dist-site/ para $SITE_URL"

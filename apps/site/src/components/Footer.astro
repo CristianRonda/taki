@@ -1,10 +1,11 @@
 ---
-// El pie de todas las páginas: el logo, adónde ir y lo legal. El año sale del build, así
-// que se actualiza solo con cada publicación.
+// El pie de todas las páginas: el logo, adónde ir, lo legal y el llms.txt para agentes de IA.
+// El año sale del build, así que se actualiza solo con cada publicación.
 import "../styles/footer.css";
 import {
   CONTRIBUTING_URL,
   LICENSE_URL,
+  LLMS_PATH,
   MANUAL_PATH,
   PRIVACY_URL,
   RELEASES_URL,
@@ -15,6 +16,7 @@ import {
 } from "../lib/links";
 
 const year = new Date().getFullYear();
+const llmsUrl = new URL(LLMS_PATH, Astro.site).href;
 ---
 
 <footer class="footer" data-testid="footer">
@@ -22,6 +24,15 @@ const year = new Date().getFullYear();
     <div class="footer-brand">
       <a class="footer-logo" href="/" aria-label="Taki, inicio">taki<span class="dot">.</span></a>
       <p><em>Taki</em> es «canción» en kichwa.</p>
+      <div class="footer-ai" data-testid="footer-ai">
+        <p>
+          ¿Lo vas a usar con IA? Dale a tu agente el <a href={LLMS_PATH} data-testid="footer-llms">llms.txt</a>.
+        </p>
+        <button type="button" class="footer-ai-copy" data-copy-url={llmsUrl} data-testid="footer-llms-copy" hidden>
+          Copiar el enlace
+        </button>
+        <span class="footer-ai-status" role="status" aria-live="polite" data-testid="footer-llms-status"></span>
+      </div>
     </div>
     <nav class="footer-col" aria-labelledby="footer-product">
       <h2 id="footer-product">Producto</h2>
@@ -55,3 +66,24 @@ const year = new Date().getFullYear();
     <span data-testid="footer-year">{year}</span>
   </p>
 </footer>
+
+<script>
+  // Sin JS no hay cómo copiar: el botón queda oculto y el enlace sigue ahí.
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy-url]")) {
+    const status = button.parentElement?.querySelector<HTMLElement>("[role=status]");
+    button.hidden = false;
+    let clear = 0;
+    button.addEventListener("click", async () => {
+      let message = "Copiado";
+      try {
+        await navigator.clipboard.writeText(button.dataset.copyUrl!);
+      } catch {
+        message = "No se pudo copiar";
+      }
+      if (!status) return;
+      status.textContent = message;
+      window.clearTimeout(clear);
+      clear = window.setTimeout(() => (status.textContent = ""), 2500);
+    });
+  }
+</script>

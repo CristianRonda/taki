@@ -9,3 +9,4 @@ export const PRIVACY_URL = `${REPO_URL}/blob/main/docs/legal/privacidad.md`;
 export const MANUAL_PATH = "/manual/";
 export const WIKI_PATH = "/wiki/";
 export const INSTALL_PATH = "/manual/empezar/instalar/";
+export const LLMS_PATH = "/llms.txt";
