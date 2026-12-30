@@ -13,7 +13,7 @@ dentro**: qué pasa desde que alguien pega un link hasta que la letra sale a tie
 en la TV, con qué herramientas, con qué números y por qué.
 
 Las páginas viven en `docs/` y se leen igual en el editor y aquí
-(`bun run wiki`, en <http://localhost:4332>). Para quien solo usa Taki está el
+(`bun run wiki`, en <http://localhost:4332/wiki/>). Para quien solo usa Taki está el
 [manual](MANUAL.md).
 
 ![Las piezas de Taki y cómo se conectan](diagramas/arquitectura.svg)

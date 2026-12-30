@@ -5,7 +5,7 @@ title: "Manual de usuario"
 El manual (`apps/manual`) es para quien usa Taki: quien arma la noche, los invitados y
 quien maneja la biblioteca. Este `docs/` es para quien desarrolla.
 
-- `bun run manual`: el manual en <http://localhost:4331> (el buscador solo funciona con
+- `bun run manual`: el manual en <http://localhost:4331/manual/> (el buscador solo funciona con
   `bun run manual:build` y `bun run --cwd apps/manual preview`).
 - `bun run manual:capturas`: vuelve a sacar las capturas (necesita `bun run build`
   antes, porque usa la web compilada).

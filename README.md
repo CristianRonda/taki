@@ -227,16 +227,16 @@ cd apps/desktop && bun run build
 
 ## Comandos
 
-| Comando                                               | Qué hace                                                    |
-| ----------------------------------------------------- | ----------------------------------------------------------- |
-| `bash scripts/dev.sh [--demo]`                        | Servidor y Vite con recarga en vivo                         |
-| `bun run build`                                       | Tokens de diseño y web de producción                        |
-| `bun run tokens`                                      | Regenera el CSS y el TS desde `tokens.json`                 |
-| `cargo run -p taki-server`                            | El servidor solo (binario `taki`)                           |
-| `cargo run -p taki-server -- doctor [--fix-all]`      | Revisa la compu e instala lo que falte                      |
-| `bun run manual` · `manual:build` · `manual:capturas` | Manual de usuario (puerto 4331) y sus capturas              |
-| `bun run wiki` · `wiki:build` · `wiki:diagramas`      | Wiki técnica (puerto 4332) y sus diagramas                  |
-| `bun run wiki:una-pagina`                             | La wiki entera en un solo HTML para verla fuera de la compu |
+| Comando                                               | Qué hace                                                      |
+| ----------------------------------------------------- | ------------------------------------------------------------- |
+| `bash scripts/dev.sh [--demo]`                        | Servidor y Vite con recarga en vivo                           |
+| `bun run build`                                       | Tokens de diseño y web de producción                          |
+| `bun run tokens`                                      | Regenera el CSS y el TS desde `tokens.json`                   |
+| `cargo run -p taki-server`                            | El servidor solo (binario `taki`)                             |
+| `cargo run -p taki-server -- doctor [--fix-all]`      | Revisa la compu e instala lo que falte                        |
+| `bun run manual` · `manual:build` · `manual:capturas` | Manual de usuario (puerto 4331, en `/manual/`) y sus capturas |
+| `bun run wiki` · `wiki:build` · `wiki:diagramas`      | Wiki técnica (puerto 4332, en `/wiki/`) y sus diagramas       |
+| `bun run wiki:una-pagina`                             | La wiki entera en un solo HTML para verla fuera de la compu   |
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 
@@ -266,8 +266,10 @@ La integración continua ([`ci.yml`](.github/workflows/ci.yml)) corre lo mismo e
 | `crates/taki-server`                  | Servidor (axum): WebSocket, API, audio, web. Binario `taki`.                                                                            |
 | `apps/web`                            | Web en React: `/tv`, `/join` y `/phone`, `/admin`, `/debug`. Prueba e2e con Playwright.                                                 |
 | `apps/desktop`                        | App de escritorio (Tauri 2) que arranca el servidor y muestra la TV.                                                                    |
+| `apps/site`                           | La landing pública y el sitio unido con el manual y la wiki.                                                                            |
 | `apps/manual`                         | Manual de usuario (Astro Starlight) con capturas generadas por Playwright.                                                              |
 | `apps/wiki`                           | Wiki técnica (Astro Starlight): publica los `.md` de `docs/` con sus diagramas.                                                         |
+| `packages/site-kit`                   | Piezas compartidas del sitio: ruta base y revisión de enlaces.                                                                          |
 | `packages/protocol`                   | Tipos del WebSocket generados desde Rust y cliente con reconexión.                                                                      |
 | `packages/design-tokens`              | Colores y tipografía del design system (`tokens.json` → CSS y TS).                                                                      |
 | `scripts/install`                     | Instaladores de yt-dlp, ffmpeg, whisper.cpp y la separación de voz (`.sh` y `.ps1`) que usa el Doctor.                                  |
@@ -285,7 +287,7 @@ La integración continua ([`ci.yml`](.github/workflows/ci.yml)) corre lo mismo e
   dibujos, sin código.
 - [**Taki por dentro**](docs/README.md): la wiki técnica (pipeline, letra y su sincronía,
   voz y puntaje, tiempo real, herramientas). Como sitio: `bun run wiki` →
-  <http://localhost:4332>.
+  <http://localhost:4332/wiki/>.
 - [**Arquitectura**](docs/ARCHITECTURE.md): piezas, principios, variables de entorno y
   carpeta de datos.
 - [**Instalar Taki**](docs/INSTALACION.md): bajar el instalador de Mac, Windows o Linux, el
@@ -299,6 +301,7 @@ La integración continua ([`ci.yml`](.github/workflows/ci.yml)) corre lo mismo e
   [**Código de conducta**](CODE_OF_CONDUCT.md) · [**Seguridad**](SECURITY.md) ·
   [**Términos**](docs/legal/terminos.md) · [**Privacidad**](docs/legal/privacidad.md) ·
   [**Registro de uso**](docs/ANALYTICS.md)
+- [**El sitio de Taki**](apps/site): la landing con el manual y la wiki. `bash scripts/build-site.sh` lo arma en `dist-site/`.
 
 <p align="right">(<a href="#readme-top">volver arriba</a>)</p>
 
