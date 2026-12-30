@@ -14,6 +14,10 @@ Bocetos (el dueño escucha y escoge uno; luego se alarga a 60–90 s):
   a  «Rock de sala»       100 BPM, Mi mayor, guitarras con overdrive tibio, batería con punch.
   b  «Neón»               108 BPM, Fa# menor, arpegio y colchón de synth, guitarra apagada.
   c  «Acústico eléctrico»  96 BPM, Re mayor, guitarra limpia punteada, escobillas y aro.
+  Variantes de B (al dueño le gustó, pero lo sintió frío para una noche de karaoke en casa):
+  b1 «Neón cálido»        108 BPM, La mayor, colchón tibio, guitarras a los dos lados, palmas y gancho.
+  b2 «Neón andino»        108 BPM, La menor, charango en pentatónica y quena (Taki es «canción» en kichwa).
+  b3 «Neón fiesta»        108 BPM, Sol mayor, congas, cajón y shaker, bajo que rebota y metales.
 """
 
 import argparse
@@ -522,6 +526,273 @@ def sketch_c():
     })
 
 
+# ---------- B1–B3: variantes de «Neón» con más calor de casa ----------
+# El dueño escogió B pero lo sintió frío, de discoteca. Las tres variantes guardan el
+# esqueleto (108 BPM, synth sobre batería y bajo) y buscan una noche de karaoke entre
+# amigos: acordes mayores, manos que aplauden, una melodía que se tararea, algo latino.
+def clap():
+    # Tres palmadas casi juntas: así suena un grupo de manos y no un solo golpe.
+    n = int(0.3 * SR)
+    e = np.zeros(n)
+    for k, d in enumerate((0, 0.009, 0.019)):
+        i = int(d * SR)
+        e[i:] += decay(n - i, 0.13 if k == 2 else 0.018)
+    return bp(noise(n), 900, 4200) * e * 0.8
+
+
+def warm_pad(ms, dur):
+    """Colchón de tipo analógico: sierras desafinadas que derivan despacio, un pasabajos
+    oscuro y una entrada lenta; más tibio que el supersaw brillante de B."""
+    n = int(dur * SR)
+    t = tt(n)
+    out = np.zeros(n)
+    for m in ms:
+        for det in (-0.09, 0.0, 0.08):
+            drift = 1 + 0.0015 * np.sin(2 * np.pi * (0.13 + RNG.random() * 0.2) * t + RNG.random() * 6)
+            ph = np.cumsum(hz(m + det) * drift) / SR + RNG.random()
+            out += 2 * (ph % 1) - 1
+    out = lp(out / (3 * len(ms)), 1100, 2)
+    return out * adsr(n, 0.6, 0.3, 0.9, 0.5)
+
+
+def warm_lead(m, dur):
+    """Lead cantable: sierra y triángulo, vibrato que entra tarde y un pasabajos medio,
+    como una voz sin palabras."""
+    n = int(dur * SR)
+    t = tt(n)
+    vib = 1 + 0.0045 * np.sin(2 * np.pi * 5.2 * t) * np.clip((t - 0.18) / 0.25, 0, 1)
+    ph = np.cumsum(hz(m) * vib) / SR
+    s = 0.55 * (2 * (ph % 1) - 1) + 0.45 * (2 * np.abs(2 * (ph % 1) - 1) - 1)
+    return lp(s, 2600, 2) * adsr(n, 0.025, 0.15, 0.8, 0.08)
+
+
+def charango(m, dur=0.6):
+    """Charango: cuerdas dobles (órdenes) muy brillantes y de caída rápida. Cada orden son
+    dos cuerdas apenas desafinadas que suenan con milisegundos de diferencia; eso le da
+    el brillo «coral» que lo distingue de una guitarra."""
+    a = ks(m, dur, 0.95, 0.994, pick=0.12)
+    b = ks(m + 0.07, dur, 0.9, 0.994, pick=0.15)
+    lag = int(0.003 * SR)
+    b = np.concatenate([np.zeros(lag), b[:-lag]])
+    return hp(a + 0.8 * b, 250) * decay(len(a), 0.7)
+
+
+def quena(m, dur):
+    """Flauta andina suave: seno con pocos armónicos, soplo filtrado que acompaña la nota,
+    una subidita de afinación al entrar y vibrato lento."""
+    n = int(dur * SR)
+    t = tt(n)
+    scoop = 1 - 0.012 * np.exp(-t * 25)
+    vib = 1 + 0.006 * np.sin(2 * np.pi * 4.6 * t) * np.clip((t - 0.25) / 0.3, 0, 1)
+    ph = np.cumsum(hz(m) * scoop * vib) / SR
+    tone = np.sin(2 * np.pi * ph) + 0.18 * np.sin(4 * np.pi * ph) + 0.06 * np.sin(6 * np.pi * ph)
+    breath = bp(noise(n), hz(m) * 1.2, min(hz(m) * 5, 9000)) * (0.12 + 0.25 * np.exp(-t * 12))
+    return (tone + breath) * adsr(n, 0.07, 0.15, 0.85, 0.12)
+
+
+def conga(high=True):
+    n = int(0.3 * SR)
+    t = tt(n)
+    f = (340 if high else 220) * (1 + 0.25 * np.exp(-t * 40))
+    return np.sin(2 * np.pi * np.cumsum(f) / SR) * decay(n, 0.2) + bp(noise(n), 1500, 4500) * decay(n, 0.008) * 0.25
+
+
+def cajon(slap=False):
+    n = int(0.3 * SR)
+    t = tt(n)
+    if slap:
+        return bp(noise(n), 1200, 6000) * decay(n, 0.09) + 0.3 * np.sin(2 * np.pi * 240 * t) * decay(n, 0.05)
+    return np.sin(2 * np.pi * np.cumsum(70 + 60 * np.exp(-t * 35)) / SR) * decay(n, 0.25)
+
+
+def brass(ms, dur=0.22):
+    """Golpe de metales sintético: sierras con un filtro que se abre al atacar y se cierra
+    enseguida (el «bap» de una trompeta), y una leve subida de afinación."""
+    n = int(dur * SR)
+    t = tt(n)
+    s = np.zeros(n)
+    for m in ms:
+        for det in (-0.06, 0.06):
+            ph = np.cumsum(hz(m + det) * (1 - 0.01 * np.exp(-t * 40))) / SR + RNG.random()
+            s += 2 * (ph % 1) - 1
+    s /= 2 * len(ms)
+    env_f = np.exp(-t * 14)
+    s = lp(s, 4500) * env_f + lp(s, 1100) * (1 - env_f)
+    return s * adsr(n, 0.012, 0.08, 0.6, 0.06)
+
+
+def neon_kit(s, bar, kicks=((0, 1.0), (2, 1.0), (2.5, 0.7)), snare_vel=0.85, hats=True, last_bar=11):
+    """La batería de rock de B, que comparten las tres variantes."""
+    o = bar * 4
+    for k, v in kicks:
+        s.at("drums", kick(1.1), o + k, v, jitter=0.0015)
+        s.kicks.append(o + k)
+    for k in (1, 3):
+        s.at("drums", snare(), o + k, snare_vel, 0.05, jitter=0.002)
+    if hats:
+        for k in range(8):
+            if bar == last_bar and k >= 4:
+                continue
+            s.at("drums", hat(k == 7 and bar % 2 == 1), o + k * 0.5, 0.26 if k % 2 == 0 else 0.15, -0.3, jitter=0.003)
+    if bar in (0, 8):
+        s.at("drums", crash(), o, 0.3, 0.4)
+    if bar == last_bar:
+        for k in range(8):
+            s.at("drums", snare(0.6), o + 2 + k * 0.25, 0.22 + 0.06 * k, 0.05)
+
+
+def sketch_b1():
+    """«Neón cálido»: La mayor, guitarras rasgueadas a los dos lados, palmas y un gancho."""
+    s = Song(108, 12, seed=211)
+    A = ([45, 52, 57, 61, 64], [57, 61, 64, 69], 33)
+    E = ([40, 47, 52, 56, 59, 64], [56, 59, 64, 68], 28)
+    Fsm = ([42, 49, 54, 57, 61, 66], [57, 61, 66, 69], 30)
+    D = ([50, 57, 62, 66], [57, 62, 66, 69], 38)
+    prog = [A, E, Fsm, D, A, E, D, E, Fsm, D, A, E]
+    pattern = [(0, True, 1.0), (1, True, 0.8), (1.5, False, 0.6), (2.5, False, 0.65), (3, True, 0.85), (3.5, False, 0.6)]
+    for bar, (gtr, pad, root) in enumerate(prog):
+        o = bar * 4
+        for take, pan in (("gtr_l", -0.7), ("gtr_r", 0.7)):
+            for i, (p, down, v) in enumerate(pattern):
+                nxt = pattern[i + 1][0] if i + 1 < len(pattern) else 4
+                strum(s, take, gtr, o + p, nxt - p, down, v, pan, bright=0.55)
+        s.at("pad", warm_pad(pad, 4 * s.beat + 0.6), o, 1.0)
+        tones = pad + [pad[0] + 12]
+        for k in range(16):
+            m = tones[[0, 2, 1, 3, 4, 3, 2, 1][k % 8]] + 12
+            s.at("arp", synth_pluck(m, 0.25, 2000), o + k * 0.25, 1.0 if k % 4 == 0 else 0.65, 0.35 * (-1) ** k)
+        for k in range(8):
+            s.at("bass", bass(root + (7 if k == 7 else 0), s.beat * 0.45, 650), o + k * 0.5, 1.0 if k % 2 == 0 else 0.8, jitter=0.0015)
+        neon_kit(s, bar)
+        for k in (1, 3):
+            s.at("claps", clap(), o + k, 1.0, -0.15, jitter=0.004)
+            s.at("claps", clap(), o + k, 0.8, 0.2, jitter=0.006)
+    hook = [
+        (16, 1, 69), (17, .5, 71), (17.5, .5, 73), (18, 1.5, 76), (19.5, .5, 73),
+        (20, 1, 71), (21, 1, 68), (22, 2, 71),
+        (24, 1, 74), (25, .5, 73), (25.5, .5, 71), (26, 1.5, 69), (27.5, .5, 71),
+        (28, 3, 71), (31, .5, 73), (31.5, .5, 71),
+        (32, 1, 69), (33, .5, 73), (33.5, .5, 76), (34, 2, 78),
+        (36, 1, 78), (37, 1, 76), (38, 2, 74),
+        (40, 1, 73), (41, .5, 71), (41.5, .5, 69), (42, 2, 73),
+        (44, 1.5, 71), (45.5, .5, 68), (46, 1.5, 64),
+    ]
+    for b, d, m in hook:
+        s.at("lead", warm_lead(m, d * s.beat * 0.97), b, 1.0, 0.1, jitter=0.004)
+
+    gtr = drive(s.bus("gtr_l"), 1.8, cab=5200) * [[1, 0.15]] + drive(s.bus("gtr_r"), 1.8, cab=5200) * [[0.15, 1]]
+    pad = s.duck(circ(lambda x: hp(x, 160), s.bus("pad")), 0.35)
+    arp = s.duck(s.bus("arp"), 0.3)
+    arp = arp + 0.3 * s.delay(arp, 0.75, 0.35)
+    lead = s.bus("lead") + 0.3 * s.delay(s.bus("lead"), 0.75, 0.3)
+    return s, mix_buses(s, {
+        "drums": (s.bus("drums"), -19.0, 0.1),
+        "claps": (s.bus("claps"), -26.5, 0.3),
+        "bass": (circ(lambda x: lp(x, 1600), s.bus("bass")), -19.5, 0.0),
+        "gtr": (gtr, -22.0, 0.18),
+        "pad": (pad, -25.0, 0.35),
+        "arp": (arp, -28.0, 0.3),
+        "lead": (lead, -22.5, 0.3),
+    })
+
+
+def sketch_b2():
+    """«Neón andino»: La menor con su relativo mayor, charango en pentatónica y quena."""
+    s = Song(108, 12, seed=222)
+    # (colchón, notas del charango, raíz del bajo). El Mi mayor (con sol#) es la dominante
+    # que usa mucha música andina para volver al La menor.
+    Am = ([57, 60, 64, 69], [69, 72, 76, 79, 81], 33)
+    C = ([55, 60, 64, 67], [67, 72, 76, 79, 84], 36)
+    G = ([55, 59, 62, 67], [67, 71, 74, 79, 83], 31)
+    E = ([56, 59, 64, 68], [68, 71, 76, 80, 83], 28)
+    F = ([57, 60, 65, 69], [65, 69, 72, 77, 81], 29)
+    prog = [Am, C, G, Am, Am, C, G, E, F, C, G, Am]
+    # Arpegio del charango: sube y baja con una repetición, en semicorcheas, como el punteo
+    # rápido de las cuerdas dobles.
+    order = [0, 1, 2, 3, 4, 3, 2, 1, 0, 2, 1, 3, 2, 4, 3, 1]
+    for bar, (pad, ch, root) in enumerate(prog):
+        o = bar * 4
+        s.at("pad", warm_pad(pad, 4 * s.beat + 0.6), o, 1.0)
+        for k in range(16):
+            v = 1.0 if k % 4 == 0 else (0.75 if k % 2 == 0 else 0.55)
+            s.at("charango", charango(ch[order[k]], 0.5), o + k * 0.25, v, 0.3 * (-1) ** (k // 2), jitter=0.003)
+        for k in range(8):
+            s.at("bass", bass(root + (12 if k == 7 else 0), s.beat * 0.45, 600), o + k * 0.5, 1.0 if k % 2 == 0 else 0.8, jitter=0.0015)
+        neon_kit(s, bar, snare_vel=0.75)
+    line = [
+        (16, 1.5, 76), (17.5, .5, 79), (18, 1, 81), (19, 1, 79),
+        (20, 2, 76), (22, 1, 74), (23, 1, 72),
+        (24, 1, 74), (25, .5, 76), (25.5, .5, 74), (26, 2, 71),
+        (28, 2, 71), (30, 2, 68),
+        (32, 1, 72), (33, 1, 77), (34, 2, 76),
+        (36, 1, 79), (37, 1, 76), (38, 2, 72),
+        (40, 1, 74), (41, .5, 76), (41.5, .5, 74), (42, 2, 71),
+        (44, 3, 69),
+    ]
+    for b, d, m in line:
+        s.at("quena", quena(m, d * s.beat * 0.98), b, 1.0, -0.1, jitter=0.005)
+
+    pad = s.duck(circ(lambda x: hp(x, 160), s.bus("pad")), 0.35)
+    ch = s.bus("charango")
+    ch = ch + 0.2 * s.delay(ch, 0.75, 0.3)
+    q = s.bus("quena") + 0.3 * s.delay(s.bus("quena"), 1.5, 0.3)
+    return s, mix_buses(s, {
+        "drums": (s.bus("drums"), -19.5, 0.1),
+        "bass": (circ(lambda x: lp(x, 1500), s.bus("bass")), -19.5, 0.0),
+        "pad": (pad, -25.0, 0.35),
+        "charango": (ch, -23.0, 0.25),
+        "quena": (q, -22.0, 0.45),
+    })
+
+
+def sketch_b3():
+    """«Neón fiesta»: Sol mayor, percusión latina sobre la batería, bajo que rebota y metales."""
+    s = Song(108, 12, seed=233)
+    G = ([55, 59, 62, 67], 31)
+    Em = ([55, 59, 64, 67], 28)
+    C = ([55, 60, 64, 67], 36)
+    D = ([54, 57, 62, 66], 38)
+    prog = [G, Em, C, D, G, Em, C, D, C, D, Em, D]
+    for bar, (chord, root) in enumerate(prog):
+        o = bar * 4
+        s.at("pad", warm_pad(chord, 4 * s.beat + 0.6), o, 1.0)
+        tones = chord + [chord[0] + 12]
+        for k in range(16):
+            m = tones[[0, 2, 1, 3, 4, 3, 2, 1][k % 8]] + 12
+            s.at("arp", synth_pluck(m, 0.22, 2000), o + k * 0.25, 1.0 if k % 4 == 0 else 0.6, 0.35 * (-1) ** k)
+        # Bajo con rebote de cumbia: raíz en el 1, quinta en el 3, y notas de paso a
+        # contratiempo que empujan hacia el siguiente tiempo fuerte.
+        for p, iv, v in ((0, 0, 1.0), (1.5, 7, 0.7), (2, 7, 1.0), (3, 12, 0.6), (3.5, 7, 0.75)):
+            s.at("bass", bass(root + iv, s.beat * 0.42, 700), o + p, v, jitter=0.0015)
+        # Metales a contratiempo, en el «y» del 2 y del 4; el último compás los deja para el redoble.
+        for p in (1.5, 3.5):
+            if bar == 11 and p > 2:
+                continue
+            # Dos tomas, una a cada lado: suenan como una sección y no como un teclado.
+            s.at("brass", brass([m + 12 for m in chord]), o + p, 1.0, -0.45, jitter=0.004)
+            s.at("brass", brass([m + 12 for m in chord]), o + p, 0.9, 0.45, jitter=0.004)
+        neon_kit(s, bar, kicks=((0, 1.0), (2, 0.9)), snare_vel=0.6, hats=False)
+        # Percusión latina: congas en tumbao, cajón y shaker con acento a contratiempo.
+        for p, hi in ((0.5, False), (1, True), (1.5, True), (2.5, False), (3, True), (3.5, True)):
+            s.at("perc", conga(hi), o + p, 0.7 if hi else 0.9, 0.35 if hi else -0.2, jitter=0.004)
+        for p, slap in ((0, False), (1, True), (2, False), (2.75, False), (3, True)):
+            s.at("perc", cajon(slap), o + p, 0.8, -0.1, jitter=0.003)
+        for k in range(16):
+            s.at("perc", shaker(), o + k * 0.25, 0.35 if k % 4 == 2 else 0.16, 0.5, jitter=0.003)
+
+    pad = s.duck(circ(lambda x: hp(x, 200), s.bus("pad")), 0.4)
+    arp = s.duck(s.bus("arp"), 0.3)
+    br = s.bus("brass") + 0.15 * s.delay(s.bus("brass"), 0.5, 0.25)
+    return s, mix_buses(s, {
+        "drums": (s.bus("drums"), -20.0, 0.1),
+        "perc": (s.bus("perc"), -21.0, 0.15),
+        "bass": (circ(lambda x: lp(x, 1500), s.bus("bass")), -19.0, 0.0),
+        "pad": (pad, -27.0, 0.35),
+        "arp": (arp, -29.0, 0.3),
+        "brass": (br, -21.5, 0.25),
+    })
+
+
 # ---------- mezcla y máster ----------
 def mix_buses(song, buses):
     """Cada pista se lleva a un nivel RMS fijo antes de sumar: así la mezcla no depende de
@@ -640,6 +911,9 @@ SKETCHES = {
     "a": ("Rock de sala", sketch_a),
     "b": ("Neón", sketch_b),
     "c": ("Acústico eléctrico", sketch_c),
+    "b1": ("Neón cálido", sketch_b1),
+    "b2": ("Neón andino", sketch_b2),
+    "b3": ("Neón fiesta", sketch_b3),
 }
 
 
