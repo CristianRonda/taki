@@ -19,6 +19,22 @@
   overflow: clip;
 }
 
+/* El enlace «Cómo funciona» le pasa el foco a la sección (para que el siguiente Tab siga
+   desde ahí); no es un control, así que no lleva el anillo de foco. */
+.story:focus {
+  outline: none;
+}
+
+/* Sin JS nada cuenta los pasos: la sección no se queda pegada y se ven los tres. */
+:root:not([data-js]) .story {
+  height: auto;
+}
+:root:not([data-js]) .story .pin {
+  position: relative;
+  height: auto;
+  min-height: 100svh;
+}
+
 /* Los pasos */
 .story-copy {
   position: relative;
@@ -228,21 +244,24 @@
   .story-eyebrow {
     margin-bottom: 14px;
   }
-  /* En el celular no caben los tres pasos a la vez: se apilan y se ve solo el actual. */
-  .story-steps {
+  /* En el celular no caben los tres pasos a la vez: con JS (que los va marcando) se apilan
+     y se ve solo el actual. Sin JS se quedan uno debajo del otro. Los que no tocan van solo
+     transparentes, sin visibility: hidden, para que un lector de pantalla que avanza con el
+     dedo (sin hacer scroll) igual lea los tres. */
+  .story-step {
+    margin: 0 0 18px;
+  }
+  [data-js] .story .story-steps {
     display: grid;
   }
-  .story-step {
+  [data-js] .story .story-step {
     grid-area: 1 / 1;
     margin: 0;
     opacity: 0;
-    visibility: hidden;
-    transition:
-      opacity 0.35s ease-out,
-      visibility 0.35s;
+    transition: opacity 0.35s ease-out;
   }
-  .story-step[data-active="true"] {
-    visibility: visible;
+  [data-js] .story .story-step[data-active="true"] {
+    opacity: 1;
   }
   .story-step h3 {
     font-size: 26px;
@@ -250,7 +269,7 @@
   .story-step p {
     font-size: 16px;
   }
-  .story-dots {
+  [data-js] .story .story-dots {
     display: flex;
     gap: 6px;
     margin-top: 14px;

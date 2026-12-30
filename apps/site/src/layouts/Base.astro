@@ -44,6 +44,12 @@ const ldJson = (ld: object) => JSON.stringify(ld).replace(/</g, "\\u003c");
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="El logo de Taki y la frase «Karaoke gratis para tu casa»" />
     <meta name="twitter:card" content="summary_large_image" />
+    <!-- Antes del primer pintado: con JS, «Cómo funciona» se queda pegada y cuenta los pasos;
+         sin JS, story.css deja los tres pasos a la vista. Aquí y no en el script de la sección
+         para que la página no salte cuando llega el JS. -->
+    <script is:inline>
+      document.documentElement.dataset.js = "";
+    </script>
     {isRoot && jsonLd.map((ld) => <script type="application/ld+json" is:inline set:html={ldJson(ld)} />)}
   </head>
   <body>

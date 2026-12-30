@@ -4,12 +4,7 @@
 // Taki; con 3D, story3d.ts pone encima un canvas con los mismos aparatos en Three.js.
 import "../styles/story.css";
 import { CLIPS, type Clip } from "../lib/clips";
-
-const steps = [
-  { title: "Conecta la compu a la TV", body: "Abre Taki y la TV se vuelve el escenario." },
-  { title: "Escanean el QR", body: "Los invitados entran desde el celular. No instalan nada." },
-  { title: "Pegan un link y cantan", body: "Taki quita la voz, pinta la letra a tiempo y puntúa cómo cantas." },
-];
+import { STORY } from "../lib/content";
 
 // Cada pantalla tiene sus dos clips apilados; se ve el del paso y el otro espera en pausa.
 const tvClips: { clip: Clip; steps: string }[] = [
@@ -22,13 +17,13 @@ const phoneClips: { clip: Clip; steps: string }[] = [
 ];
 ---
 
-<section class="story" id="como-funciona" data-testid="story" data-story data-step="0" aria-labelledby="story-title">
+<section class="story" id="como-funciona" tabindex="-1" data-testid="story" data-story data-step="0" aria-labelledby="story-title">
   <div class="pin">
     <div class="story-copy">
-      <h2 class="story-eyebrow" id="story-title">Cómo funciona</h2>
+      <h2 class="story-eyebrow" id="story-title">{STORY.title}</h2>
       <ol class="story-steps">
         {
-          steps.map((s, i) => (
+          STORY.steps.map((s, i) => (
             <li class="story-step" data-testid={`story-step-${i}`} data-step-index={i} data-active={i === 0 ? "true" : "false"}>
               <span class="story-n" aria-hidden="true">
                 0{i + 1}
@@ -141,7 +136,11 @@ const phoneClips: { clip: Clip; steps: string }[] = [
       if (next !== step) {
         step = next;
         section!.dataset.step = String(step);
-        steps.forEach((el, i) => (el.dataset.active = i === step ? "true" : "false"));
+        steps.forEach((el, i) => {
+          el.dataset.active = i === step ? "true" : "false";
+          if (i === step) el.setAttribute("aria-current", "step");
+          else el.removeAttribute("aria-current");
+        });
         dots.forEach((el, i) => (el.dataset.on = i === step ? "true" : "false"));
       }
       syncVideos();
