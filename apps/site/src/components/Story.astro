@@ -1,0 +1,166 @@
+---
+// «Cómo funciona»: la sección se queda pegada unas cuatro pantallas y el scroll cuenta los
+// tres pasos. Sin 3D se ve una TV y un celular hechos con CSS que pasan los clips reales de
+// Taki; con 3D, story3d.ts pone encima un canvas con los mismos aparatos en Three.js.
+import "../styles/story.css";
+import { CLIPS, type Clip } from "../lib/clips";
+
+const steps = [
+  { title: "Conecta la compu a la TV", body: "Abre Taki y la TV se vuelve el escenario." },
+  { title: "Escanean el QR", body: "Los invitados entran desde el celular. No instalan nada." },
+  { title: "Pegan un link y cantan", body: "Taki quita la voz, pinta la letra a tiempo y puntúa cómo cantas." },
+];
+
+// Cada pantalla tiene sus dos clips apilados; se ve el del paso y el otro espera en pausa.
+const tvClips: { clip: Clip; steps: string }[] = [
+  { clip: CLIPS.tvWelcome, steps: "0 1" },
+  { clip: CLIPS.tvSing, steps: "2" },
+];
+const phoneClips: { clip: Clip; steps: string }[] = [
+  { clip: CLIPS.phoneJoin, steps: "0 1" },
+  { clip: CLIPS.phoneAdd, steps: "2" },
+];
+---
+
+<section class="story" id="como-funciona" data-testid="story" data-story data-step="0" aria-labelledby="story-title">
+  <div class="pin">
+    <div class="story-copy">
+      <h2 class="story-eyebrow" id="story-title">Cómo funciona</h2>
+      <ol class="story-steps">
+        {
+          steps.map((s, i) => (
+            <li class="story-step" data-testid={`story-step-${i}`} data-step-index={i} data-active={i === 0 ? "true" : "false"}>
+              <span class="story-n" aria-hidden="true">
+                0{i + 1}
+              </span>
+              <h3>{s.title}</h3>
+              <p>{s.body}</p>
+            </li>
+          ))
+        }
+      </ol>
+      <div class="story-dots" aria-hidden="true"><i data-dot="0"></i><i data-dot="1"></i><i data-dot="2"></i></div>
+    </div>
+    <div class="story-stage" data-story-stage>
+      <div class="css-devices" aria-hidden="true">
+        <div class="css-tv">
+          <div class="css-tv-screen">
+            {
+              tvClips.map(({ clip, steps }) => (
+                <video
+                  muted
+                  loop
+                  playsinline
+                  preload="none"
+                  poster={clip.poster}
+                  width={clip.width}
+                  height={clip.height}
+                  data-clip-steps={steps}
+                >
+                  <source src={clip.webm} type="video/webm" />
+                  <source src={clip.mp4} type="video/mp4" />
+                </video>
+              ))
+            }
+          </div>
+          <div class="css-tv-stand"></div>
+        </div>
+        <div class="css-phone">
+          <div class="css-phone-screen">
+            {
+              phoneClips.map(({ clip, steps }) => (
+                <video
+                  muted
+                  loop
+                  playsinline
+                  preload="none"
+                  poster={clip.poster}
+                  width={clip.width}
+                  height={clip.height}
+                  data-clip-steps={steps}
+                >
+                  <source src={clip.webm} type="video/webm" />
+                  <source src={clip.mp4} type="video/mp4" />
+                </video>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  // Esto corre siempre, con o sin 3D: marca el paso del scroll y, si no hay 3D, maneja los
+  // videos de la TV y el celular de CSS. Pesa poco, así que no espera a boot.ts.
+  import { storyProgress, storyStep } from "../lib/story";
+
+  const section = document.querySelector<HTMLElement>("[data-story]");
+  if (section) {
+    const steps = [...section.querySelectorAll<HTMLElement>("[data-step-index]")];
+    const dots = [...section.querySelectorAll<HTMLElement>("[data-dot]")];
+    const videos = [...section.querySelectorAll<HTMLVideoElement>(".css-devices video")];
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    let visible = false;
+    let step = -1;
+    let queued = false;
+
+    // Los videos de CSS solo corren sin 3D, con la sección a la vista, con movimiento y con
+    // la pestaña abierta; con movimiento reducido se queda el póster.
+    const cssVideosOn = () =>
+      visible &&
+      !document.hidden &&
+      !reduced.matches &&
+      document.documentElement.dataset.enhance === "off" &&
+      !section.hasAttribute("data-3d");
+
+    function syncVideos(): void {
+      const on = cssVideosOn();
+      for (const v of videos) {
+        const mine = (v.dataset.clipSteps ?? "").split(" ").includes(String(step));
+        v.dataset.on = mine ? "true" : "false";
+        if (on && mine) {
+          if (v.paused) void v.play().catch(() => undefined);
+        } else if (!v.paused) v.pause();
+      }
+    }
+
+    function update(): void {
+      queued = false;
+      const top = section!.getBoundingClientRect().top + window.scrollY;
+      const p = storyProgress(window.scrollY, top, section!.offsetHeight, window.innerHeight);
+      const next = storyStep(p);
+      if (next !== step) {
+        step = next;
+        section!.dataset.step = String(step);
+        steps.forEach((el, i) => (el.dataset.active = i === step ? "true" : "false"));
+        dots.forEach((el, i) => (el.dataset.on = i === step ? "true" : "false"));
+      }
+      syncVideos();
+    }
+
+    // El scroll solo pide una actualización; se hace una vez por cuadro.
+    const queue = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(update);
+    };
+
+    new IntersectionObserver(
+      ([entry]) => {
+        visible = Boolean(entry?.isIntersecting);
+        queue();
+      },
+      { rootMargin: "100px 0px" },
+    ).observe(section);
+    // boot.ts decide el 3D después del primer pintado y story3d marca cuando ya pinta.
+    new MutationObserver(queue).observe(document.documentElement, { attributes: true, attributeFilter: ["data-enhance"] });
+    new MutationObserver(queue).observe(section, { attributes: true, attributeFilter: ["data-3d"] });
+    window.addEventListener("scroll", queue, { passive: true });
+    window.addEventListener("resize", queue);
+    document.addEventListener("visibilitychange", queue);
+    reduced.addEventListener("change", queue);
+    update();
+  }
+</script>

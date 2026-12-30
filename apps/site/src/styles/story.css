@@ -1,0 +1,271 @@
+/* «Cómo funciona»: los tres pasos a la izquierda y el escenario a la derecha. Solo tokens. */
+
+.story {
+  position: relative;
+  /* Encima del canvas fijo del hero (z-index 1): las notas que queden pasan por detrás. */
+  z-index: 2;
+  height: 400vh;
+}
+.story .pin {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  display: grid;
+  grid-template-columns: minmax(300px, 0.85fr) 1.6fr;
+  align-items: center;
+  gap: 4vw;
+  padding: 72px 6vw 4vh;
+  overflow: clip;
+}
+
+/* Los pasos */
+.story-copy {
+  position: relative;
+  z-index: 2;
+}
+.story-eyebrow {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--brand-2);
+  margin: 0 0 28px;
+}
+.story-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.story-step {
+  position: relative;
+  padding: 4px 0 4px 22px;
+  margin: 0 0 30px;
+  /* Apagado pero legible: así se ve qué viene sin competir con el paso actual. */
+  opacity: 0.6;
+  transition: opacity 0.4s ease-out;
+}
+.story-step::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--line);
+  transition: background 0.4s ease-out;
+}
+.story-step[data-active="true"] {
+  opacity: 1;
+}
+.story-step[data-active="true"]::before {
+  background: linear-gradient(180deg, var(--brand), var(--brand-3));
+}
+.story-n {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--brand);
+}
+.story-step h3 {
+  font-size: clamp(24px, 2.6vw, 36px);
+  margin: 6px 0 8px;
+  color: var(--ink);
+}
+.story-step p {
+  margin: 0;
+  max-width: 34ch;
+  font-size: 17px;
+  color: var(--ink-soft);
+}
+.story-dots {
+  display: none;
+}
+
+/* El escenario: los aparatos de CSS se ven sin 3D; el canvas, cuando story3d ya pinta. */
+.story-stage {
+  position: relative;
+  height: min(72vh, 640px);
+  min-height: 0;
+}
+.story-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+  animation: story-fade-in 0.6s ease-out both;
+}
+@keyframes story-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.story[data-3d] .css-devices {
+  display: none;
+}
+
+.css-devices {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+}
+.css-tv {
+  position: absolute;
+  left: 0;
+  top: 4%;
+  width: 80%;
+  transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+  transform: perspective(1400px) rotateY(-10deg) rotateX(4deg);
+}
+.css-tv-screen {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  border-radius: 14px;
+  border: 10px solid color-mix(in srgb, var(--surface-0) 88%, var(--ink));
+  background: var(--surface-0);
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 40px 120px color-mix(in srgb, var(--brand) 28%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.css-tv-stand {
+  width: 22%;
+  height: 12px;
+  margin: 10px auto 0;
+  border-radius: 0 0 10px 10px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface-0) 75%, var(--ink)), var(--surface-0));
+  box-shadow: 0 0 0 1px var(--line);
+}
+.css-phone {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 24%;
+  min-width: 120px;
+  transition: transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+  transform: perspective(1200px) rotateY(-14deg) rotateZ(-3deg);
+}
+.css-phone-screen {
+  position: relative;
+  aspect-ratio: 406 / 682;
+  border-radius: 28px;
+  border: 7px solid color-mix(in srgb, var(--surface-0) 82%, var(--ink));
+  background: var(--surface-0);
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 30px 90px color-mix(in srgb, var(--brand-2) 30%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--ink) 14%, transparent);
+}
+.css-devices video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.35s ease-out;
+}
+.css-devices video[data-on="true"] {
+  opacity: 1;
+}
+/* El primer pintado, antes de que el script marque el paso: se ve el primer clip. */
+.css-devices video:first-child:not([data-on]) {
+  opacity: 1;
+}
+.story[data-step="0"] .css-tv {
+  transform: perspective(1400px) rotateY(-22deg) rotateX(8deg) scale(0.94);
+}
+.story[data-step="0"] .css-phone {
+  transform: perspective(1200px) translateX(8%) rotateY(-24deg) rotateZ(6deg);
+}
+.story[data-step="2"] .css-tv {
+  transform: perspective(1400px) rotateY(-4deg) rotateX(2deg);
+}
+.story[data-step="2"] .css-phone {
+  transform: perspective(1200px) rotateY(-6deg) rotateZ(-1deg) translateY(-4%);
+}
+
+@media (max-width: 760px) {
+  .story .pin {
+    grid-template-columns: 1fr;
+    /* El texto y el escenario van juntos al centro: los aparatos lado a lado son bajitos y,
+       con el escenario estirado, quedaba un hueco grande entre ellos y el texto. */
+    grid-template-rows: auto auto;
+    align-content: center;
+    align-items: stretch;
+    gap: 12px;
+    padding: 84px 20px 3vh;
+  }
+  .story-eyebrow {
+    margin-bottom: 14px;
+  }
+  /* En el celular no caben los tres pasos a la vez: se apilan y se ve solo el actual. */
+  .story-steps {
+    display: grid;
+  }
+  .story-step {
+    grid-area: 1 / 1;
+    margin: 0;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.35s ease-out,
+      visibility 0.35s;
+  }
+  .story-step[data-active="true"] {
+    visibility: visible;
+  }
+  .story-step h3 {
+    font-size: 26px;
+  }
+  .story-step p {
+    font-size: 16px;
+  }
+  .story-dots {
+    display: flex;
+    gap: 6px;
+    margin-top: 14px;
+    padding-left: 22px;
+  }
+  .story-dots i {
+    width: 18px;
+    height: 4px;
+    border-radius: 4px;
+    background: var(--line);
+    transition: background 0.35s;
+  }
+  .story-dots i[data-on="true"] {
+    background: var(--brand);
+  }
+  .story-stage {
+    height: min(44svh, 420px);
+  }
+  .css-tv {
+    width: 92%;
+    top: 4%;
+  }
+  .css-phone {
+    width: 36%;
+    right: 0;
+    bottom: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story-step,
+  .story-step::before,
+  .story-dots i,
+  .css-devices video,
+  .css-tv,
+  .css-phone,
+  .story-canvas {
+    transition: none;
+    animation: none;
+  }
+}

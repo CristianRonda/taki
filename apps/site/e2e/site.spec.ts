@@ -58,3 +58,40 @@ test("la landing cabe sin scroll de lado", async ({ page }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+// Lleva el scroll a una fracción del recorrido de «Cómo funciona».
+async function scrollStory(page: import("@playwright/test").Page, f: number) {
+  await page.evaluate((f) => {
+    const s = document.querySelector<HTMLElement>("[data-testid=story]")!;
+    const top = s.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo({ top: top + (s.offsetHeight - window.innerHeight) * f, behavior: "instant" });
+  }, f);
+}
+
+test("«Cómo funciona» marca el paso según el scroll", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("story-step-0")).toHaveAttribute("data-active", "true");
+  await scrollStory(page, 0.5);
+  await expect(page.getByTestId("story-step-1")).toHaveAttribute("data-active", "true");
+  await expect(page.getByTestId("story-step-0")).toHaveAttribute("data-active", "false");
+  await scrollStory(page, 0.95);
+  await expect(page.getByTestId("story-step-2")).toHaveAttribute("data-active", "true");
+  await expect(page.getByTestId("story-step-2")).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test.describe("con movimiento reducido", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("«Cómo funciona» se queda sin 3D y con los pósters quietos", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-enhance", "off");
+    await scrollStory(page, 0.5);
+    await expect(page.getByTestId("story-step-1")).toHaveAttribute("data-active", "true");
+    await expect(page.getByTestId("story-canvas")).toHaveCount(0);
+    const tv = page.locator(".css-tv video[data-on=true]");
+    await expect(tv).toBeVisible();
+    expect(await tv.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+  });
+});

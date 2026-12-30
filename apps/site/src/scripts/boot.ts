@@ -1,6 +1,6 @@
 // Decide qué efectos carga la landing según el aparato. El HTML ya se ve completo sin
-// esto; aquí solo se suman el botón con el nombre de tu sistema, el logo de notas y,
-// más adelante, la historia 3D. Todo pesado se carga después del primer pintado.
+// esto; aquí solo se suman el botón con el nombre de tu sistema, el logo de notas y la
+// historia 3D. Todo pesado se carga después del primer pintado.
 import { type DeviceHints, canEnhance, canUseCursorNotes } from "../lib/enhance";
 import { OS_LABEL, detectOs } from "../lib/os";
 
@@ -54,6 +54,9 @@ afterFirstPaint(() => {
   if (document.querySelector("[data-hero]")) {
     void import("./hero-notes").then((m) => m.startHeroNotes({ cursorNotes: canUseCursorNotes(hints) }));
   }
-  // Aquí entra la historia 3D (tarea 4 de la Fase 2b) con un import("./story3d"), bajo el
-  // mismo permiso que el logo de notas.
+  // La historia 3D va bajo el mismo permiso que el logo de notas. Si falla (sin WebGL de
+  // verdad, por ejemplo), la sección se queda con la TV y el celular de CSS.
+  if (document.querySelector("[data-story]")) {
+    void import("./story3d").then((m) => m.startStory3d());
+  }
 });
