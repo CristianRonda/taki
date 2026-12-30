@@ -1,6 +1,7 @@
 ---
-// Layout de todas las páginas de la landing: idioma, título, descripción, URL canónica
-// y la tipografía de Taki. El SEO completo (Open Graph, datos estructurados) llega en la Fase 2c.
+// Layout de todas las páginas de la landing: idioma, título, descripción, URL canónica,
+// Open Graph, favicon y la tipografía de Taki. Los datos estructurados (jsonLd) solo los
+// pone la raíz: son de Taki entero, no de cada página.
 import "@fontsource/inter/400.css";
 import "@fontsource/inter/600.css";
 import "@fontsource/space-grotesk/700.css";
@@ -10,9 +11,16 @@ import { color } from "@taki/design-tokens";
 interface Props {
   title: string;
   description: string;
+  /** Ruta de la imagen para compartir; sale como URL absoluta porque las redes no resuelven relativas. */
+  ogImage?: string;
+  jsonLd?: object[];
 }
-const { title, description } = Astro.props;
+const { title, description, ogImage = "/og/taki-og.png", jsonLd = [] } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
+const image = new URL(ogImage, Astro.site);
+const isRoot = Astro.url.pathname === "/";
+// Con «<» escapado, un texto con «</script>» no puede cerrar la etiqueta antes de tiempo.
+const ldJson = (ld: object) => JSON.stringify(ld).replace(/</g, "\\u003c");
 ---
 
 <!doctype html>
@@ -24,6 +32,19 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
     <meta name="theme-color" content={color["surface-0"]} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="es_EC" />
+    <meta property="og:site_name" content="Taki" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="El logo de Taki y la frase «Karaoke gratis para tu casa»" />
+    <meta name="twitter:card" content="summary_large_image" />
+    {isRoot && jsonLd.map((ld) => <script type="application/ld+json" is:inline set:html={ldJson(ld)} />)}
   </head>
   <body>
     <slot />

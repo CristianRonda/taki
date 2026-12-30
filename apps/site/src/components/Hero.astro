@@ -2,6 +2,7 @@
 // El hero: el logo «taki.» que se deshace en notas al bajar. Sin JS (o sin permiso para
 // efectos) se ve el logo fijo del HTML en el mismo lugar y tamaño, así nada salta.
 import "../styles/hero.css";
+import { HERO } from "../lib/content";
 import { RELEASES_URL, REPO_URL } from "../lib/links";
 ---
 
@@ -16,7 +17,7 @@ import { RELEASES_URL, REPO_URL } from "../lib/links";
       </h1>
     </div>
     <div class="hero-copy">
-      <p class="hero-lead">El karaoke gratis para tu casa. Pega un link de YouTube y canten con la letra a tiempo, desde el celular.</p>
+      <p class="hero-lead">{HERO.lead}</p>
       <div class="hero-actions">
         <a class="btn primary" href={RELEASES_URL} data-testid="download" data-download-label>Descargar gratis</a>
         <a class="btn ghost" href={REPO_URL} data-testid="github">Ver en GitHub</a>

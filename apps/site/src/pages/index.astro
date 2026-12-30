@@ -10,11 +10,18 @@ import Downloads from "../components/Downloads.astro";
 import Faq from "../components/Faq.astro";
 import OpenSource from "../components/OpenSource.astro";
 import Footer from "../components/Footer.astro";
+import { FAQ } from "../lib/content";
+import { faqLd, organizationLd, softwareApplicationLd, websiteLd } from "../lib/seo";
+import pkg from "../../package.json";
+
+const site = Astro.site!;
+const jsonLd = [softwareApplicationLd({ site, version: pkg.version }), organizationLd({ site }), websiteLd({ site }), faqLd(FAQ)];
 ---
 
 <Base
   title="Taki · Karaoke gratis para tu casa"
   description="Taki es un karaoke gratis y de código abierto: la compu va a la TV, los celulares entran con un QR y cantan cualquier canción de YouTube con la letra a tiempo."
+  jsonLd={jsonLd}
 >
   <Nav />
   <main>

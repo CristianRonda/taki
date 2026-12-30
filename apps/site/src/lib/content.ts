@@ -11,6 +11,11 @@ export interface Card {
   href?: string;
 }
 
+// La bajada del hero. También es la descripción de Taki en los datos estructurados (seo.ts).
+export const HERO = {
+  lead: "El karaoke gratis para tu casa. Pega un link de YouTube y canten con la letra a tiempo, desde el celular.",
+};
+
 export const FEATURES = {
   title: "Lo difícil lo hace sola",
   lead: "Cualquier canción de YouTube, no solo las versiones karaoke.",

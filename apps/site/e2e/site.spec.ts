@@ -42,15 +42,31 @@ test("las rutas sin barra y con .html redirigen como en Cloudflare", async ({ re
   expect(wiki.headers()["location"]).toMatch(/\/wiki\/$/);
 });
 
-test("robots.txt deja pasar a todos y apunta a los sitemaps", async ({ request }) => {
+test("robots.txt deja pasar a todos y apunta al índice de sitemaps de la raíz", async ({ request }) => {
   const body = await (await request.get("/robots.txt")).text();
   expect(body).toContain("User-agent: *");
   expect(body).toContain("Allow: /");
-  expect(body).toMatch(/Sitemap: .*\/manual\/sitemap-index\.xml/);
-  expect(body).toMatch(/Sitemap: .*\/wiki\/sitemap-index\.xml/);
-  for (const path of ["/manual/sitemap-index.xml", "/wiki/sitemap-index.xml"]) {
-    expect((await request.get(path)).status()).toBe(200);
-  }
+  expect(body).toMatch(/^Sitemap: .*\/sitemap-index\.xml$/m);
+  expect(body.match(/^Sitemap:/gm)).toHaveLength(1);
+});
+
+test("el índice de sitemaps une la landing, el manual y la wiki", async ({ request }) => {
+  const res = await request.get("/sitemap-index.xml");
+  expect(res.status()).toBe(200);
+  const locs = [...(await res.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]!).pathname);
+  expect(locs).toEqual(["/sitemap-landing.xml", "/manual/sitemap-index.xml", "/wiki/sitemap-index.xml"]);
+  for (const path of locs) expect((await request.get(path)).status()).toBe(200);
+});
+
+test("la raíz tiene imagen para compartir y datos estructurados de la app", async ({ page, request }) => {
+  await page.goto("/");
+  const image = await page.locator('meta[property="og:image"]').getAttribute("content");
+  expect(image).toMatch(/^https?:\/\/.+\/og\/taki-og\.png$/);
+  expect((await request.get(new URL(image!).pathname)).status()).toBe(200);
+  const blocks = await page.locator('script[type="application/ld+json"]').allTextContents();
+  const types = blocks.map((b) => JSON.parse(b)["@type"]);
+  expect(types).toContain("SoftwareApplication");
+  expect(types).toContain("FAQPage");
 });
 
 test("la landing cabe sin scroll de lado", async ({ page }) => {
