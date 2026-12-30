@@ -26,3 +26,6 @@ dist-site/
 
 # Caché de tsc: cambia en cada build.
 apps/web/tsconfig.tsbuildinfo
+
+# Tomas crudas de los clips de la landing (scripts/clips.mjs).
+apps/site/scripts/takes/
