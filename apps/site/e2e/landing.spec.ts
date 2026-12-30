@@ -237,8 +237,10 @@ test("código abierto y el pie llevan al repo, a la documentación y a lo legal"
     `${repo}/blob/main/docs/ROADMAP.md`,
     `${repo}/blob/main/LICENSE`,
     `${repo}/blob/main/docs/legal/terminos.md`,
-    `${repo}/blob/main/docs/legal/privacidad.md`,
+    // La política se lee en el sitio (con la sección de las cookies), no en GitHub.
+    "/privacidad/",
   ]);
+  await expect(page.getByTestId("consent-prefs")).toHaveText("Preferencias de cookies");
   await footer.scrollIntoViewIfNeeded();
   expect(await overflowOf(page)).toBeLessThanOrEqual(0);
 });
