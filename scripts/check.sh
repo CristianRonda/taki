@@ -27,9 +27,14 @@ step "Typecheck + build de la web"     bun run --cwd apps/web build
 step "Doctor (modo demo)"              cargo run --quiet -p taki-server -- doctor --demo --port 7799
 step "Typecheck del sitio"             bun run --cwd apps/site typecheck
 step "Build del sitio (landing, manual y wiki)" bash scripts/build-site.sh
+SITE_BUILD_OK=$([[ "${RESULTS[${#RESULTS[@]}-1]}" == ✅* ]] && echo 1 || echo 0)
 if [ $QUICK = 0 ]; then
   step "Prueba de punta a punta (TV + 3 celulares)" bash -c 'cd apps/web && ./node_modules/.bin/playwright test --trace off'
-  step "Prueba del sitio (escritorio y celular)" bash -c 'cd apps/site && ./node_modules/.bin/playwright test --trace off'
+  if [ "$SITE_BUILD_OK" = 1 ]; then
+    step "Prueba del sitio (escritorio y celular)" bash -c 'cd apps/site && ./node_modules/.bin/playwright test --trace off'
+  else
+    RESULTS+=("❌ Prueba del sitio (escritorio y celular) (se saltó: falló el build del sitio)"); FAILED=1
+  fi
 fi
 
 printf "\n\033[1mResumen\033[0m\n"
