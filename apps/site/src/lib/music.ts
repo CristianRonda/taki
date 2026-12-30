@@ -37,7 +37,9 @@ export interface Beats {
 }
 
 const isTimes = (v: unknown): v is number[] =>
-  Array.isArray(v) && v.length > 0 && v.every((x, i) => typeof x === "number" && Number.isFinite(x) && x >= 0 && (i === 0 || x > (v[i - 1] as number)));
+  Array.isArray(v) &&
+  v.length > 0 &&
+  v.every((x, i) => typeof x === "number" && Number.isFinite(x) && x >= 0 && (i === 0 || x > (v[i - 1] as number)));
 
 // Un beats.json roto no puede romper la música: sin mapa, suena igual y solo no late.
 export function parseBeats(data: unknown): Beats | null {
