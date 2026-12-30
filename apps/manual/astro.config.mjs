@@ -1,6 +1,7 @@
 // @ts-check
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
+import { aiDocs } from "@taki/site-kit/astro-ai-docs";
 import { rehypeBaseLinks } from "@taki/site-kit/rehype-base-links";
 import { rehypeGlossary } from "./src/plugins/rehype-glossary.ts";
 
@@ -16,6 +17,8 @@ const section = (label, directory) => ({ label, autogenerate: { directory } });
 // la URL pública del sitio entero; sin ella, la de desarrollo.
 const BASE = "/manual";
 const SITE = process.env.SITE_URL ?? "http://localhost:4330";
+const TITLE = "Manual de Taki";
+const DESCRIPTION = "Cómo armar una noche de karaoke con Taki: la compu, la TV, los celulares, los modos de juego y la biblioteca.";
 
 export default defineConfig({
   site: SITE,
@@ -24,8 +27,8 @@ export default defineConfig({
   markdown: { rehypePlugins: [rehypeGlossary, [rehypeBaseLinks, { base: BASE }]] },
   integrations: [
     starlight({
-      title: "Manual de Taki",
-      description: "Cómo armar una noche de karaoke con Taki: la compu, la TV, los celulares, los modos de juego y la biblioteca.",
+      title: TITLE,
+      description: DESCRIPTION,
       defaultLocale: "root",
       locales: { root: { label: "Español", lang: "es" } },
       customCss: ["@fontsource/inter/400.css", "@fontsource/inter/600.css", "@fontsource/space-grotesk/700.css", "./src/styles/theme.css"],
@@ -34,6 +37,7 @@ export default defineConfig({
         ThemeProvider: "./src/components/ThemeProvider.astro",
         ThemeSelect: "./src/components/ThemeSelect.astro",
         SiteTitle: "./src/components/SiteTitle.astro",
+        Hero: "./src/components/Hero.astro",
       },
       lastUpdated: false,
       pagination: true,
@@ -47,6 +51,17 @@ export default defineConfig({
         section("La biblioteca", "biblioteca"),
         section("Ayuda", "ayuda"),
       ],
+    }),
+    // Para agentes de IA: al lado de cada página su .md (el que copia «Copiar para IA»), más
+    // llms.txt y llms-full.txt (packages/site-kit/src/astro-ai-docs.ts).
+    aiDocs({
+      title: TITLE,
+      description: DESCRIPTION,
+      details: [
+        "Taki es un karaoke para la casa: la compu se conecta a la TV y hace de servidor en la WiFi, y los invitados entran desde el celular con un QR.",
+        "Este manual es para quien arma la noche y para los invitados; está en español. Cada página tiene su versión en Markdown: cambia la barra final de la dirección por `.md` (por ejemplo `/manual/empezar/instalar.md`).",
+      ],
+      links: [{ label: "Wiki técnica de Taki", url: new URL("/wiki/llms.txt", SITE).href, description: "cómo funciona Taki por dentro" }],
     }),
   ],
 });
