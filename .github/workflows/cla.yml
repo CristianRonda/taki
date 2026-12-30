@@ -1,0 +1,38 @@
+name: CLA
+
+# Pide firmar el CLA (CLA.md) en cada pull request. Las firmas se guardan en la rama
+# cla-signatures de este repo. Usa pull_request_target para poder comentar también en
+# PRs de forks; no hace checkout del código del PR, así que no ejecuta código ajeno.
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_target:
+    types: [opened, closed, synchronize]
+
+permissions:
+  actions: write
+  contents: write
+  pull-requests: write
+  statuses: write
+
+jobs:
+  cla:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request_target' || github.event.comment.body == 'recheck' || github.event.comment.body == 'He leído el CLA y lo acepto.'
+    steps:
+      - uses: contributor-assistant/github-action@v2.6.1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          path-to-signatures: signatures/version1/cla.json
+          path-to-document: https://github.com/CristianRonda/taki/blob/main/CLA.md
+          branch: cla-signatures
+          allowlist: CristianRonda,dependabot[bot],github-actions[bot]
+          custom-pr-sign-comment: He leído el CLA y lo acepto.
+          custom-notsigned-prcomment: >-
+            ¡Gracias por tu pull request! Antes de unirlo necesitamos que firmes el
+            [Acuerdo de Licencia del Contribuidor](https://github.com/CristianRonda/taki/blob/main/CLA.md).
+            Para firmarlo, comenta exactamente la frase de abajo. Se firma una sola vez.
+          custom-allsigned-prcomment: Todas las personas de este pull request firmaron el CLA. ¡Gracias!
+          lock-pullrequest-aftermerge: false
