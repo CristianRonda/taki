@@ -1,0 +1,57 @@
+---
+// El pie de todas las páginas: el logo, adónde ir y lo legal. El año sale del build, así
+// que se actualiza solo con cada publicación.
+import "../styles/footer.css";
+import {
+  CONTRIBUTING_URL,
+  LICENSE_URL,
+  MANUAL_PATH,
+  PRIVACY_URL,
+  RELEASES_URL,
+  REPO_URL,
+  ROADMAP_URL,
+  TERMS_URL,
+  WIKI_PATH,
+} from "../lib/links";
+
+const year = new Date().getFullYear();
+---
+
+<footer class="footer" data-testid="footer">
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <a class="footer-logo" href="/" aria-label="Taki, inicio">taki<span class="dot">.</span></a>
+      <p><em>Taki</em> es «canción» en kichwa.</p>
+    </div>
+    <nav class="footer-col" aria-labelledby="footer-product">
+      <h2 id="footer-product">Producto</h2>
+      <ul>
+        <li><a href={RELEASES_URL}>Descargar</a></li>
+        <li><a href="/#como-funciona">Cómo funciona</a></li>
+        <li><a href={MANUAL_PATH} data-testid="link-manual">Manual</a></li>
+        <li><a href={WIKI_PATH} data-testid="link-wiki">Wiki</a></li>
+      </ul>
+    </nav>
+    <nav class="footer-col" aria-labelledby="footer-project">
+      <h2 id="footer-project">Proyecto</h2>
+      <ul>
+        <li><a href={REPO_URL}>GitHub</a></li>
+        <li><a href={CONTRIBUTING_URL}>Contribuir</a></li>
+        <li><a href={ROADMAP_URL}>Hoja de ruta</a></li>
+        <li><a href={LICENSE_URL}>Licencia AGPL-3.0</a></li>
+      </ul>
+    </nav>
+    <nav class="footer-col" aria-labelledby="footer-legal">
+      <h2 id="footer-legal">Legal</h2>
+      <ul>
+        <li><a href={TERMS_URL}>Términos</a></li>
+        <li><a href={PRIVACY_URL}>Privacidad</a></li>
+      </ul>
+    </nav>
+  </div>
+  <p class="wrap footer-made">
+    Hecho en Ecuador con <span class="footer-heart" aria-hidden="true">♥</span><span class="sr-only">cariño</span>
+    <span aria-hidden="true">·</span>
+    <span data-testid="footer-year">{year}</span>
+  </p>
+</footer>

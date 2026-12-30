@@ -6,7 +6,9 @@ import Story from "../components/Story.astro";
 import Features from "../components/Features.astro";
 import Modes from "../components/Modes.astro";
 import Privacy from "../components/Privacy.astro";
-import { MANUAL_PATH, WIKI_PATH } from "../lib/links";
+import Downloads from "../components/Downloads.astro";
+import OpenSource from "../components/OpenSource.astro";
+import Footer from "../components/Footer.astro";
 ---
 
 <Base
@@ -20,10 +22,8 @@ import { MANUAL_PATH, WIKI_PATH } from "../lib/links";
     <Features />
     <Modes />
     <Privacy />
-    <nav class="docs wrap" aria-label="Documentación">
-      <span>¿Quieres saber más?</span>
-      <a href={MANUAL_PATH} data-testid="link-manual">Manual de usuario</a>
-      <a href={WIKI_PATH} data-testid="link-wiki">Cómo funciona por dentro</a>
-    </nav>
+    <Downloads />
+    <OpenSource />
   </main>
+  <Footer />
 </Base>

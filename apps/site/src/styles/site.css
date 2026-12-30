@@ -54,3 +54,15 @@ button:focus-visible {
   border-color: transparent;
   color: var(--surface-0);
 }
+/* Texto solo para lectores de pantalla. Aquí y no en hero.css porque el pie también lo usa en el 404. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

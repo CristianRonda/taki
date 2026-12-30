@@ -178,10 +178,119 @@
   color: var(--ink-muted);
 }
 
+/* Descargas: tres tarjetas iguales. La de tu sistema (data-os en <html>, lo pone boot.ts)
+   se enciende con el rosa de la marca y su botón pasa a ser el principal. */
+.sec-lead .dl-sep {
+  margin-inline: 10px;
+  color: var(--ink-faint);
+}
+.dl-version {
+  font-variant-numeric: tabular-nums;
+}
+.dl-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  transition:
+    border-color 0.25s ease-out,
+    box-shadow 0.25s ease-out;
+}
+.dl-card p {
+  margin-bottom: 22px;
+}
+.dl-btn {
+  margin-top: auto;
+}
+.dl-badge {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--brand) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--brand) 55%, transparent);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  display: none;
+}
+:root[data-os="mac"] [data-os-card="mac"],
+:root[data-os="windows"] [data-os-card="windows"],
+:root[data-os="linux"] [data-os-card="linux"] {
+  border-color: color-mix(in srgb, var(--brand) 70%, var(--line));
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ink) 10%, transparent),
+    0 0 40px -8px color-mix(in srgb, var(--brand) 55%, transparent);
+}
+:root[data-os="mac"] [data-os-card="mac"] .dl-badge,
+:root[data-os="windows"] [data-os-card="windows"] .dl-badge,
+:root[data-os="linux"] [data-os-card="linux"] .dl-badge {
+  display: inline-block;
+}
+:root[data-os="mac"] [data-os-card="mac"] .dl-btn,
+:root[data-os="windows"] [data-os-card="windows"] .dl-btn,
+:root[data-os="linux"] [data-os-card="linux"] .dl-btn {
+  background: var(--brand);
+  border-color: transparent;
+  color: var(--surface-0);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.dl-req {
+  position: relative;
+  margin: 28px auto 0;
+  max-width: 640px;
+  text-align: center;
+  font-size: 15px;
+  color: var(--ink-muted);
+  text-wrap: balance;
+}
+/* La misma sombra suave de los títulos: la línea chica se lee aunque pase una nota. */
+.dl-req::before {
+  content: "";
+  position: absolute;
+  inset: -40% 0;
+  z-index: -1;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--surface-0) 85%, transparent), transparent);
+  pointer-events: none;
+}
+
+/* Código abierto: una tarjeta ancha y centrada, como la de privacidad. */
+.open {
+  padding: 48px 44px;
+  text-align: center;
+}
+.open .card-icon {
+  margin-inline: auto;
+  color: var(--brand-2);
+  filter: drop-shadow(0 0 12px color-mix(in srgb, var(--brand-2) 50%, transparent));
+}
+.open h2 {
+  margin-top: 18px;
+  font-size: clamp(30px, 3.6vw, 46px);
+  color: var(--ink);
+  text-wrap: balance;
+}
+.open .open-body {
+  max-width: 600px;
+  margin: 16px auto 0;
+  font-size: 18px;
+  text-wrap: balance;
+}
+.open-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 30px;
+}
+
 /* Las tarjetas suben al entrar a la vista, solo donde el navegador lo sabe hacer con el scroll. */
 @supports (animation-timeline: view()) {
   .cards > li,
-  .privacy {
+  .privacy,
+  .open {
     animation: sec-rise linear both;
     animation-timeline: view();
     animation-range: entry 0% cover 30%;
@@ -239,14 +348,31 @@
   .privacy-points li {
     font-size: 16px;
   }
+  .open {
+    padding: 32px 22px;
+  }
+  .open .open-body {
+    font-size: 17px;
+  }
+  /* Los tres botones a lo ancho: así se tocan fácil con el pulgar. */
+  .open-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .dl-btn {
+    align-self: stretch;
+    text-align: center;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .cards > li,
-  .privacy {
+  .privacy,
+  .open {
     animation: none;
   }
-  .card-link {
+  .card-link,
+  .dl-card {
     transition: none;
   }
   .card-link:hover {

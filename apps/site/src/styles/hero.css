@@ -1,17 +1,5 @@
 /* El hero de la landing y la barra de arriba. Solo tokens: nada de colores sueltos. */
 
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
-
 /* La barra de vidrio */
 .topbar {
   position: fixed;
@@ -194,18 +182,6 @@
   50% {
     transform: translateY(6px);
   }
-}
-
-/* Los enlaces a la documentación, debajo del hero. */
-.docs {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px 22px;
-  padding-block: 10vh;
-  color: var(--ink-muted);
 }
 
 @media (max-width: 760px) {

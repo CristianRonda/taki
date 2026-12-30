@@ -30,10 +30,12 @@ function readHints(): DeviceHints {
 }
 
 // El botón dice tu sistema en cuanto se puede; sin sistema conocido (un celular, por
-// ejemplo) se queda con «Descargar gratis» del HTML. El enlace no cambia.
+// ejemplo) se queda con «Descargar gratis» del HTML. El enlace no cambia. data-os en
+// <html> le dice al CSS qué tarjeta de descargas resaltar.
 function nameDownload(): void {
   const os = detectOs(navigator.userAgent, navigator.platform);
   if (!os) return;
+  document.documentElement.dataset.os = os;
   for (const el of document.querySelectorAll<HTMLElement>("[data-download-label]")) {
     el.textContent = `Descargar para ${OS_LABEL[os]}`;
   }

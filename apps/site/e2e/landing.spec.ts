@@ -19,11 +19,17 @@ async function scrollStory(page: Page, f: number) {
   }, f);
 }
 
+// Sin GPU, el primer contexto WebGL de la página (la prueba de boot.ts, antes de poner
+// data-enhance) tarda unos 3 s en SwiftShader, y montar la historia 3D otros tantos.
+const SOFTWARE_GL_MS = 15_000;
+
 test("bajar toda la página no lanza errores y nunca hay scroll de lado", async ({ page }) => {
+  // Son unas 15 pantallas, cada una con el 3D dibujado por la CPU: más que una prueba normal.
+  test.setTimeout(60_000);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
-  await expect(page.locator("html")).toHaveAttribute("data-enhance", /on|off/);
+  await expect(page.locator("html")).toHaveAttribute("data-enhance", /on|off/, { timeout: SOFTWARE_GL_MS });
   expect(await overflowOf(page)).toBeLessThanOrEqual(0);
 
   const total = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
@@ -71,8 +77,10 @@ test.describe("escritorio con WebGL", () => {
     await page.goto("/");
     const webgl = await page.evaluate(() => Boolean(document.createElement("canvas").getContext("webgl2")));
     test.skip(!webgl, "Este Chromium headless no tiene WebGL, así que no hay canvas 3D que revisar.");
+    await expect(page.locator("html")).toHaveAttribute("data-enhance", "on", { timeout: SOFTWARE_GL_MS });
     await scrollStory(page, 0.5);
-    await expect(page.getByTestId("story-canvas")).toHaveCount(1);
+    // El canvas sale cuando las primeras imágenes ya están en las pantallas (hasta 3 s más).
+    await expect(page.getByTestId("story-canvas")).toHaveCount(1, { timeout: SOFTWARE_GL_MS });
   });
 });
 
@@ -91,4 +99,75 @@ test("lo que hace, los modos y la privacidad están, y sus enlaces van al manual
   await expect(page.getByTestId("sec-privacy")).toContainText("registro de uso anónimo");
   await page.getByTestId("sec-privacy").scrollIntoViewIfNeeded();
   expect(await overflowOf(page)).toBeLessThanOrEqual(0);
+});
+
+test("descargas: una tarjeta por sistema, todas a la última versión, con la versión y los requisitos", async ({ page }) => {
+  await page.goto("/");
+  const sec = page.getByTestId("sec-downloads");
+  for (const os of ["mac", "windows", "linux"]) {
+    await expect(sec.getByTestId(`download-${os}`).locator("a")).toHaveAttribute(
+      "href",
+      "https://github.com/CristianRonda/taki/releases/latest",
+    );
+  }
+  await expect(page.getByTestId("downloads-version")).toHaveText(/^Versión \d+\.\d+\.\d+$/);
+  await expect(page.getByTestId("link-install")).toHaveAttribute("href", "/manual/empezar/instalar/");
+  await expect(sec).toContainText("Los celulares no instalan nada: entran con el QR.");
+  await sec.scrollIntoViewIfNeeded();
+  expect(await overflowOf(page)).toBeLessThanOrEqual(0);
+});
+
+test.describe("descargas en una Mac", () => {
+  test.use({ userAgent: MAC_UA });
+
+  test("se resalta la tarjeta de macOS y solo esa", async ({ page, isMobile }) => {
+    test.skip(isMobile, "El perfil del celular ya trae su propio user agent.");
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("data-os", "mac");
+    await expect(page.getByTestId("download-mac").locator(".dl-badge")).toBeVisible();
+    await expect(page.getByTestId("download-windows").locator(".dl-badge")).toBeHidden();
+    await expect(page.getByTestId("download-linux").locator(".dl-badge")).toBeHidden();
+  });
+});
+
+test("en el celular no se resalta ninguna tarjeta de descargas", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Solo aplica al perfil del celular.");
+  await page.goto("/");
+  await expect(page.getByTestId("download")).toHaveText("Descargar gratis");
+  await expect(page.locator("html")).not.toHaveAttribute("data-os", /./);
+  await expect(page.locator("[data-testid=sec-downloads] .dl-badge:visible")).toHaveCount(0);
+});
+
+test("código abierto y el pie llevan al repo, a la documentación y a lo legal", async ({ page }) => {
+  await page.goto("/");
+  const repo = "https://github.com/CristianRonda/taki";
+  await expect(page.getByTestId("open-code")).toHaveAttribute("href", repo);
+  await expect(page.getByTestId("open-contributing")).toHaveAttribute("href", `${repo}/blob/main/CONTRIBUTING.md`);
+  await expect(page.getByTestId("open-roadmap")).toHaveAttribute("href", `${repo}/blob/main/docs/ROADMAP.md`);
+
+  const footer = page.getByTestId("footer");
+  await expect(footer).toContainText("es «canción» en kichwa.");
+  await expect(footer).toContainText("Hecho en Ecuador con");
+  await expect(page.getByTestId("footer-year")).toHaveText(/^20\d\d$/);
+  const hrefs = await footer.locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+  expect(hrefs).toEqual([
+    "/",
+    `${repo}/releases/latest`,
+    "/#como-funciona",
+    "/manual/",
+    "/wiki/",
+    repo,
+    `${repo}/blob/main/CONTRIBUTING.md`,
+    `${repo}/blob/main/docs/ROADMAP.md`,
+    `${repo}/blob/main/LICENSE`,
+    `${repo}/blob/main/docs/legal/terminos.md`,
+    `${repo}/blob/main/docs/legal/privacidad.md`,
+  ]);
+  await footer.scrollIntoViewIfNeeded();
+  expect(await overflowOf(page)).toBeLessThanOrEqual(0);
+});
+
+test("el 404 también lleva el pie", async ({ page }) => {
+  await page.goto("/no-existe/");
+  await expect(page.getByTestId("footer")).toBeVisible();
 });

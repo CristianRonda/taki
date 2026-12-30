@@ -1,0 +1,38 @@
+---
+// «Bájalo gratis»: una tarjeta por sistema. Las tres llevan a la última versión publicada
+// (el archivo exacto se resuelve después, en el build). La tarjeta de tu sistema la resalta
+// boot.ts con data-os en <html>; sin JS se ven las tres iguales.
+import "../styles/sections.css";
+import Icon from "./Icon.astro";
+import { DOWNLOADS } from "../lib/content";
+import { RELEASES_URL } from "../lib/links";
+// La versión de la landing sube junto con la de la app en cada lanzamiento.
+import pkg from "../../package.json";
+---
+
+<section class="sec wrap" id="descargar" data-testid="sec-downloads" aria-labelledby="downloads-title">
+  <header class="sec-head">
+    <h2 id="downloads-title">{DOWNLOADS.title}</h2>
+    <p class="sec-lead">
+      <span class="dl-version" data-testid="downloads-version">Versión {pkg.version}</span>
+      <span class="dl-sep" aria-hidden="true">·</span>
+      <a href={DOWNLOADS.install.href} data-testid="link-install">{DOWNLOADS.install.label}</a>
+    </p>
+  </header>
+  <ul class="cards cards-3 dl-cards">
+    {
+      DOWNLOADS.systems.map((s) => (
+        <li class="card dl-card" data-os-card={s.os} data-testid={`download-${s.os}`}>
+          <span class="dl-badge">Tu sistema</span>
+          <Icon name={s.icon} size={34} />
+          <h3>{s.title}</h3>
+          <p>{s.detail}</p>
+          <a class="btn ghost dl-btn" href={RELEASES_URL}>
+            {s.cta}
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+  <p class="dl-req">{DOWNLOADS.requirements}</p>
+</section>
