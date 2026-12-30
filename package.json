@@ -1,13 +1,14 @@
 {
   "name": "taki-monorepo",
   "private": true,
-  "license": "SEE LICENSE IN LICENSE.md",
+  "license": "AGPL-3.0-only",
   "description": "Taki — karaoke para la casa. Herramientas JS del monorepo (Bun).",
   "workspaces": [
     "apps/web",
     "apps/desktop",
     "apps/manual",
     "apps/wiki",
+    "apps/site",
     "packages/*"
   ],
   "scripts": {
@@ -24,6 +25,8 @@
     "wiki": "bun run --cwd apps/wiki dev",
     "wiki:build": "bun run --cwd apps/wiki build",
     "wiki:diagramas": "bun run --cwd apps/wiki diagramas",
-    "wiki:una-pagina": "node apps/wiki/una-pagina.mjs"
+    "wiki:una-pagina": "node apps/wiki/una-pagina.mjs",
+    "site": "bun run --cwd apps/site dev",
+    "site:build": "bash scripts/build-site.sh"
   }
 }

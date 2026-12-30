@@ -206,7 +206,7 @@ landing escrito a mano en `apps/site`, unidos en la raíz por `build-site.sh`.
 - **Eventos** (sin datos personales, igual que la app): `$pageview` y `$pageleave` con
   `surface: "site"`; `site_download_clicked` (`os`, `arch`, `version`, `from`: sección);
   `site_github_clicked`; `site_music_toggled` (`on`); `site_story_step` (paso 1–3 alcanzado);
-  `site_support_clicked` (`via`: `sponsors`/`kofi`/`deuna`); `site_copy_for_ai` (`page`,
+  `site_support_clicked` (`via`: `paypal`/`deuna`; Ko-fi y Sponsors quedaron fuera); `site_copy_for_ai` (`page`,
   `action`: `copy`/`markdown`/`chatgpt`/`claude`); `site_consent` (`accepted`, se manda
   solo si acepta). Sin grabación de sesiones ni autocaptura de texto
   (`autocapture: false`, `disable_session_recording: true`, `mask_all_text: true`).

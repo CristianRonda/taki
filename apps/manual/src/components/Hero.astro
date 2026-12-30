@@ -1,0 +1,9 @@
+---
+// La portada del manual usa el hero de Starlight, que va en lugar de PageTitle: aquí también
+// va «Copiar para IA», menos en el 404 (que también es un hero).
+import Default from "@astrojs/starlight/components/Hero.astro";
+import AiActions from "@taki/site-kit/AiActions.astro";
+---
+
+<Default />
+{Astro.locals.starlightRoute.entry.id !== "404" && <AiActions />}

@@ -1,6 +1,6 @@
 # Política de privacidad de Taki
 
-**Versión 2026-12-24.2** · Responsable: **Taki** — Cristian Ronda, cristian.ronda.dev@gmail.com
+**Versión 2026-12-30.1** · Responsable: **Taki** — Cristian Ronda, taki@de-ley.com
 
 ## Lo que se queda en tu compu
 
@@ -45,7 +45,7 @@ Guardamos los eventos mientras sirvan para mejorar Taki, como máximo **2 años*
 
 ## Tus derechos
 
-Puedes pedir ver, corregir o borrar lo que tengamos de tu compu, u oponerte a que lo sigamos usando. Escribe a cristian.ronda.dev@gmail.com con el **código de tu compu**, que sale en el Doctor de Taki, en «Términos de Taki».
+Puedes pedir ver, corregir o borrar lo que tengamos de tu compu, u oponerte a que lo sigamos usando. Escribe a taki@de-ley.com con el **código de tu compu**, que sale en el Doctor de Taki, en «Términos de Taki».
 
 ## Menores de edad
 
@@ -54,3 +54,29 @@ Taki es para usarlo en familia. Quien acepta los términos debe ser mayor de eda
 ## Cambios
 
 Si cambiamos esta política, Taki te la muestra otra vez y tienes que aceptarla de nuevo.
+
+## El sitio web de Taki
+
+**Versión del sitio 2026-12-30.1**
+
+Esta sección es del sitio donde se baja Taki y se leen el manual y la wiki (la página de inicio, el manual y la wiki), no de la app. Si la cambiamos, el sitio te vuelve a preguntar; la app no.
+
+**Si no aceptas, no medimos nada.** El sitio funciona igual. Al entrar te preguntamos con un aviso abajo («Aceptar» o «Rechazar»). Si tu navegador tiene activado «Do Not Track» o «Global Privacy Control», lo tomamos como «Rechazar» y no te preguntamos.
+
+**Lo que se guarda en tu navegador:**
+
+- «taki-consent» en el almacenamiento local del navegador (localStorage): lo que elegiste y la versión de esta sección. Se guarda aceptes o rechaces, para no volver a preguntarte.
+- Solo si aceptas: una cookie y unos datos de PostHog en el almacenamiento local (empiezan con «ph_»), con un **código al azar** que identifica tu navegador y tu visita. No tiene que ver con tu nombre ni con la app.
+
+**Lo que mandamos a PostHog, solo si aceptas:**
+
+- que se vio una página o se salió de ella (la dirección de la página, de dónde llegaste, el navegador, el sistema, el tamaño de la pantalla y el país aproximado);
+- que tocaste «Descargar» (desde qué parte de la página, para qué sistema y qué versión), el enlace a GitHub, la música de fondo (si la prendiste o la apagaste), «Copiar para IA» en el manual o la wiki (en qué página y qué opción), o un botón para apoyar a Taki;
+- hasta qué paso de «Cómo funciona» llegaste;
+- que aceptaste las cookies.
+
+**No mandamos** lo que escribes, el texto de las páginas, grabaciones de lo que haces en la pantalla ni datos para publicidad. No unimos tu visita al sitio con tu compu ni con la app.
+
+PostHog (PostHog Inc.) guarda estos datos en **Estados Unidos**, en el mismo proyecto que la app, y ve la dirección IP de la conexión para calcular el país; configuramos el proyecto para no guardarla. Los guardamos como máximo **2 años**, solo para saber cuánta gente visita y descarga Taki. Nada de anuncios.
+
+**Para cambiar de opinión** toca «Preferencias de cookies», al final de cualquier página del sitio, y elige otra vez. Si rechazas después de haber aceptado, el sitio deja de mandar datos y borra la cookie y los datos de PostHog de tu navegador. Para que borremos lo que ya se mandó, escribe a taki@de-ley.com.

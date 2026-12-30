@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::RwLock;
 
 /// Sube esta versión cada vez que cambien los textos: obliga a aceptarlos de nuevo.
-pub const VERSION: &str = "2026-12-24.2";
+pub const VERSION: &str = "2026-12-30.1";
 pub const TERMS_MD: &str = include_str!("../../../docs/legal/terminos.md");
 pub const PRIVACY_MD: &str = include_str!("../../../docs/legal/privacidad.md");
 
@@ -104,5 +104,15 @@ mod tests {
     fn los_textos_avisan_del_registro_obligatorio() {
         assert!(TERMS_MD.contains(VERSION) && PRIVACY_MD.contains(VERSION), "la versión de los textos y la del código deben coincidir");
         assert!(TERMS_MD.contains("PostHog") && TERMS_MD.contains("no se puede apagar"));
+    }
+
+    // Los textos son públicos (el repo es abierto): el contacto es la dirección de Taki,
+    // nunca un correo personal.
+    #[test]
+    fn los_textos_usan_el_contacto_publico_de_taki() {
+        for md in [TERMS_MD, PRIVACY_MD] {
+            assert!(md.contains("taki@de-ley.com"));
+            assert!(!md.contains("@gmail.com"), "los textos legales no deben llevar un correo personal");
+        }
     }
 }

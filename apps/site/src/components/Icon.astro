@@ -1,0 +1,120 @@
+---
+// Íconos de línea para las tarjetas: decorativos (aria-hidden), con el trazo en el color
+// de marca que pone la tarjeta (currentColor).
+import type { IconName } from "../lib/content";
+
+interface Props {
+  name: IconName;
+  size?: number;
+}
+const { name, size = 28 } = Astro.props;
+---
+
+<svg
+  class="card-icon"
+  viewBox="0 0 24 24"
+  width={size}
+  height={size}
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.8"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  aria-hidden="true"
+  focusable="false"
+>
+  {
+    name === "voice" && (
+      <>
+        <rect x="9" y="3" width="6" height="11" rx="3" />
+        <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+        <path d="M3 3l18 18" />
+      </>
+    )
+  }
+  {
+    name === "lyrics" && (
+      <>
+        <path d="M4 7h11M4 12h16M4 17h8" />
+        <circle cx="19" cy="7" r="1.4" fill="currentColor" stroke="none" />
+      </>
+    )
+  }
+  {name === "score" && <path d="M3 17l4-6 4 3 4-7 6 9M3 21h18" />}
+  {
+    name === "ready" && (
+      <>
+        <path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1" />
+        <path d="M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1" />
+      </>
+    )
+  }
+  {
+    name === "duet" && (
+      <>
+        <rect x="3" y="4" width="5" height="9" rx="2.5" />
+        <rect x="16" y="4" width="5" height="9" rx="2.5" />
+        <path d="M5.5 13v7M18.5 13v7M11 9h2" />
+      </>
+    )
+  }
+  {
+    name === "teams" && (
+      <>
+        <circle cx="8" cy="8" r="3" />
+        <circle cx="17" cy="9" r="2.5" />
+        <path d="M2.5 20a5.5 5.5 0 0 1 11 0M14 20a4 4 0 0 1 7.5-1.8" />
+      </>
+    )
+  }
+  {
+    name === "trivia" && (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14" />
+        <circle cx="12" cy="17.2" r="0.6" fill="currentColor" />
+      </>
+    )
+  }
+  {
+    name === "mac" && (
+      <>
+        <rect x="4" y="4" width="16" height="11" rx="1.8" />
+        <path d="M2 19h20M9.5 19l.5-4h4l.5 4" />
+      </>
+    )
+  }
+  {
+    name === "windows" && (
+      <>
+        <rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1" />
+        <rect x="13" y="3.5" width="7.5" height="7.5" rx="1" />
+        <rect x="3.5" y="13" width="7.5" height="7.5" rx="1" />
+        <rect x="13" y="13" width="7.5" height="7.5" rx="1" />
+      </>
+    )
+  }
+  {
+    name === "linux" && (
+      <>
+        <rect x="3" y="4" width="18" height="16" rx="2.5" />
+        <path d="M7 10l3 2.5L7 15M12.5 15H17" />
+      </>
+    )
+  }
+  {
+    name === "code" && (
+      <>
+        <path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4.5l-3 15" />
+      </>
+    )
+  }
+  {
+    name === "globe" && (
+      <>
+        <circle cx="12" cy="12" r="9" />
+        <path d="M3 12h18M12 3c2.6 2.5 3.9 5.5 3.9 9s-1.3 6.5-3.9 9c-2.6-2.5-3.9-5.5-3.9-9S9.4 5.5 12 3z" />
+      </>
+    )
+  }
+</svg>

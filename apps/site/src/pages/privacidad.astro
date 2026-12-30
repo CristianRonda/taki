@@ -1,0 +1,18 @@
+---
+// La política de privacidad entera (docs/legal/privacidad.md, la misma que muestra la app), con
+// la sección del sitio al final. Se arma desde el Markdown para que nunca quede otra copia.
+import Base from "../layouts/Base.astro";
+import Footer from "../components/Footer.astro";
+import "../styles/legal.css";
+import { Content } from "../../../../docs/legal/privacidad.md";
+---
+
+<Base title="Privacidad · Taki" description="Qué guarda Taki, qué sale a internet y qué mide el sitio web, solo si aceptas las cookies.">
+  <header class="wrap legal-top">
+    <a class="legal-logo" href="/" aria-label="Taki, inicio">taki<span class="dot">.</span></a>
+  </header>
+  <main class="wrap legal" data-testid="privacy-page">
+    <Content />
+  </main>
+  <Footer />
+</Base>

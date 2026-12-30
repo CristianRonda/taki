@@ -64,6 +64,41 @@ Los avisos y errores van a **PostHog Logs** (`service.name = taki`), con
 nombres, títulos, rutas o claves, y en el texto se tapan la carpeta del usuario,
 las IP y los correos.
 
+## Sitio web
+
+La landing, el manual y la wiki (`apps/site`, `apps/manual`, `apps/wiki`) mandan al **mismo
+proyecto**, pero solo si la persona toca «Aceptar» en el banner de cookies
+(`packages/site-kit/src/ConsentBanner.astro`). Antes, o si rechaza, o con _Do Not Track_ o
+_Global Privacy Control_, no se baja `posthog-js` ni se guarda ninguna cookie. La elección va en
+`localStorage` (`taki-consent`, con la versión del sitio de `docs/legal/privacidad.md`); si esa
+versión cambia, se pregunta otra vez. Se usa la librería «slim» sin scripts externos y sin
+autocaptura, grabación, encuestas, mapas de calor, errores ni rendimiento
+(`packages/site-kit/src/events.ts`). Todo pasa por `track()` (`analytics.ts`), que no hace nada
+sin consentimiento y clave.
+
+Todos los eventos llevan `surface = site`: **filtra por `surface`** para no mezclarlos con la
+app (que no la lleva). Las visitas son anónimas (`person_profiles: identified_only`).
+
+| Evento                  | Cuándo                                                  | Propiedades                                                                                      |
+| ----------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `$pageview`             | Se abrió una página (tras aceptar, o ya aceptado)       | Las de PostHog (URL, referente, navegador, pantalla)                                             |
+| `$pageleave`            | Se salió de la página                                   | Las de PostHog                                                                                   |
+| `site_consent`          | Tocó «Aceptar» (si rechaza no se manda nada)            | `accepted` (`true`)                                                                              |
+| `site_download_clicked` | Tocó un «Descargar»                                     | `os`, `arch` (`x64`/`arm64`/`unknown`), `version`, `from` (`hero`, `nav`, `downloads`, `footer`) |
+| `site_github_clicked`   | Tocó un enlace al repositorio                           |                                                                                                  |
+| `site_music_toggled`    | Prendió o apagó «Ponle música»                          | `on`                                                                                             |
+| `site_story_step`       | Llegó a un paso de «Cómo funciona» (una vez por página) | `step` (1 a 3)                                                                                   |
+| `site_copy_for_ai`      | Usó «Copiar para IA» en el manual o la wiki             | `page` (la ruta), `action` (`copy`/`markdown`/`chatgpt`/`claude`)                                |
+| `site_support_clicked`  | Tocó «Invitar con PayPal» o «Guardar QR» de Deuna       | `via` (`paypal`/`deuna`)                                                                         |
+| `site_support_opened`   | Tocó «Apoyar» de la barra de arriba (va a `/apoyar/`)   | `from` (`nav`)                                                                                   |
+
+**La clave del sitio** entra en el build como `PUBLIC_POSTHOG_KEY`: en la CI sale del secreto
+`POSTHOG_API_KEY`; en local, `bash scripts/build-site.sh` la toma de `POSTHOG_API_KEY` del
+entorno y, solo con `SITE_ANALYTICS=1`, del `.env`. Sin clave el banner sale igual, pero
+«Aceptar» no carga PostHog: es lo normal en local y en las pruebas. La e2e
+(`apps/site/e2e/consent.spec.ts`) usa una clave falsa en `window.__TAKI_POSTHOG_KEY__` e
+intercepta todo pedido a `*.posthog.com`.
+
 ## Tablero sugerido
 
 Crea un tablero «Taki» con estos _insights_ (todos con el filtro `build = release`):

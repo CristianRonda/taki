@@ -1,0 +1,17 @@
+---
+// «Invítame un café»: la sección corta de la landing, antes del pie. La versión completa,
+// con para qué sirve lo que llega, es /apoyar/.
+import "../styles/sections.css";
+import SupportCards from "./SupportCards.astro";
+import { SUPPORT } from "../lib/content";
+import { SUPPORT_PATH } from "../lib/support";
+---
+
+<section class="sec wrap" id="apoyar" data-testid="sec-support" aria-labelledby="support-title">
+  <header class="sec-head">
+    <h2 id="support-title">{SUPPORT.title}</h2>
+    <p class="sec-lead">{SUPPORT.lead}</p>
+  </header>
+  <SupportCards />
+  <p class="support-more"><a href={SUPPORT_PATH} data-testid="support-more">Más sobre cómo apoyar a Taki</a></p>
+</section>

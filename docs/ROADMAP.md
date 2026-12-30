@@ -156,6 +156,19 @@ Paso a paso, de lo más útil y seguro a lo más difícil.
 - [ ] Que funcione en una compu modesta (medido) y con la TV por HDMI, Chromecast o AirPlay.
 - [ ] Manual y wiki al día, con video corto de cómo se usa.
 
+## La página de Taki (landing, manual y wiki)
+
+Lo que queda de la revisión de la landing, para después de abrir el repo:
+
+- [ ] Una página de la wiki sobre el sitio (`apps/site`): cómo se arma la 3D, cuándo se
+      carga (`lib/enhance.ts`, con la medida de cuadros en iPhone) y el presupuesto de peso.
+- [ ] El favicon sale de `tokens.json` (hoy son tres copias con los colores a mano).
+- [ ] Pósteres de los clips en un formato que abra Safari antes de la 16 (hoy `.avif`).
+- [ ] Al publicar (fase 3), revisar que `og:image` empiece con `https://` y el dominio real.
+- [ ] Durante el fundido de entrada de la 3D (0.6 s), el video puede ir en otro momento.
+- [ ] Pendientes chicos de la fase 1 (código de conducta, `cla.yml`, notas de versión) y
+      de `packages/site-kit` (`internalLinks`, `resolvePath`).
+
 ## Ideas para después
 
 Sin fecha; se decide según lo que diga el feedback y el registro de uso.

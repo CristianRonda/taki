@@ -1,0 +1,13 @@
+// El sitio público (landing + manual + wiki) como Worker con archivos estáticos de Cloudflare.
+// `bash scripts/build-site.sh` arma dist-site/ y `npx wrangler deploy` lo sube.
+{
+  "name": "taki-site",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist-site",
+    // Igual que scripts/serve-site.ts: /manual → /manual/ con 307 y el 404.html más cercano.
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  },
+  "routes": [{ "pattern": "taki.de-ley.com", "custom_domain": true }]
+}

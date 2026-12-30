@@ -1,0 +1,104 @@
+---
+// El pie de todas las páginas: el logo, adónde ir, lo legal y el llms.txt para agentes de IA.
+// El año sale del build, así que se actualiza solo con cada publicación. «Preferencias de
+// cookies» vuelve a abrir el banner (ConsentBanner, en Base.astro); sin JS no sirve y no sale.
+import "../styles/footer.css";
+import {
+  CONTRIBUTING_URL,
+  LICENSE_URL,
+  LLMS_PATH,
+  MANUAL_PATH,
+  PRIVACY_PATH,
+  RELEASES_URL,
+  REPO_URL,
+  ROADMAP_URL,
+  TERMS_URL,
+  WIKI_PATH,
+} from "../lib/links";
+import { SUPPORT_PATH } from "../lib/support";
+import pkg from "../../package.json";
+
+const year = new Date().getFullYear();
+const llmsUrl = new URL(LLMS_PATH, Astro.site).href;
+---
+
+<footer class="footer" data-testid="footer">
+  <div class="wrap footer-grid">
+    <div class="footer-brand">
+      <a class="footer-logo" href="/" aria-label="Taki, inicio">taki<span class="dot">.</span></a>
+      <p><em>Taki</em> es «canción» en kichwa.</p>
+      <a class="footer-github" href={REPO_URL} data-github data-testid="footer-github">
+        <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" fill="currentColor">
+          <path
+            d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"
+          />
+        </svg>
+        <span>El código en GitHub</span>
+      </a>
+      <div class="footer-ai" data-testid="footer-ai">
+        <p>
+          ¿Lo vas a usar con IA? Dale a tu agente el <a href={LLMS_PATH} data-testid="footer-llms">llms.txt</a>.
+        </p>
+        <button type="button" class="footer-ai-copy" data-copy-url={llmsUrl} data-testid="footer-llms-copy" hidden>
+          Copiar el enlace
+        </button>
+        <span class="footer-ai-status" role="status" aria-live="polite" data-testid="footer-llms-status"></span>
+      </div>
+    </div>
+    <nav class="footer-col" aria-labelledby="footer-product">
+      <h2 id="footer-product">Producto</h2>
+      <ul>
+        <li><a href={RELEASES_URL} data-download-from="footer" data-version={pkg.version}>Descargar</a></li>
+        <li><a href="/#como-funciona">Cómo funciona</a></li>
+        <li><a href={MANUAL_PATH} data-testid="link-manual">Manual</a></li>
+        <li><a href={WIKI_PATH} data-testid="link-wiki">Wiki</a></li>
+      </ul>
+    </nav>
+    <nav class="footer-col" aria-labelledby="footer-project">
+      <h2 id="footer-project">Proyecto</h2>
+      <ul>
+        <li><a href={REPO_URL} data-github>GitHub</a></li>
+        <li><a href={CONTRIBUTING_URL}>Contribuir</a></li>
+        <li><a href={ROADMAP_URL}>Hoja de ruta</a></li>
+        <li><a href={LICENSE_URL}>Licencia AGPL-3.0</a></li>
+        <li><a href={SUPPORT_PATH} data-testid="link-support">Apoyar</a></li>
+      </ul>
+    </nav>
+    <nav class="footer-col" aria-labelledby="footer-legal">
+      <h2 id="footer-legal">Legal</h2>
+      <ul>
+        <li><a href={TERMS_URL}>Términos</a></li>
+        <li><a href={PRIVACY_PATH} data-testid="link-privacy-page">Privacidad</a></li>
+        <li>
+          <button type="button" class="footer-link-btn" data-consent-open data-testid="consent-prefs" hidden>Preferencias de cookies</button>
+        </li>
+      </ul>
+    </nav>
+  </div>
+  <p class="wrap footer-made">
+    Hecho en Ecuador con <span class="footer-heart" aria-hidden="true">♥</span><span class="sr-only">cariño</span>
+    <span aria-hidden="true">·</span>
+    <span data-testid="footer-year">{year}</span>
+  </p>
+</footer>
+
+<script>
+  // Sin JS no hay cómo copiar: el botón queda oculto y el enlace sigue ahí.
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy-url]")) {
+    const status = button.parentElement?.querySelector<HTMLElement>("[role=status]");
+    button.hidden = false;
+    let clear = 0;
+    button.addEventListener("click", async () => {
+      let message = "Copiado";
+      try {
+        await navigator.clipboard.writeText(button.dataset.copyUrl!);
+      } catch {
+        message = "No se pudo copiar";
+      }
+      if (!status) return;
+      status.textContent = message;
+      window.clearTimeout(clear);
+      clear = window.setTimeout(() => (status.textContent = ""), 2500);
+    });
+  }
+</script>

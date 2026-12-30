@@ -12,6 +12,8 @@ target/
 test-results/
 apps/manual/.astro/
 apps/wiki/.astro/
+apps/site/.astro/
+apps/site/test-results/
 apps/wiki/dist-una/
 
 # Claves locales (PostHog, etc.): nunca al repo.
@@ -21,3 +23,9 @@ apps/wiki/dist-una/
 # Bocetos del brainstorming y el build unido del sitio.
 .superpowers/
 dist-site/
+
+# Caché de tsc: cambia en cada build.
+apps/web/tsconfig.tsbuildinfo
+
+# Tomas crudas de los clips de la landing (scripts/clips.mjs).
+apps/site/scripts/takes/

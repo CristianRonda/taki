@@ -1,0 +1,27 @@
+---
+// El título de Starlight con el enlace a la landing (/) delante: así se puede volver a Taki
+// desde cualquier página, también en el celular y en las páginas sin menú lateral.
+import Default from "@astrojs/starlight/components/SiteTitle.astro";
+import HomeLink from "@taki/site-kit/HomeLink.astro";
+---
+
+<span class="title-with-home">
+  <HomeLink />
+  <span class="title-sep" aria-hidden="true"></span>
+  <Default />
+</span>
+
+<style>
+  .title-with-home {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    min-width: 0;
+  }
+  .title-sep {
+    flex: none;
+    width: 1px;
+    height: 1.2em;
+    background: var(--sl-color-gray-5);
+  }
+</style>

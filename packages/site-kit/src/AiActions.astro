@@ -1,0 +1,232 @@
+---
+// «Copiar para IA» debajo del título de cada página del manual y de la wiki (lo ponen sus
+// PageTitle.astro y, en las portadas con hero, Hero.astro). Copia el Markdown de la página
+// (el .md que deja astro-page-markdown.ts al lado del HTML) y abre un menú con el .md y los
+// chats. Sin JS, copiar no se puede: queda solo el enlace «Ver en Markdown».
+import { chatUrl, markdownPath } from "./ai";
+
+const pageUrl = new URL(Astro.url.pathname, Astro.site).href;
+const md = markdownPath(Astro.url.pathname, import.meta.env.BASE_URL);
+---
+
+<div class="ai-actions not-content" data-ai-actions data-md={md} data-testid="ai-actions">
+  <a class="ai-plain" href={md} data-ai-plain data-testid="ai-markdown-plain">Ver en Markdown</a>
+  <div class="ai-group" data-ai-group hidden>
+    <button type="button" class="ai-btn ai-copy" data-ai-copy data-testid="ai-copy" aria-label="Copiar para IA: la página en Markdown">
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="9" y="9" width="12" height="12" rx="2"></rect>
+        <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"></path>
+      </svg>
+      <span>Copiar para IA</span>
+    </button>
+    <button
+      type="button"
+      class="ai-btn ai-toggle"
+      data-ai-toggle
+      data-testid="ai-menu-toggle"
+      aria-label="Más opciones para IA"
+      aria-expanded="false"
+      aria-controls="ai-menu"
+    >
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m6 9 6 6 6-6"></path>
+      </svg>
+    </button>
+    <ul class="ai-menu" id="ai-menu" data-ai-menu data-testid="ai-menu" hidden>
+      <li><a href={md} data-ai-action="markdown" data-testid="ai-markdown">Ver en Markdown</a></li>
+      <li><a href={chatUrl("chatgpt", pageUrl)} target="_blank" rel="noopener" data-ai-action="chatgpt" data-testid="ai-chatgpt">Preguntarle a ChatGPT</a></li>
+      <li><a href={chatUrl("claude", pageUrl)} target="_blank" rel="noopener" data-ai-action="claude" data-testid="ai-claude">Preguntarle a Claude</a></li>
+    </ul>
+  </div>
+  <span class="ai-status" role="status" aria-live="polite" data-ai-status data-testid="ai-status"></span>
+</div>
+
+<script>
+  import { track } from "./analytics";
+
+  // Qué opción se usó y en qué página (solo la ruta). track() no hace nada sin consentimiento.
+  const trackAi = (action: "copy" | "markdown" | "chatgpt" | "claude") =>
+    track("site_copy_for_ai", { page: location.pathname, action }, { instant: action !== "copy" });
+
+  // Safari solo deja escribir en el portapapeles dentro del toque, y bajar el .md tarda: por
+  // eso se le da a ClipboardItem la promesa del texto en vez de esperar a tenerlo.
+  async function copyFrom(url: string) {
+    const text = fetch(url).then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.text();
+    });
+    if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+      try {
+        const blob = text.then((t) => new Blob([t], { type: "text/plain" }));
+        await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+        return;
+      } catch {
+        // Algunos navegadores no aceptan la promesa: se intenta con el texto ya bajado.
+      }
+    }
+    await navigator.clipboard.writeText(await text);
+  }
+
+  function setup(root: HTMLElement) {
+    const group = root.querySelector<HTMLElement>("[data-ai-group]")!;
+    const copy = root.querySelector<HTMLButtonElement>("[data-ai-copy]")!;
+    const toggle = root.querySelector<HTMLButtonElement>("[data-ai-toggle]")!;
+    const menu = root.querySelector<HTMLElement>("[data-ai-menu]")!;
+    const status = root.querySelector<HTMLElement>("[data-ai-status]")!;
+    const links = () => [...menu.querySelectorAll<HTMLAnchorElement>("a")];
+    root.querySelector<HTMLElement>("[data-ai-plain]")!.hidden = true;
+    group.hidden = false;
+
+    let clear = 0;
+    const say = (message: string) => {
+      status.textContent = message;
+      window.clearTimeout(clear);
+      clear = window.setTimeout(() => (status.textContent = ""), 2500);
+    };
+    copy.addEventListener("click", async () => {
+      trackAi("copy");
+      try {
+        await copyFrom(root.dataset.md!);
+        say("Copiado");
+      } catch {
+        say("No se pudo copiar. Abre «Ver en Markdown» y cópialo de ahí.");
+      }
+    });
+
+    for (const a of links()) {
+      a.addEventListener("click", () => trackAi(a.dataset.aiAction as "markdown" | "chatgpt" | "claude"));
+    }
+
+    const setOpen = (open: boolean, focus?: "first" | "toggle") => {
+      menu.hidden = !open;
+      toggle.setAttribute("aria-expanded", String(open));
+      if (focus === "first") links()[0]?.focus();
+      if (focus === "toggle") toggle.focus();
+    };
+    // Con teclado (detail 0) el foco pasa a la primera opción; con el mouse se queda en el botón.
+    toggle.addEventListener("click", (e) => setOpen(menu.hidden, menu.hidden && e.detail === 0 ? "first" : undefined));
+    toggle.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setOpen(true, "first");
+      }
+    });
+    menu.addEventListener("keydown", (e) => {
+      const items = links();
+      const i = items.indexOf(document.activeElement as HTMLAnchorElement);
+      if (e.key === "Escape") setOpen(false, "toggle");
+      else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
+      }
+    });
+    root.addEventListener("focusout", (e) => {
+      if (!root.contains(e.relatedTarget as Node | null)) setOpen(false);
+    });
+    document.addEventListener("click", (e) => {
+      if (!root.contains(e.target as Node)) setOpen(false);
+    });
+  }
+
+  document.querySelectorAll<HTMLElement>("[data-ai-actions]").forEach(setup);
+</script>
+
+<style>
+  /* El estilo de los botones de Starlight de cada sitio: borde fino, sin vidrio, y los
+     colores de su tema (que salen de los tokens de Taki en theme.css). */
+  .ai-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    margin-top: 1rem;
+    font-size: var(--sl-text-sm);
+  }
+  .ai-plain {
+    color: var(--sl-color-text-accent);
+  }
+  .ai-group {
+    position: relative;
+    display: inline-flex;
+  }
+  .ai-group[hidden] {
+    display: none;
+  }
+  .ai-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 2.5rem;
+    padding: 0 0.85rem;
+    border: 1px solid var(--sl-color-gray-5);
+    background: var(--sl-color-bg);
+    color: var(--sl-color-white);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .ai-btn:hover {
+    border-color: var(--sl-color-text-accent);
+    color: var(--sl-color-text-accent);
+  }
+  .ai-btn:focus-visible {
+    outline: 2px solid var(--sl-color-text-accent);
+    outline-offset: 2px;
+    position: relative;
+  }
+  .ai-copy {
+    border-radius: 0.5rem 0 0 0.5rem;
+  }
+  .ai-toggle {
+    margin-left: -1px;
+    padding: 0 0.6rem;
+    border-radius: 0 0.5rem 0.5rem 0;
+  }
+  .ai-toggle[aria-expanded="true"] svg {
+    transform: rotate(180deg);
+  }
+  .ai-menu {
+    position: absolute;
+    top: calc(100% + 0.35rem);
+    left: 0;
+    z-index: 10;
+    min-width: 14rem;
+    max-width: calc(100vw - 2rem);
+    margin: 0;
+    padding: 0.35rem;
+    list-style: none;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+    background: var(--sl-color-bg-nav);
+    box-shadow: var(--sl-shadow-md);
+  }
+  .ai-menu[hidden] {
+    display: none;
+  }
+  .ai-menu li {
+    margin: 0;
+  }
+  .ai-menu a {
+    display: flex;
+    align-items: center;
+    min-height: 2.5rem;
+    padding: 0 0.75rem;
+    border-radius: 0.35rem;
+    color: var(--sl-color-white);
+    text-decoration: none;
+  }
+  .ai-menu a:hover,
+  .ai-menu a:focus-visible {
+    background: var(--sl-color-gray-6);
+    color: var(--sl-color-text-accent);
+    outline: none;
+  }
+  .ai-status {
+    color: var(--sl-color-gray-2);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .ai-toggle svg {
+      transition: transform 0.15s ease;
+    }
+  }
+</style>

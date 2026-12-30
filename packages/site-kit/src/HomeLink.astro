@@ -1,0 +1,28 @@
+---
+// El enlace a la landing (/) en la cabecera del manual y de la wiki, delante de su título
+// (SiteTitle.astro de cada uno). El href va tal cual:
+// Astro no le pone la ruta base (/manual, /wiki) a un enlace escrito en un componente, y
+// rehype-base-links solo toca el Markdown.
+---
+
+<a class="taki-home" href="/" data-testid="home-link" aria-label="Taki, la página de inicio">
+  <span aria-hidden="true">← </span>taki<span class="taki-home-dot" aria-hidden="true">.</span>
+</a>
+
+<style>
+  .taki-home {
+    color: var(--sl-color-white);
+    font-family: var(--font-display, inherit);
+    font-weight: 700;
+    text-decoration: none;
+    font-size: var(--sl-text-h4);
+    white-space: nowrap;
+    flex: none;
+  }
+  .taki-home:hover {
+    color: var(--sl-color-text-accent);
+  }
+  .taki-home-dot {
+    color: var(--sl-color-text-accent);
+  }
+</style>

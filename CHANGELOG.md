@@ -6,6 +6,40 @@ Todos los cambios importantes de Taki. El formato sigue
 
 ## [Sin publicar]
 
+### Nuevo
+
+- En la landing, «Apoyar» arriba (una taza de la que salen notas) y «Ponle música» con un
+  ecualizador que respira apagado y salta cuando suena. El cursor es un micrófono.
+- **El sitio de Taki está en [taki.de-ley.com](https://taki.de-ley.com)**: la landing, el manual
+  y la wiki, en Cloudflare, con cabeceras de seguridad. Se publica solo al cambiar algo del sitio en `main`.
+- **Taki es de código abierto.** El código se publica con la licencia AGPL-3.0: puedes
+  usarlo, cambiarlo y compartirlo. Para usarlo en un producto cerrado hay una licencia
+  comercial ([LICENSING.md](LICENSING.md)). Para contribuir, mira
+  [CONTRIBUTING.md](CONTRIBUTING.md).
+- **La página de Taki.** Una landing que cuenta qué es Taki, con el logo que se vuelve
+  música, «Cómo funciona» en 3D, los modos, la privacidad, las descargas y las preguntas
+  frecuentes; el manual y la wiki van en el mismo sitio y llevan de vuelta a ella. En un
+  celular que no aguanta la 3D se ven la TV y el celular sin 3D, y todo se lee sin JavaScript.
+- **Música en la página, si la quieres.** El botón «🔊 Ponle música» de arriba toca bajito
+  un loop original con charango y quena, hecho con código, y la página late con los golpes.
+  Nunca suena solo y la música no se baja hasta que lo tocas; cuando lo tocas, suena al toque.
+- **El manual y la wiki, listos para la IA.** Cada página tiene el botón «Copiar para IA»,
+  que copia la página en Markdown, y un menú para verla en Markdown o preguntarle a ChatGPT
+  o a Claude sobre ella. Para los agentes están `/llms.txt` y `/llms-full.txt`, también en el
+  pie de la landing.
+- **Cookies del sitio, solo si aceptas.** La página, el manual y la wiki preguntan con un
+  aviso abajo («Aceptar» o «Rechazar»); sin aceptar no se mide nada ni se guarda ninguna
+  cookie, y con «Do Not Track» o «Global Privacy Control» ni siquiera pregunta. Se cambia en
+  «Preferencias de cookies», al final de cada página. La política, con la sección del sitio,
+  se lee en `/privacidad/`.
+- **Invítame un café.** Al final de la página y en `/apoyar/` puedes apoyar a Taki con
+  Deuna desde Ecuador (con su QR) o con PayPal desde cualquier país, cada uno con su logo
+  oficial. El repo trae el botón
+  «Sponsor» de GitHub y el README, la sección «Apoya a Taki».
+- **Nuevo correo de contacto: taki@de-ley.com.** Los términos y la política de
+  privacidad lo usan para dudas, quejas y pedidos sobre tus datos. Como cambió el texto,
+  Taki te pide aceptarlos otra vez.
+
 ## [0.2.8] · 2026-12-29
 
 ### Nuevo

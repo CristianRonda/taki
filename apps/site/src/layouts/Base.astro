@@ -1,0 +1,75 @@
+---
+// Layout de todas las páginas de la landing: idioma, título, descripción, URL canónica,
+// Open Graph, favicon y la tipografía de Taki. Los datos estructurados (jsonLd) solo los
+// pone la raíz: son de Taki entero, no de cada página.
+import "@fontsource/inter/400.css";
+import "@fontsource/inter/600.css";
+import "@fontsource/space-grotesk/700.css";
+import "../styles/site.css";
+import { color } from "@taki/design-tokens";
+import ConsentBanner from "@taki/site-kit/ConsentBanner.astro";
+import { micCursorCss } from "../lib/cursor";
+
+interface Props {
+  title: string;
+  description: string;
+  /** Ruta de la imagen para compartir; sale como URL absoluta porque las redes no resuelven relativas. */
+  ogImage?: string;
+  jsonLd?: object[];
+  /** Para el 404: que los buscadores no lo guarden y sin URL canónica (no es una página de verdad). */
+  noindex?: boolean;
+}
+const { title, description, ogImage = "/og/taki-og.png", jsonLd = [], noindex = false } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const image = new URL(ogImage, Astro.site);
+const isRoot = Astro.url.pathname === "/";
+// Con «<» escapado, un texto con «</script>» no puede cerrar la etiqueta antes de tiempo.
+const ldJson = (ld: object) => JSON.stringify(ld).replace(/</g, "\\u003c");
+// Solo con mouse: en un celular no hay cursor y los campos de texto siguen con su «I».
+// Las piezas que ponen su propio cursor usan var(--cursor-pointer, pointer).
+const cursorCss = `@media (hover: hover) and (pointer: fine) {
+  :root { --cursor: ${micCursorCss("default")}; --cursor-pointer: ${micCursorCss("pointer")}; }
+  html { cursor: var(--cursor); }
+  a, button, summary, label, [role="button"] { cursor: var(--cursor-pointer); }
+  input, textarea { cursor: text; }
+}`;
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+    <meta name="theme-color" content={color["surface-0"]} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="es_EC" />
+    <meta property="og:site_name" content="Taki" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={image} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="El logo de Taki y la frase «Karaoke gratis para tu casa»" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!-- Antes del primer pintado: con JS, «Cómo funciona» se queda pegada y cuenta los pasos;
+         sin JS, story.css deja los tres pasos a la vista. Aquí y no en el script de la sección
+         para que la página no salte cuando llega el JS. -->
+    <script is:inline>
+      document.documentElement.dataset.js = "";
+    </script>
+    <style is:inline set:html={cursorCss}></style>
+    {isRoot && jsonLd.map((ld) => <script type="application/ld+json" is:inline set:html={ldJson(ld)} />)}
+  </head>
+  <body>
+    <slot />
+    <ConsentBanner variant="landing" />
+    <script>
+      import "../scripts/boot";
+    </script>
+  </body>
+</html>

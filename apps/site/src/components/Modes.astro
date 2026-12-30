@@ -1,0 +1,29 @@
+---
+// «Modos de juego»: cada tarjeta lleva a su página del manual, que cuenta las reglas enteras.
+import "../styles/sections.css";
+import Icon from "./Icon.astro";
+import { MODES } from "../lib/content";
+---
+
+<section class="sec wrap" id="modos" data-testid="sec-modes" aria-labelledby="modes-title">
+  <header class="sec-head">
+    <h2 id="modes-title">{MODES.title}</h2>
+    <p class="sec-lead">{MODES.lead}</p>
+  </header>
+  <ul class="cards cards-3">
+    {
+      MODES.cards.map((c) => (
+        <li class="card card-link">
+          <Icon name={c.icon} />
+          <h3>
+            <a href={c.href}>{c.title}</a>
+          </h3>
+          <p>{c.body}</p>
+          <span class="card-more" aria-hidden="true">
+            Ver en el manual →
+          </span>
+        </li>
+      ))
+    }
+  </ul>
+</section>
