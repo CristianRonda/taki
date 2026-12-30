@@ -1,6 +1,7 @@
 // @ts-check
 import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
+import { rehypeBaseLinks } from "@taki/site-kit/rehype-base-links";
 import { rehypeGlossary } from "./src/plugins/rehype-glossary.ts";
 
 // Manual de usuario de Taki. Sitio estático con su buscador: Pagefind arma el
@@ -11,9 +12,16 @@ import { rehypeGlossary } from "./src/plugins/rehype-glossary.ts";
 /** @param {string} label @param {string} directory */
 const section = (label, directory) => ({ label, autogenerate: { directory } });
 
+// El manual se publica en /manual/ del sitio de Taki (scripts/build-site.sh). SITE_URL es
+// la URL pública del sitio entero; sin ella, la de desarrollo.
+const BASE = "/manual";
+const SITE = process.env.SITE_URL ?? "http://localhost:4330";
+
 export default defineConfig({
+  site: SITE,
+  base: BASE,
   // Los términos del glosario muestran su definición sin salir de la página.
-  markdown: { rehypePlugins: [rehypeGlossary] },
+  markdown: { rehypePlugins: [rehypeGlossary, [rehypeBaseLinks, { base: BASE }]] },
   integrations: [
     starlight({
       title: "Manual de Taki",

@@ -11,6 +11,7 @@
     "typecheck": "astro sync && tsc --noEmit"
   },
   "dependencies": {
+    "@taki/site-kit": "workspace:*",
     "@astrojs/starlight": "0.37.7",
     "@fontsource/inter": "^5.1.0",
     "@fontsource/space-grotesk": "^5.1.0",
