@@ -42,6 +42,57 @@
   padding: 8px 16px;
   font-size: 14px;
 }
+.topbar-music {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* Ancho fijo para los dos textos: así la barra no se corre al prender la música. */
+  min-width: 9.5em;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.topbar-music:hover,
+.topbar-music[aria-pressed="true"] {
+  color: var(--ink);
+}
+.topbar-music[aria-pressed="true"] {
+  border-color: var(--brand);
+}
+.topbar-music:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.topbar-music[data-state="loading"] {
+  opacity: 0.7;
+  cursor: progress;
+}
+/* Sin JS el botón no haría nada. */
+html:not([data-js]) .topbar-music {
+  display: none;
+}
+
+/* El brillo que late con la música. Solo cambia su opacidad (lo mueve la tarjeta gráfica, sin
+   repintar): con la música apagada se queda en 0 y no cuesta nada. */
+.beat-glow {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    radial-gradient(60vmax 40vmax at 50% 0%, color-mix(in srgb, var(--brand) 22%, transparent), transparent 70%),
+    radial-gradient(50vmax 40vmax at 50% 100%, color-mix(in srgb, var(--brand-3) 16%, transparent), transparent 70%);
+}
+[data-music="on"] .beat-glow {
+  will-change: opacity;
+}
 
 /* El fondo: un orbe de luz con los colores de la marca que se pasea despacio. */
 .hero-orb {
@@ -194,8 +245,15 @@
     justify-content: space-between;
     padding-left: 18px;
   }
-  .topbar-link {
+  .topbar-link,
+  .topbar-music-label {
     display: none;
+  }
+  .topbar-music {
+    min-width: 0;
+    margin-left: auto;
+    margin-right: 8px;
+    padding: 6px 10px;
   }
   .hero .pin {
     padding-inline: 20px;
@@ -203,6 +261,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .beat-glow {
+    display: none;
+  }
   .hero-orb,
   [data-hero-live] .hero-hint,
   [data-hero-live] .hero-canvas {

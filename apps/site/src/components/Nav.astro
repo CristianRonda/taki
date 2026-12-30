@@ -1,6 +1,7 @@
 ---
 // La barra de vidrio de arriba. En el celular solo quedan el logo y «Descargar»: el resto
-// también está más abajo en la página y no cabe sin apretar el texto.
+// también está más abajo en la página y no cabe sin apretar el texto. El botón de la música
+// queda siempre, solo con su ícono en el celular; sin JS no sirve, así que no se muestra.
 import "../styles/hero.css";
 import { MANUAL_PATH, RELEASES_URL, REPO_URL, WIKI_PATH } from "../lib/links";
 ---
@@ -11,5 +12,12 @@ import { MANUAL_PATH, RELEASES_URL, REPO_URL, WIKI_PATH } from "../lib/links";
   <a class="topbar-link" href={MANUAL_PATH}>Manual</a>
   <a class="topbar-link" href={WIKI_PATH}>Wiki</a>
   <a class="topbar-link" href={REPO_URL}>GitHub</a>
+  <button type="button" class="topbar-music" data-testid="music-toggle" data-music-toggle aria-pressed="false" aria-label="Ponle música">
+    <span data-music-icon aria-hidden="true">🔊</span><span class="topbar-music-label" data-music-label>Ponle música</span>
+  </button>
   <a class="btn primary topbar-cta" href={RELEASES_URL}>Descargar</a>
 </nav>
+
+<script>
+  import "../scripts/music";
+</script>

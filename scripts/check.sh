@@ -28,7 +28,7 @@ step "Doctor (modo demo)"              cargo run --quiet -p taki-server -- docto
 step "Typecheck del sitio"             bun run --cwd apps/site typecheck
 step "Build del sitio (landing, manual y wiki)" bash scripts/build-site.sh
 SITE_BUILD_OK=$([[ "${RESULTS[${#RESULTS[@]}-1]}" == ✅* ]] && echo 1 || echo 0)
-if [ "$SITE_BUILD_OK" = 1 ]; then step "Peso del sitio (clips y JS)" bun scripts/check-site-budget.ts dist-site; fi
+if [ "$SITE_BUILD_OK" = 1 ]; then step "Peso del sitio (clips, música y JS)" bun scripts/check-site-budget.ts dist-site; fi
 # Una corrida de la prueba del sitio que se colgó puede dejar su servidor vivo en 4341, y
 # la siguiente falla porque el puerto está ocupado. Se mata solo si es un serve-site en
 # ese puerto (el 4340 es la vista del dueño y no se toca).

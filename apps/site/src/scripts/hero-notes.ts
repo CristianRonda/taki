@@ -73,14 +73,17 @@ const AMBIENT_IDLE_MS = 10_000;
 // Fuera de pantalla no se pinta: muchas notas terminan más allá del borde.
 const CULL_PX = 40;
 
+// Lo que empuja un golpe fuerte: los puntos crecen ~10 % y las notas ~15 %, y se apaga solo.
+const BEAT_PULSE = 0.4;
+
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 const ease = (t: number) => 1 - Math.pow(1 - t, 3);
 const spriteIndex = (glyph: number, c: number) => glyph * PALETTE.length + c;
 
 let pulse = 0;
 
-// Para la música de la Fase 2d: cada golpe empuja el pulso y los puntos laten. Si nadie
-// la llama, el pulso se queda en 0 y no cambia nada.
+// Cada golpe de la música empuja el pulso y los puntos laten. Sin música, el pulso se queda
+// en 0 y no cambia nada.
 export function setPulse(v: number): void {
   pulse = clamp01(v);
   wake?.();
@@ -425,6 +428,13 @@ export function startHeroNotes(opts: { cursorNotes: boolean }): void {
     running = true;
     requestAnimationFrame(frame);
   };
+
+  // La música (scripts/music.ts) avisa cada golpe; aquí late suave, como un pulso y no un flash.
+  window.addEventListener("taki:beat", (e) => {
+    if (off) return;
+    const strength = (e as CustomEvent<{ strength: number }>).detail?.strength ?? 0;
+    setPulse(BEAT_PULSE * strength);
+  });
 
   if (opts.cursorNotes) {
     window.addEventListener(
